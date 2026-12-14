@@ -1,0 +1,36 @@
+{
+  "bpm" : 120,
+  "currentTime" : 0,
+  "manualRecordingCompensationMs" : 0,
+  "masterVolume" : 1,
+  "metronomeEnabled" : false,
+  "metronomeTimingOffsetMs" : 0,
+  "metronomeVolume" : 1,
+  "pixelsPerSecond" : 80,
+  "showsBeats" : true,
+  "timelineScrollTime" : 0,
+  "tracks" : [
+    {
+      "channelMode" : "Stereo",
+      "clips" : [
+        {
+          "duration" : 5,
+          "filePath" : "Recordings\/take.wav",
+          "id" : "DEADBEEF-0000-4000-8000-000000000001",
+          "startTime" : 1
+        }
+      ],
+      "color" : { "blue" : 1, "green" : 0.5, "opacity" : 1, "red" : 0 },
+      "id" : "DEADBEEF-0000-4000-8000-000000000002",
+      "inputChannelIndex" : 0,
+      "isMuted" : false,
+      "isRecordArmed" : true,
+      "isSoloed" : false,
+      "name" : "Audio 1",
+      "pan" : 0,
+      "volume" : 1
+    }
+  ],
+  "version" : 1,
+  "waveformVerticalScale" : 1
+}

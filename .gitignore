@@ -1,0 +1,34 @@
+# Build output (build.ps1 builds outside Google Drive by default; these are fallbacks)
+/build/
+/out/
+/.vs/
+CMakeUserPresets.json
+
+# Third-party: JUCE is downloaded by CMake (or a local checkout in ThirdParty/JUCE).
+# The ASIO SDK IS committed (used under GPLv3, so its source ships with ours), but
+# only the files MyDAW uses and that carry the SDK license, plus the official logo
+# (needed in the About box and README by the ASIO Usage Guidelines). Left out:
+# Microsoft-copyright files (combase.*, dllentry.cpp, wxdebug.h) with no
+# redistribution grant, samples, and the PDFs.
+/ThirdParty/*
+!/ThirdParty/.gitkeep
+!/ThirdParty/ASIOSDK/
+/ThirdParty/ASIOSDK/*
+!/ThirdParty/ASIOSDK/LICENSE.txt
+!/ThirdParty/ASIOSDK/changes.txt
+!/ThirdParty/ASIOSDK/common/
+/ThirdParty/ASIOSDK/common/*
+!/ThirdParty/ASIOSDK/common/LICENSE.txt
+!/ThirdParty/ASIOSDK/common/asio.h
+!/ThirdParty/ASIOSDK/common/asiosys.h
+!/ThirdParty/ASIOSDK/common/iasiodrv.h
+!/ThirdParty/ASIOSDK/Steinberg ASIO Logo Artwork/
+/ThirdParty/ASIOSDK/Steinberg ASIO Logo Artwork/*
+!/ThirdParty/ASIOSDK/Steinberg ASIO Logo Artwork/*.png
+!/ThirdParty/ASIOSDK/Steinberg ASIO Logo Artwork/*.svg
+
+# Editor / personal
+/.vscode/
+.claude/settings.local.json
+*.user
+desktop.ini

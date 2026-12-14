@@ -1,0 +1,324 @@
+cmake_minimum_required(VERSION 3.22)
+
+project(MyDAW VERSION 4.0.0 LANGUAGES C CXX)
+
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+
+# The C/C++ runtime is linked statically, so MyDAW.exe runs on a PC without
+# the Visual C++ Redistributable (the installer does not have to install it).
+set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+
+if(POLICY CMP0135)
+    cmake_policy(SET CMP0135 NEW)   # extract archives with the current timestamp
+endif()
+
+# ---------------------------------------------------------------------------
+# Options
+# ---------------------------------------------------------------------------
+# ASIO is on whenever the ASIO SDK (used under GPLv3, see THIRD_PARTY_NOTICES.md)
+# is present in ThirdParty/ASIOSDK.
+if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/ThirdParty/ASIOSDK/common/asio.h")
+    set(_mydaw_asio_default ON)
+else()
+    set(_mydaw_asio_default OFF)
+endif()
+option(MYDAW_ENABLE_ASIO
+       "Build with ASIO support (needs the Steinberg ASIO SDK in ThirdParty/ASIOSDK)"
+       ${_mydaw_asio_default})
+
+# Must bundle VST3 SDK 3.8 or later (MIT licensed); checked below.
+set(MYDAW_JUCE_VERSION "8.0.11" CACHE STRING
+    "JUCE release to download when ThirdParty/JUCE is not present")
+
+# ---------------------------------------------------------------------------
+# JUCE: a local checkout in ThirdParty/JUCE wins; otherwise download a release
+# archive (no git needed).
+# ---------------------------------------------------------------------------
+if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/ThirdParty/JUCE/CMakeLists.txt")
+    set(MYDAW_JUCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/ThirdParty/JUCE")
+    add_subdirectory(ThirdParty/JUCE EXCLUDE_FROM_ALL)
+else()
+    include(FetchContent)
+    FetchContent_Declare(JUCE
+        URL "https://github.com/juce-framework/JUCE/archive/refs/tags/${MYDAW_JUCE_VERSION}.tar.gz")
+    FetchContent_MakeAvailable(JUCE)
+    set(MYDAW_JUCE_DIR "${juce_SOURCE_DIR}")
+endif()
+
+# License check: the VST3 SDK bundled with JUCE must be 3.8 or later (MIT).
+# Older SDKs were GPLv3 / Steinberg proprietary, which THIRD_PARTY_NOTICES.md
+# does not cover.
+file(GLOB_RECURSE _mydaw_vsttypes "${MYDAW_JUCE_DIR}/modules/vsttypes.h")
+list(FILTER _mydaw_vsttypes INCLUDE REGEX "/VST3_SDK/pluginterfaces/vst/vsttypes\\.h$")
+if(NOT _mydaw_vsttypes)
+    message(FATAL_ERROR "VST3 SDK not found in JUCE (${MYDAW_JUCE_DIR}); cannot check its license")
+endif()
+list(GET _mydaw_vsttypes 0 _mydaw_vsttypes)
+file(STRINGS "${_mydaw_vsttypes}" _mydaw_vst_major REGEX "#define[ \t]+kVstVersionMajor[ \t]+[0-9]+")
+file(STRINGS "${_mydaw_vsttypes}" _mydaw_vst_minor REGEX "#define[ \t]+kVstVersionMinor[ \t]+[0-9]+")
+string(REGEX MATCH "[0-9]+$" _mydaw_vst_major "${_mydaw_vst_major}")
+string(REGEX MATCH "[0-9]+$" _mydaw_vst_minor "${_mydaw_vst_minor}")
+if("${_mydaw_vst_major}.${_mydaw_vst_minor}" VERSION_LESS "3.8")
+    message(FATAL_ERROR
+        "JUCE ${MYDAW_JUCE_VERSION} bundles VST3 SDK ${_mydaw_vst_major}.${_mydaw_vst_minor}; "
+        "3.8 or later (MIT) is required. Set MYDAW_JUCE_VERSION to a newer JUCE release.")
+endif()
+message(STATUS "JUCE: ${MYDAW_JUCE_DIR} (VST3 SDK ${_mydaw_vst_major}.${_mydaw_vst_minor})")
+
+# ---------------------------------------------------------------------------
+# Application
+# ---------------------------------------------------------------------------
+# juceaide (which makes icon.ico) cannot read paths with non-ASCII characters,
+# such as a Google Drive folder named マイドライブ: give it a copy in the build tree.
+configure_file(Resources/AppIcon.png "${CMAKE_CURRENT_BINARY_DIR}/AppIcon.png" COPYONLY)
+
+juce_add_gui_app(MyDAW
+    PRODUCT_NAME "MyDAW"
+    COMPANY_NAME "ToshiSoftware"
+    VERSION ${PROJECT_VERSION}
+    ICON_BIG "${CMAKE_CURRENT_BINARY_DIR}/AppIcon.png"
+)
+
+# Files embedded in the exe (looked up by file name, Source/Models/Resources.h).
+# LICENSE and THIRD_PARTY_NOTICES.md are shown in About MyDAW.
+set(MYDAW_BINARY_DATA
+    Resources/ja.lproj/Localizable.strings
+    Resources/ja.lproj/Windows.strings
+    Resources/AppIcon.png
+    LICENSE
+    THIRD_PARTY_NOTICES.md
+)
+set(_mydaw_asio_logo "ThirdParty/ASIOSDK/Steinberg ASIO Logo Artwork/ASIO-compatible-logo-Steinberg-TM-BW.png")
+if(MYDAW_ENABLE_ASIO AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/${_mydaw_asio_logo}")
+    list(APPEND MYDAW_BINARY_DATA "${_mydaw_asio_logo}")
+endif()
+juce_add_binary_data(MyDAWData SOURCES ${MYDAW_BINARY_DATA})
+
+# The project model (no GUI): shared by the app and the tests.
+set(MYDAW_MODEL_SOURCES
+    Source/Models/Json.cpp
+    Source/Models/Json.h
+    Source/Models/ProjectDocument.cpp
+    Source/Models/ProjectDocument.h
+    Source/Models/ClipLayering.cpp
+    Source/Models/ClipLayering.h
+    Source/Models/ClipEditing.cpp
+    Source/Models/ClipEditing.h
+    Source/Models/RecordingFileName.cpp
+    Source/Models/RecordingFileName.h
+    Source/Models/Audibility.cpp
+    Source/Models/Audibility.h
+    Source/Models/MixerScale.cpp
+    Source/Models/MixerScale.h
+    Source/Models/VolumeAutomation.cpp
+    Source/Models/VolumeAutomation.h
+    Source/Models/Vst3Preset.cpp
+    Source/Models/Vst3Preset.h
+    Source/Models/BinaryPlist.cpp
+    Source/Models/BinaryPlist.h
+    Source/Models/MIDITiming.h
+    Source/Models/MIDIPlaybackPlan.cpp
+    Source/Models/MIDIPlaybackPlan.h
+    Source/Models/MIDIRecording.cpp
+    Source/Models/MIDIRecording.h
+    Source/Models/StandardMIDIFile.cpp
+    Source/Models/StandardMIDIFile.h
+    Source/Models/NoteEditing.cpp
+    Source/Models/NoteEditing.h
+    Source/Models/DrumMap.cpp
+    Source/Models/DrumMap.h
+    Source/Models/ExportEncoder.cpp
+    Source/Models/ExportEncoder.h
+    Source/Models/RecordingOptimizer.cpp
+    Source/Models/RecordingOptimizer.h
+)
+
+# The built-in effects' DSP (juce_core only): shared by the app and the tests.
+set(MYDAW_DSP_SOURCES
+    Source/BuiltIn/MyFX.cpp
+    Source/BuiltIn/MyFX.h
+    Source/BuiltIn/MyChannelStrip.cpp
+    Source/BuiltIn/MyChannelStrip.h
+    Source/BuiltIn/MyChorusPan.cpp
+    Source/BuiltIn/MyChorusPan.h
+    Source/BuiltIn/MyDeEsser.cpp
+    Source/BuiltIn/MyDeEsser.h
+    Source/BuiltIn/MyDelay.cpp
+    Source/BuiltIn/MyDelay.h
+    Source/BuiltIn/MyMaximizer.cpp
+    Source/BuiltIn/MyMaximizer.h
+    Source/BuiltIn/MyReverb.cpp
+    Source/BuiltIn/MyReverb.h
+    Source/BuiltIn/MyTuner.cpp
+    Source/BuiltIn/MyTuner.h
+)
+
+target_sources(MyDAW PRIVATE
+    ${MYDAW_MODEL_SOURCES}
+    ${MYDAW_DSP_SOURCES}
+    Source/AppInfo.h
+    Source/BuiltIn/BuiltInCatalog.cpp
+    Source/BuiltIn/BuiltInCatalog.h
+    Source/BuiltIn/BuiltInProcessor.cpp
+    Source/BuiltIn/BuiltInProcessor.h
+    Source/BuiltIn/Editor/BasicEditors.cpp
+    Source/BuiltIn/Editor/ChannelStripEditor.cpp
+    Source/BuiltIn/Editor/DeEsserEditor.cpp
+    Source/BuiltIn/Editor/Editors.h
+    Source/BuiltIn/Editor/MaximizerEditor.cpp
+    Source/BuiltIn/Editor/MyFXEditor.cpp
+    Source/BuiltIn/Editor/MyFXEditor.h
+    Source/Main.cpp
+    Source/MainWindow.cpp
+    Source/MainWindow.h
+    Source/Audio/AudioDeviceService.cpp
+    Source/Audio/AudioDeviceService.h
+    Source/Audio/AudioEngine.cpp
+    Source/Audio/AudioEngine.h
+    Source/Audio/AudioLoadMonitor.cpp
+    Source/Audio/AudioLoadMonitor.h
+    Source/Audio/InstrumentHost.cpp
+    Source/Audio/InstrumentHost.h
+    Source/Audio/MIDIInputService.cpp
+    Source/Audio/MIDIInputService.h
+    Source/Audio/PluginCatalog.cpp
+    Source/Audio/PluginCatalog.h
+    Source/Audio/PluginHost.cpp
+    Source/Audio/PluginHost.h
+    Source/Audio/RealtimeSwap.h
+    Source/Audio/TrackRenderer.cpp
+    Source/Audio/TrackRenderer.h
+    Source/Models/AppSettings.cpp
+    Source/Models/AppSettings.h
+    Source/Models/Localization.cpp
+    Source/Models/Localization.h
+    Source/Models/ProjectState.cpp
+    Source/Models/ProjectState.h
+    Source/Models/ProjectStateEditing.cpp
+    Source/Models/ProjectStateExport.cpp
+    Source/Models/ProjectStateFiles.cpp
+    Source/Models/ProjectStateMIDI.cpp
+    Source/Models/ProjectStateMixer.cpp
+    Source/Models/ProjectStatePlugins.cpp
+    Source/Models/ProjectStateRouting.cpp
+    Source/Models/ProjectStateRows.cpp
+    Source/Models/PianoRollController.cpp
+    Source/Models/PianoRollController.h
+    Source/Models/RecentProjects.cpp
+    Source/Models/RecentProjects.h
+    Source/Models/Resources.cpp
+    Source/Models/Resources.h
+    Source/Platform/ProcessUtils.cpp
+    Source/Platform/ProcessUtils.h
+    Source/Views/AboutDialog.cpp
+    Source/Views/AboutDialog.h
+    Source/Views/ArrangerView.cpp
+    Source/Views/ArrangerView.h
+    Source/Views/AudioLoadIndicator.cpp
+    Source/Views/AudioLoadIndicator.h
+    Source/Views/MIDIInputIndicator.h
+    Source/Views/ColourPalette.cpp
+    Source/Views/ColourPalette.h
+    Source/Views/FolderHeader.cpp
+    Source/Views/FolderHeader.h
+    Source/Views/MainDAWView.cpp
+    Source/Views/MainDAWView.h
+    Source/Views/MasterExportDialog.cpp
+    Source/Views/MasterExportDialog.h
+    Source/Views/MixerControls.cpp
+    Source/Views/MixerControls.h
+    Source/Views/MixerView.cpp
+    Source/Views/MixerView.h
+    Source/Views/PianoRollView.cpp
+    Source/Views/PianoRollView.h
+    Source/Views/PluginWindow.cpp
+    Source/Views/PluginWindow.h
+    Source/Views/ProjectSelectionView.cpp
+    Source/Views/ProjectSelectionView.h
+    Source/Views/SettingsDialog.cpp
+    Source/Views/SettingsDialog.h
+    Source/Views/Theme.h
+    Source/Views/TrackHeader.cpp
+    Source/Views/TrackHeader.h
+    Source/Views/TransportBar.cpp
+    Source/Views/TransportBar.h
+    Source/Views/TunerWindow.cpp
+    Source/Views/TunerWindow.h
+    Source/Views/VolumeAutomationLane.cpp
+    Source/Views/VolumeAutomationLane.h
+    Source/Views/WaveformCache.cpp
+    Source/Views/WaveformCache.h
+)
+
+target_compile_definitions(MyDAW PRIVATE
+    JUCE_APPLICATION_NAME_STRING="$<TARGET_PROPERTY:MyDAW,JUCE_PRODUCT_NAME>"
+    JUCE_APPLICATION_VERSION_STRING="$<TARGET_PROPERTY:MyDAW,JUCE_VERSION>"
+    JUCE_WEB_BROWSER=0
+    JUCE_USE_CURL=0
+    # Audio I/O: WASAPI always, ASIO when the SDK is available
+    JUCE_WASAPI=1
+    JUCE_DIRECTSOUND=0
+    $<$<BOOL:${MYDAW_ENABLE_ASIO}>:JUCE_ASIO=1>
+    # Plug-in hosting: VST3 only (Audio Units do not exist on Windows)
+    JUCE_PLUGINHOST_VST3=1
+    JUCE_PLUGINHOST_AU=0
+    JUCE_PLUGINHOST_LADSPA=0
+)
+
+if(MYDAW_ENABLE_ASIO)
+    if(NOT EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/ThirdParty/ASIOSDK/common/asio.h")
+        message(FATAL_ERROR "MYDAW_ENABLE_ASIO=ON but ThirdParty/ASIOSDK/common/asio.h was not found")
+    endif()
+    target_include_directories(MyDAW PRIVATE ThirdParty/ASIOSDK/common)
+endif()
+
+# The VST3 SDK's interface headers (MIT) bundled with JUCE: the plug-in
+# scanner reads a module's factory with them (Source/Audio/PluginCatalog.cpp).
+get_filename_component(_mydaw_vst3_sdk "${_mydaw_vsttypes}" DIRECTORY)        # pluginterfaces/vst
+get_filename_component(_mydaw_vst3_sdk "${_mydaw_vst3_sdk}/../.." ABSOLUTE)   # VST3_SDK
+set_source_files_properties(Source/Audio/PluginCatalog.cpp PROPERTIES
+    INCLUDE_DIRECTORIES "${_mydaw_vst3_sdk}")
+
+if(MSVC)
+    # Source files are UTF-8 (Japanese comments and strings)
+    target_compile_options(MyDAW PRIVATE /utf-8)
+endif()
+
+target_link_libraries(MyDAW
+    PRIVATE
+        MyDAWData
+        juce::juce_audio_utils
+        juce::juce_data_structures
+        juce::juce_audio_processors
+        juce::juce_audio_devices
+        juce::juce_audio_formats
+        juce::juce_dsp
+        juce::juce_gui_extra
+    PUBLIC
+        juce::juce_recommended_config_flags
+        juce::juce_recommended_lto_flags
+        juce::juce_recommended_warning_flags
+)
+
+# ---------------------------------------------------------------------------
+# Tests: .mydaw compatibility (scripts/build.ps1 -Test runs them)
+# ---------------------------------------------------------------------------
+juce_add_console_app(MyDAWTests PRODUCT_NAME "MyDAWTests")
+target_sources(MyDAWTests PRIVATE ${MYDAW_MODEL_SOURCES} ${MYDAW_DSP_SOURCES}
+    tests/ProjectDocumentRoundTrip.cpp tests/MixingTests.cpp tests/PluginTests.cpp tests/BuiltInTests.cpp tests/MIDITests.cpp tests/ExportTests.cpp)
+target_compile_definitions(MyDAWTests PRIVATE
+    JUCE_WEB_BROWSER=0
+    JUCE_USE_CURL=0
+    MYDAW_TEST_FIXTURES="${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures")
+if(MSVC)
+    target_compile_options(MyDAWTests PRIVATE /utf-8)
+endif()
+target_link_libraries(MyDAWTests
+    PRIVATE
+        juce::juce_core
+        juce::juce_audio_formats
+    PUBLIC
+        juce::juce_recommended_config_flags
+        juce::juce_recommended_warning_flags
+)

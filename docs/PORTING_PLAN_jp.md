@@ -1,0 +1,250 @@
+# MyDAW Windows 版 移植計画
+
+Mac 版 MyDAW v4.0（`../MyDAW`）の機能をそのまま Windows で動かすための計画です。
+
+## 1. 基本方針
+
+| 項目 | 方針 |
+| --- | --- |
+| 機能 | Mac 版 v4.0 と同等。**仕様の正は Mac 版**（`../MyDAW/README_jp.md`、`docs/SOURCE_SPECIFICATION_jp.md`、`docs/PROJECT_ANALYSIS_jp.md`、操作マニュアル） |
+| 言語・基盤 | C++20 + JUCE 8（CMake でビルド、MSVC x64） |
+| オーディオ I/O | WASAPI（標準）と ASIO（任意。Steinberg ASIO SDK が必要） |
+| プラグイン | VST3（エフェクトと**インストゥルメント**）。Audio Unit は Windows に存在しないため対象外 |
+| プロジェクトファイル | `.mydaw`（JSON、version 7）と `Recordings/` を **Mac 版と共通**にする。どちらの OS でも同じプロジェクトを開けること |
+| 画面 | 同じ配置・同じ操作。修飾キーは ⌘ → Ctrl、⌥ → Alt、⇧ → Shift に置き換える |
+| 表示言語 | 日本語・英語。翻訳は Mac 版の `Localizable.strings` から変換して共通化する |
+
+### Mac 版との意図的な違い（Windows の制約によるもの）
+
+- **AU → VST3**: AU のエフェクト・インストゥルメントは使えない。Mac の「インストゥルメントは AU のみ」という制約は、Windows では「VST3 インストゥルメント」に置き換わる。
+- **既定デバイスの切り替え**: Mac 版は起動中に macOS の既定入出力を切り替えるが、Windows では ASIO／WASAPI でアプリがデバイスを直接開くので、OS の既定は変えない。
+- **プロジェクト内のプラグイン状態**: AU の状態（`format: "binary-plist"`）は Windows では読めない。そのプラグインは「この PC では使用できない」として赤く表示する（Mac 版の既存の仕組みと同じ扱い）。VST3 と内蔵エフェクトの状態は両 OS で共通にする（下記 §5）。
+- **文字の大きさと太さ**: 文字は Windows 標準の Yu Gothic UI、数値・時刻の等幅は Consolas（Mac 版の SF Mono に近いもの）。JUCE のフォントの高さは SwiftUI のポイントより字が小さく出るので、Mac 版の指定サイズに `Theme::textScale`（1.15）を掛ける。Yu Gothic UI の Regular は細く白が薄く見えるので、太字でない文字は Semibold で描く（Mac 版の SF の medium／semibold に相当）。どちらも `Source/Views/Theme.h` の `font()`／`monoFont()` で一括して決める。
+- **macOS 固有の処理は不要**: 拡張属性の除去、コード署名・公証、`ObjCExceptionCatcher`、1 回目のクリックを通す処理など。
+
+## 2. フェーズ
+
+| # | フェーズ | 内容 | 完了条件 |
+| --- | --- | --- | --- |
+| 0 | 環境構築 ✅ | フォルダー、CMake、JUCE、骨格アプリ | `scripts/build.ps1 -Run` で窓が開き、デバイスの状態と入力メーターが出る（2026-12-13 完了。JUCE 8.0.11／VST3 SDK 3.8、ASIO 有効、VS 2019 + Windows SDK 10.0.22000、CMake 4.4.4） |
+| 1 | アプリの骨格 ✅ | 起動画面（新規／開く／最近使ったプロジェクト）、`.mydaw` の読み書き、メニュー、設定画面（デバイス・バッファ・言語）、ダブルクリックで開く、About（ライセンス表示を含む。§4） | Mac 版で作った `.mydaw` を開いて保存し直し、Mac 版で開ける（2026-12-13 実装。`tests/` の互換テストは合格。Mac 版で保存した実ファイル（23 トラック）を読み込んで書き直すと、元のファイルとバイト単位で一致することを確認。関連付けは開発用に `scripts/register-file-association.ps1`） |
+| 2 | 録音と再生 ✅ | 再生エンジン、トランスポート、メトロノーム、録音（24-bit WAV 直書き、遅延補正）、パンチ、ロールバック、インプットモニター、波形キャッシュ、アレンジャー表示 | 録音・再生のサンプル位置が Mac 版と一致（2026-12-13 実装。実機で再生、録音、パンチ録音、頭出し、ルーラーでの移動、Space／R／← キーを確認。2026-12-14 に、出力を記録するテスト用 VST3 をマスターに入れて、メトロノームが 120 BPM で 22050 サンプルごと（強拍は 4 拍ごと）に鳴ること、ロールバック（2 小節）で再生位置の 4 秒前から再生し、録音のクリップは再生位置から置かれることを確認。**Mac 版との録音位置のサンプル単位の比較は未確認**。§8） |
+| 3 | 編集 ✅ | クリップ操作一式、複数選択、範囲選択、カット／コピー／ペースト、フェード、重なりとクロスフェード、UNDO、トラックの並べ替え、フォルダ、WAV のドロップ取り込み | README の「編集」の項目をすべて満たす（2026-12-13 実装。実機でトラック間の移動、UNDO／REDO、複製、範囲削除、マーキー、ゲイン、トリム、Alt ドラッグ、コピー／ペースト、分割、ミュート、ノーマライズ、逆再生、無音部分のトリム、フォルダの追加・開閉・ドラッグでの格納、トラック色、削除の確認、保存と読み込み直しを確認。2026-12-14 に WAV のドロップ取り込み（OLE のファイルのドラッグ。再生位置に置かれ、Recordings にコピーされる。Mac 版と同じ）も確認。「ミキサーで表示」はフェーズ 4、インストゥルメント関連はフェーズ 7。§9） |
+| 4 | ミキシング ✅ | ミキサー（INSERT／SEND／コントロール）、FX チャンネル、マスター、まとめて操作、ボリュームオートメーション、CPU 表示と音飛び表示 | README の「ミキシング」の項目をすべて満たす（2026-12-13 実装。実機で FX の追加・名前変更・削除（確認とセンドの削除）、センド、フェーダー・パンのドラッグ、値の直接入力、Shift クリックでのまとめて操作（dB 差を保つ）、現在のトラック表示、マスターの [A] とマスターのレーン、オートメーションの点の追加・ドラッグ・右クリックでの削除と UNDO、ミキサーの高さ変更とたたむ／開く、「ミキサーに表示」、再生中のメーター（トラック → FX → マスター）、CPU 表示と負荷テスト表示、保存と読み込み直しを確認。2026-12-14 に、処理を止めるテスト用 VST3 で音飛びが実際に検出されて表示されること、トラックの [A] の線の点のドラッグ・追加・右クリックでの削除と UNDO、オートメーション（0 → -20 → 0 dB）が再生中に計算どおり効くこと（出力の RMS で 0.4 dB 以内）も確認。**Mac 版とのパンの数値比較は未確認**。INSERT はプラグインの一覧表示のみ（挿入・操作はフェーズ 5）、出力先とバスはフェーズ 7。§10） |
+| 5 | プラグイン ✅ | VST3 の別プロセス検出とキャッシュ、挿入・並べ替え・コピー、ON／OFF（自前のバイパス）、遅延補正、状態の保存、汎用画面 | README の「プラグイン」の項目をすべて満たす（2026-12-14 実装。実機で検出とキャッシュ（音源は除外）、「＋」メニューからの挿入、プラグイン画面の表示と位置の記憶、● での ON／OFF、× での削除、同じチャンネル内の並べ替え、別チャンネルへのドラッグでの設定ごとのコピー、保存と読み込み直しでの ON／OFF とパラメーターの復元、使えないプラグイン（AU、見つからない VST3）の赤字表示とツールチップ、読み込めないプラグインの状態を保存で失わないことを確認。2026-12-14 に、2048 サンプルの遅延を報告するテスト用 VST3 を片方のトラックに入れても、両トラックの音がサンプル単位で同じ位置（クリップの位置どおり）に出ること、汎用画面（genericOnly にした市販プラグインのスライダーの操作と保持、テスト用 VST3 のボタン）、マスターの POST への「＋」からの挿入と再生も確認。**Mac 版との状態の相互読み込みは未確認**。§11） |
+| 6 | 内蔵エフェクト ✅ | MyReverb、MyDelay、MyChorusPan、MyChannelStrip、MyDeEsser、MyMaximizer、MyTuner を C++ に移植 | 同じ入力で Mac 版とほぼ同じ出力（null テスト）（2026-12-14 実装。DSP と専用画面を Mac 版のソースから移植し、`tests/BuiltInTests.cpp` で各エフェクトの信号経路と、Mac 版で保存した実ファイル（内蔵エフェクト 14 個）の設定の読み込み・書き直しを確認。実機で 6 個の専用画面の表示（Mac 版の設定のまま）、再生中のメーター・スペクトラム・GR、フェーダーのドラッグと直接入力、モード切り替え、保存と読み込み直し、チューナー窓（入力の選択、モード、STROBE、CAL、設定の保存、開閉）を確認。**Mac 版の出力との null テスト（Mac 機が必要）、チューナーへの実際の音の入力は未確認**。§12） |
+| 7 | MIDI ✅ | インストゥルメントトラック、MIDI 録音、SMF 読み込み、MIDI クリップ編集、ピアノロール、パラアウト、ドラムマップ、自作音源（非公開の別プロジェクトの VST3。§3）の読み込みと Mac 版プロジェクトとの対応 | README の「MIDI」の項目をすべて満たす（2026-12-14 完了。手順 1〜6 で README の「MIDI」の項目をすべて実装した。同日に手順 1〜3 を実装：インストゥルメントの読み込みと MIDI 再生、MIDI 鍵盤の入力と録音（追加／置き換え）、インストゥルメントトラック、MIDI クリップの表示と編集、SMF の読み込み。実機でクリップの表示、右クリックメニュー、複製と UNDO、移動（スナップ、別トラックへ）、左端のトリム、インストゥルメントトラックの追加、SMF の読み込み（テンポの確認）、再生でのメーター、ステータスバーの MIDI 入力表示（起動中の USB MIDI 鍵盤の接続を含む）、MIDI 鍵盤での演奏（音源の発音）、録音（追加・置き換え）と保存を確認。Ctrl+T での分割、Shift クリックで選んだ 2 つの Ctrl+J での結合、コピーと再生位置へのペースト、3 回の UNDO で元に戻ることも実機で確認した。同日に手順 4 ピアノロールとドラムマップを実装し、実機でダブルクリックでの表示、ミキサー／ピアノロールのタブ、ドラムマップによる行の並び、通常の鍵盤表示、ノートの選択・削除と UNDO（ボタンと Ctrl+Z）、鉛筆での追加、ドラッグでの移動（スナップ）、右クリックメニュー、ベロシティのレーンを確認。続けて全選択（Ctrl+A）、スウィングの適用（位置とベロシティが乱れる。幅は Mac 版と同じ 1/128 小節単位）、Qtz での開始位置のクォンタイズ、カット（Ctrl+X）とピアノロールのルーラーで動かした再生位置へのペースト（Ctrl+V）、それぞれの UNDO で元と同じ表示に戻ることを確認。同日に、試聴（鍵盤と音符のクリックで音源の画面の鍵盤が光る）、インスペクタの固定長・重なり除去・ベロシティ（固定・比率・相対）・移調・オクターブ移動、ピッチベンドのレーンへの鉛筆での書き込みも確認。同日に手順 5 ミキサーのバス・出力先・パラアウトを実装し、実機で「Bus を追加」、送り先の選択（MASTER／Bus）、再生中の Bus のメーター、再生中は送り先を変えられないこと、Bus の削除（確認と送り先の MASTER への戻り）、Mac 版のプロジェクトの出力チャンネルの表示（音源トラック名と送り先）と隠す／表示を確認。Bus の名前の変更（名前欄のダブルクリック）も同日に確認。複数出力の音源でのチャンネルの分割は、手順 6 の後に複数出力の VST3 音源で、Mac 版で出力を分けたプロジェクトの再生（各出力チャンネルのメーター）を確認した。同日に手順 6 自作音源の対応を実装し、実機で Mac 版のプロジェクトの自作音源のトラックが「使用不可」にならずに読み込まれること、Mac 版の状態が音源に戻ること、音源にトラック名が渡ること、保存した記述子が Mac 版と同じ AU のままで、状態が binary plist のままパラメーターの値を失わないことを確認。**Mac 版で Windows 保存のプロジェクトを開く確認は未実施**。§13） |
+| 8 | 書き出しとファイル管理 ✅ | WAV／MP3 書き出し（LAME DLL）、録音ファイルの最適化、未使用ファイルの移動 | 書き出したファイルが Mac 版と同じ長さ・同じ内容（2026-12-14 実装。`tests/ExportTests.cpp` でサンプルレート変換、WAV（24-bit の値、16-bit のディザー）、MP3（CBR／VBR、Info／Xing フレーム）、最適化の判定と書き出し、Unused への移動を確認。実機で、マスターに 2048 サンプルの遅延のテスト用 VST3 を入れたプロジェクトを 44.1 kHz／24-bit で書き出し、10 秒ちょうど（441000 フレーム）で、音の位置がクリップの位置とサンプル単位で一致し、メトロノームが入らないことを確認。48 kHz／16-bit への変換（480000 フレーム、立ち上がりは 48000 の倍数の位置）、Mac 形式で保存された書き出し設定の読み込み、MP3 CBR 320 kbps（Info フレームとエンコーダーの遅延・詰め物の値から 441000 サンプル）も確認。最適化は、トリムした 96 kHz float のクリップ（2 つのクリップで共有）が 44.1 kHz／24-bit の 1 ファイルに、モノトラックのステレオ 24-bit がモノに、44.1 kHz／16-bit の全体を使うクリップはそのまま、元のファイルは Unused へ、フェードは保たれることを確認。未使用ファイルの移動と、同じフォルダーに別のプロジェクトがあるときの動き（最適化の拒否、別のプロジェクトが使うファイルを残す）も確認。**Mac 版で書き出した同じプロジェクトとの null テストは未確認（Mac 機が必要）**。LAME の配布方法はフェーズ 9。§15） |
+| 9 | 仕上げ（作業中） | 日英の翻訳、アイコン（.ico）、`.mydaw` の関連付けとインストーラー、ヘルプ（マニュアルを開く）、公開用のインストーラーと完全なソースの zip を作るスクリプト（§4）、公開するものに非公開の名前が入っていないかの確認（§3） | 配布用のインストーラーと、完全なソースの zip ができる（2026-12-14 から。アイコンとヘルプ（F1 で Mac 版と同じマニュアルの PDF）はフェーズ 1 で実装済み。LAME のソースからのビルド、C ランタイムの静的リンク、Inno Setup のインストーラーの定義、検査（非公開の名前、日本語訳の抜け）、完全なソースの zip を作った。2026-12-15 に Inno Setup 6.7.3 で `MyDAW-4.0.0-Setup.exe`（5.4 MB）を作り、現在のユーザーへのインストールで、ファイル、スタートメニュー、`.mydaw` の関連付け（種類名は日本語）、関連付けからの起動、インストール先の DLL での MP3 の選択肢、アンインストールでファイル・関連付け・スタートメニューが消えて設定が残ることを確認。完全なソースの zip を展開したフォルダーだけで、同梱の JUCE を使ってビルドできることも確認。**すべてのユーザーへのインストール（管理者権限）、まっさらな PC での起動、GitHub への公開は未確認**。§16） |
+
+## 3. Mac 版ソースとの対応
+
+各フェーズでは、Mac 版の該当ソースを読み、その振る舞いを C++ で再現します。
+
+### Models（ほぼ OS に依存しない。最初に移植する）
+
+| Mac 版 (`../MyDAW/Sources/Models`) | Windows 版 (`Source/Models`) | メモ |
+| --- | --- | --- |
+| `ProjectDocument.swift` | `ProjectDocument.{h,cpp}` | JSON のキー名・既定値・version の扱いを完全に合わせる（`juce::JSON` を使用） |
+| `ProjectState*.swift` | `ProjectState*.{h,cpp}` | `ObservableObject` → 変更通知（`juce::ChangeBroadcaster` か独自の Listener） |
+| `AudioTrack` `AudioClip` `MIDIClip` `FXChannel` `TrackFolder` `VolumeAutomation` `ClipLayering` `DrumMap` `DrumRollLayout` `StandardMIDIFile` `PianoRollController` `WaveformCache` `StereoPeak` `ExportSettings` `RecentProjects` `AppLanguage` | 同名の C++ クラス | `RecentProjects` は `juce::ApplicationProperties` に保存 |
+
+### Audio
+
+| Mac 版 (`Sources/Audio`) | Windows 版 | メモ |
+| --- | --- | --- |
+| `AudioEngineManager.swift`（中核、約 270 KB） | `AudioEngine` 一式 | AVAudioEngine のノード構成 → 自前の再生エンジン + `juce::AudioProcessorGraph`（インサートの連鎖）。分割して移植する |
+| `AudioDeviceManager.swift` | `juce::AudioDeviceManager` のラッパー | プロジェクトごとのサンプルレート、バッファサイズの記憶 |
+| `TrackRenderer` `ClipAudioProcessing` | 同名 | クリップの読み出し、フェード、クロスフェード、ゲイン |
+| `AudioDiskWriter` | `juce::AudioFormatWriter::ThreadedWriter` | 24-bit WAV 直書き |
+| `PluginManager` `VST3Host*` `VST3NativeInstance` `VST3AudioUnit` | `juce::AudioPluginFormatManager` / `KnownPluginList` / `PluginDirectoryScanner` | 検出は別プロセス（Mac 版と同じく落ちても本体は無事に） |
+| `InstrumentHost` | VST3 インストゥルメントのホスト | |
+| `PluginSwitchAudioUnit` | 自前のバイパス処理 | プラグイン側のバイパスは使わない（Mac 版と同じ理由） |
+| `DelayCompensationAudioUnit` | 遅延補正 | `getLatencySamples()` の変化に追従 |
+| `VolumeAutomationAudioUnit` `MonoDownmixAudioUnit` `InputMonitorAudioUnit` | `juce::AudioProcessor` の小さな部品 | |
+| `ExportEncoder` | `juce::WavAudioFormat` + LAME（`libmp3lame.dll`、LGPL のため差し替え可能な DLL のまま） | |
+| `AudioLoadMonitor` | `AudioDeviceManager::getCpuUsage()` と `getXRunCount()` | |
+| `TunerHost` | チューナーの入力タップ | |
+| `GenericAUParameterView` | `juce::GenericAudioProcessorEditor` | 3 秒応答しない場合の切り替えも再現 |
+| `ObjCExceptionCatcher` | 不要 | |
+
+### Views（SwiftUI → `juce::Component`）
+
+| Mac 版 (`Sources/Views`) | Windows 版 (`Source/Views`) |
+| --- | --- |
+| `MainDAWView` | `MainDAWView`（全体の配置） |
+| `TransportBarView` `AudioLoadIndicator` `MIDIInputIndicator` | `TransportBar` |
+| `ArrangerView` `WaveformLaneView` `WaveformCanvas` `PreviewStretch` | `Arranger` / `WaveformLane` |
+| `TrackHeaderView` `FolderHeaderView` | `TrackHeader` / `FolderHeader` |
+| `MixerView` `MixerControls` | `Mixer` |
+| `PianoRollView` | `PianoRoll` |
+| `VolumeAutomationViews` | `VolumeAutomationLane` |
+| `ProjectSelectionView` | `ProjectSelection`（起動画面） |
+| `WindowCloseHandler` | `DocumentWindow::closeButtonPressed` |
+
+### 内蔵エフェクト（`Sources/BuiltIn/MyPlugIn` → `Source/BuiltIn`）
+
+- 各エフェクトの Kernel（DSP）と Parameter はそのまま C++ に書き直せる。Editor は `juce::AudioProcessorEditor` で作り直す。
+- 元は別プロジェクト MyPlugIn。Mac 版では `scripts/sync-myplugin.sh` でコピーしている。Windows 版の DSP も、将来 MyPlugIn 側に C++ 版を置いて共有することを検討する。
+
+### 自作音源（非公開の別プロジェクト）
+
+- Mac 版では、作者の自作インストゥルメントを MyDAW に組み込まず、非公開の別アプリの AUv3（type `aumu`、manufacturer `MyDA`）として読み込んでいる。その名前・コード・ビルド・サンプルは公開しない（Mac 版の `scripts/check-public.sh` の単語リストで確かめている）。
+- Windows 版も同じ形にする（2026-12-14 決定）。非公開のリポジトリ側で JUCE の VST3 インストゥルメントとして作り、この PC の VST3 フォルダーにだけ入れる。MyDAW-Windows（公開）はフェーズ 7 の VST3 インストゥルメントの読み込みとして扱い、個別の名前やコードを持たない。
+- Mac 版のプロジェクトとの対応は、汎用の規則で行う。manufacturer が `MyDA` の AU のうち内蔵エフェクトでないものは、JUCE が manufacturer コードと plug-in コードから決まった規則で作る VST3 のクラス ID で探す。状態は Mac 版と同じ binary plist を、Mac 版の AU の識別子と `format: "binary-plist"` のまま保存し、両 OS で開けるようにする（細部は §13 の手順 6）。
+- 複数出力（パラアウト）は、フェーズ 7 の汎用の仕組みで扱う。
+- サンプルなどのデータは、Mac 版と同じく `ドキュメント\MyDAW` の下に置く（リポジトリには入れない）。
+- 公開するもの（このリポジトリ、配布用の zip、ドキュメント）に非公開の名前を書かない。フェーズ 9 の公開用スクリプトで、Mac 版と同じ単語リストを使って確かめる。
+## 4. ライセンスと公開方法（決定済み）
+
+Mac 版と同じく GitHub でソースを公開し、Releases で配布する。ライセンスは次のとおり。
+
+| 対象 | ライセンス | メモ |
+| --- | --- | --- |
+| MyDAW for Windows（このリポジトリ） | **AGPLv3**（`LICENSE`、各ソースの先頭に `SPDX-License-Identifier: AGPL-3.0-only`） | JUCE を AGPLv3 で使うため。Mac 版は MIT のまま |
+| JUCE | AGPLv3 | 商用ライセンスは使わない |
+| VST3 SDK（JUCE に同梱） | MIT | 3.8 以上が必要。古いと CMake が止まる |
+| ASIO SDK | **GPLv3**（`licenses/GPL-3.0.txt`） | Steinberg の商用ライセンスは使わない（契約不要）。**ASIO は有効にして配布する** |
+| LAME | LGPL | 差し替え可能な `libmp3lame.dll` のまま配る |
+| 内蔵エフェクト（MyPlugIn 由来） | MIT | JUCE に依存しない DSP は MyPlugIn で MIT のまま共有できる |
+
+一覧は `THIRD_PARTY_NOTICES.md`。公開時に守ること:
+
+1. **ソースの公開**: Releases の各バージョンにタグを付け、JUCE と ASIO SDK を含む**完全なソースの zip** を Releases に添付する（フェーズ 9 でスクリプト化）。
+2. **ASIO SDK（2.3.5）はリポジトリに含める**（`ThirdParty/ASIOSDK`）。各自のダウンロードに頼らない。ただし含めるのは、使う `common/asio.h`・`asiosys.h`・`iasiodrv.h`、SDK の `LICENSE.txt`、公式ロゴ（PNG／SVG）だけ（`.gitignore` で指定）。Microsoft の著作権のファイル（`combase.*` など。再配布の許可の記載なし）、サンプル、PDF は含めない。
+3. **配布物に入れるもの**（フェーズ 9 でインストーラーのみに決定。§16）: `MyDAW.exe`、`libmp3lame.dll`、`LICENSE`、`THIRD_PARTY_NOTICES.md`、`licenses/GPL-3.0.txt`、`LAME-COPYING.txt`。
+4. **About 画面**（フェーズ 1）: 著作権表示、AGPLv3 であること、無保証であること、ソースの URL、**ASIO Compatible ロゴ**と「ASIO is a registered trademark of Steinberg Media Technologies GmbH.」を表示する。
+5. **ASIO の商標**（Steinberg ASIO Usage Guidelines 2.3.5。ASIO を既定で有効にして配布するため）:
+   - About 画面（または起動画面）に ASIO Compatible ロゴを出す（§1 f）。
+   - 「ASIO」に触れる Web ページ（GitHub の README、Releases のページ）とマニュアルにはロゴを載せる（§1 b・c、§4）。
+   - 文書の中で最初に出る「ASIO」には ® を付け、クレジットと文書に「ASIO is a registered trademark of Steinberg Media Technologies GmbH.」を書く（§15）。
+   - 「ASIO」を製品名・会社名・ロゴに組み込まない。「ASIOd」のような変形も作らない（§6・7・13）。
+   - ロゴは `ThirdParty/ASIOSDK/Steinberg ASIO Logo Artwork` の公式のものをそのまま使う。
+   - 「VST」は機能の説明に名前を使うだけにする。VST のロゴを使う場合は VST3 SDK の `VST3_Usage_Guidelines.pdf` に従う。
+6. **更新時の確認**: JUCE・ASIO SDK・VST3 SDK のバージョンを上げるときは、ライセンスが変わっていないか確認する（いずれも 2024〜2025 年に変更があった）。
+
+注: ASIO SDK の GPLv3 版が GPL と完全に両立するかについては正式な法的分析がまだなく、Steinberg も互換性についての助言はしていない（2025 年 10 月時点）。状況が変わったら見直す。
+
+## 5. 決めておくこと（未決事項）
+
+1. ~~**内蔵エフェクトの状態の形式**~~（フェーズ 6 で決定。§12）: Mac 版を変えず、Mac 版と同じ binary plist（`"<名前>Parameters"` → { identifier: 値 }）を `format: "binary-plist"` で読み書きする。
+2. ~~**VST3 の状態**~~（フェーズ 5 で決定。§11）: Mac 版と同じく `IComponent::getState` のバイト列を `format: "vst3-state"` で保存する。
+3. **ファイルパス**: Mac 版はクリップの `filePath` をプロジェクトフォルダーからの相対パスで保存している（`ProjectState.swift` の `relativePath(for:to:)` / `resolveClipURL`）。Windows 版も区切りは `/` で書き、読むときは `\` に変換する。相対にできない場合（絶対パス）の扱いは `resolveClipURL` の実装に合わせる。
+
+## 6. 確認の進め方
+
+- 各フェーズの終わりに、Mac 版で作った同じプロジェクトを両方で開き、表示・再生・書き出しの結果を比べる。
+- 書き出しの比較は、同じプロジェクトを両方で WAV に書き出し、差分（null テスト）で確認する（プラグインを使わない部分は一致するはず）。
+
+## 7. フェーズ 1 で決めたこと
+
+- **オーディオ設定はすぐ反映**: Mac 版はデバイス・サンプルレートを変えると再起動するが、Windows 版は再起動せずに切り替える。再起動するのは言語を変えたときだけ（「保存して再起動」／「保存せずに再起動」。Mac 版と同じくキャンセルなし）。
+- **プロジェクトのサンプルレート**: 開いたときにデバイスをそのレートにする（Mac 版は再起動して合わせる）。合わせられないときは Mac 版と同じメッセージを出す。
+- **ASIO のロゴ**: ASIO は既定のドライバーではなく設定画面で選ぶので、ガイドラインに従い設定画面と About の両方にロゴを出す。
+- **New Project の挙動**: プロジェクトを開いたまま「新規プロジェクト」を選ぶと、今の内容が新しい名前で保存される（Mac 版と同じ挙動にすることで確定）。
+- **文字列**: 翻訳のキーは英語の文字列。ソース中の非 ASCII を含むリテラル（`…` など）は `tr(const char*)` が UTF-8 として扱う。`juce::String` に直接渡さない。
+- **ビルド**: juceaide は非 ASCII のパス（`マイドライブ`）を読めないため、アイコンはビルドフォルダーにコピーしてから渡す（CMakeLists.txt）。
+
+## 8. フェーズ 2 で決めたこと
+
+- **エンジンの構成**: AVAudioEngine のノード構成の代わりに、1 つのオーディオコールバック（`Source/Audio/AudioEngine`）が全トラックを合成する。再生位置はサンプル数で数え、表示の時刻は出力遅延を引いた値。ディスクの読み込みは別スレッド（`TrackStreamer`）がリングバッファに先読みする。
+- **入力チャンネル**: デバイスの入力はすべて開き、`inputChannelIndex` は開いた入力の何番目かを指す。
+- **パン**: ステレオ素材のパンは仮にバランス方式（反対側を下げる）。Mac 版の AVAudioMixer と数値で比べて、フェーズ 4 で合わせる。
+- **録音の配置**: Mac 版と同じく、録音ファイルには一回の録音全体が入り、クリップは `sourceStartTime` でパンチ範囲だけを使う。補正で開始が 0 より前になったときは、クリップを 0 に置いて `sourceStartTime` をずらす。
+- **波形**: 粗い（512 サンプル）・細かい（64 サンプル）の 2 段のピークを裏で計算してメモリに置く。Mac 版の、最大ズームでサンプルを直接描く表示は省略した。
+- **アイコン**: SF Symbols の代わりに Windows 標準の Segoe MDL2 Assets を使う。
+- **ルーラー**: ズームを大きく縮めると数字が重なるが、Mac 版も同じ描き方なのでそのままにしている。
+- **警告ダイアログ**: JUCE 標準の見た目（大きな半透明のアイコン）のまま。見た目の調整は後で行う。
+- **後のフェーズに回したもの**: フォルダ行の表示、トラックの削除、色の変更、A（オートメーション）ボタン、MIDI 関連、チューナー、FX トラックへの送り、UNDO／REDO（ボタンは無効表示）。（フォルダ、削除、色、UNDO／REDO はフェーズ 3 で実装）
+
+## 9. フェーズ 3 で決めたこと
+
+- **構成**: クリップ単体の計算（トリム、フェード、分割など）は `Source/Models/ClipEditing`（テストにも含める）。選択・クリップボード・UNDO・ノーマライズ等は `ProjectStateEditing.cpp`、行（トラックとフォルダ）の並び・追加・削除・並べ替えは `ProjectStateRows.cpp`。
+- **選択**: 実行中はトラックごとの集合で持ち、ファイルにはトラックごとの最初の 1 つを `selectedClipId` として保存する（Mac 版と同じ）。
+- **UNDO**: クリップ・選択・オートメーションのスナップショット。内容が変わったときだけ 1 手として積む。再生中・録音中は無効、読み込むと履歴は消える。
+- **ドラッグの開始距離**: SwiftUI の既定（10 pt）に合わせ、クリップの移動とトリムは 10 px、空き部分のドラッグは 3 px、ヘッダーの並べ替えは 4 px。ゲイン・フェード・カーブのつまみは押した時点から動く。
+- **Mac 版の挙動をそのまま残したもの**: 分割した右側にミュートが引き継がれない。ミュートの切り替えは UNDO の 1 手にならない。
+- **取り込みのサンプルレート変換**: JUCE の `WindowedSincInterpolator` を使う。ダウンサンプリング時の折り返し防止フィルターはないため、高いレートの素材を下げると Mac 版（AVAudioConverter）とわずかに音が異なる。
+- **ダイアログ**: 入力欄のあるダイアログ（無音部分のトリム、名前を付けて保存）は、最初の欄にフォーカスを置き全選択する（NSAlert と同じ）。
+- **テンポ欄**: Esc で入力を取り消す（フェーズ 1 の実装では Esc でも確定されていたのを修正）。
+- **自動テストでのキー入力**: この開発機は PowerToys で左 Ctrl と左 Alt を入れ替えているため、合成したキー入力では左 Ctrl が Alt として届く（アプリの不具合ではない）。
+
+## 10. フェーズ 4 で決めたこと
+
+- **構成**: FX チャンネル・センド・まとめて操作・オートメーションの編集は `ProjectStateMixer.cpp`。フェーダーの目盛り（`MixerScale`）、オートメーションの目盛り（`VolumeAutomation`）、聞こえるトラックの判定（`Audibility`、Mac 版の `audibility()`）はモデル側に置き、テスト（`tests/MixingTests.cpp`）にも含める。画面は `MixerView`（ミキサー）、`MixerControls`（フェーダー・パン・センド・メーター・ダブルクリック入力）、`VolumeAutomationLane`（[A] の線）、`AudioLoadIndicator`（CPU 表示）。
+- **エンジンの経路**: トラックは「フェーダー × 聞こえるか → モノラル化 → インサート → オートメーション → パン → メーター → センド（パンの後）／ドライ（ソロで外れたトラックはここで無音）」。FX は「入力の音量（インサートの前）→ パン → ミュート → メーター → マスター」。マスターは「音量 → プラグイン → オートメーション → メーター」。いずれも Mac 版の接続と同じ順。
+- **リアルタイム性**: トラックや FX チャンネルの増減、センドの追加・削除はグラフ全体を作り直して 1 回で差し替える（`RealtimeSwap`）。音量・パン・センド量・聞こえるかどうかは atomic で渡し、オーディオスレッドで滑らかにつなぐ。
+- **オートメーション**: 線は 64 サンプルごとに読み、その間はゲインを直線でつなぐ。停止中は再生位置の値を保つ。[A] を切ると線は残したまま素通しになる。
+- **メーター**: エンジンが 30 Hz でピークを集め（`AudioEngine::meters()`）、すべての画面が同じ値を読む。落ち方（0.82 倍）とピークホールド（1.5 秒）は画面側。
+- **パン**: ステレオ素材はバランス方式のまま（§8）。Mac 版との数値比較はまだ行っていない。
+- **CPU 表示**: コールバックの処理時間 ÷ 1 サイクルの長さ。音飛びは「1 サイクルが長さを超えた」「前のコールバックから大きく間が空いた（2 サイクル + 5 ms 超）」「デバイスの xrun 数が増えた」のいずれか。JUCE の WASAPI では xrun は入力側だけを数える。環境変数 `MYDAW_LOAD_TEST_OFFSET=70` で負荷を 70 % 上乗せして表示を確かめられる（Mac 版の `MyDAW.loadTestOffset` と同じ）。
+- **ミキサーの配置**: Mac 版と同じ寸法（ストリップ幅 92、INSERT 110・SEND 80 が既定、コントロール部は最低 240）。高さ・各部の高さ・たたんだ状態は `MyDAW.settings` に保存する。マウスのホイールでストリップを横にスクロールできる（Windows のみ）。
+- **後のフェーズに回したもの**: プラグインの挿入・並べ替え・画面（INSERT は一覧の表示のみ、フェーズ 5）、出力先の選択・バス・「Add Bus」・ピアノロールのタブ（フェーズ 7。OUTPUT 欄は常に MASTER と表示）。
+
+## 11. フェーズ 5 で決めたこと
+
+- **構成**: 検出とキャッシュは `Source/Audio/PluginCatalog`、プラグインの読み込み・処理は `Source/Audio/PluginHost`（`PluginSlot` が 1 個のプラグイン）、挿入・削除・ON／OFF・ドラッグ・状態の保存は `Source/Models/ProjectStatePlugins.cpp`、状態のバイト列の変換は `Source/Models/Vst3Preset`（テストは `tests/PluginTests.cpp`）、プラグイン画面は `Source/Views/PluginWindow`。
+- **検出**: プラグインのバンドルごとに `MyDAW.exe --scan-vst3 <bundle> <出力ファイル>` を別プロセスで起動し、VST3 SDK のファクトリーから「Audio Module Class」を読み、エフェクトと音源（サブカテゴリー「Instrument」。フェーズ 7）に分ける。子プロセスはメッセージループを回したまま別スレッド（COM の STA）で読む。60 秒で打ち切る。打ち切ったもの・落ちたもの・エラーで終わったものは「プラグインなし」としてキャッシュする（Mac 版は打ち切ったものを次の起動で再試行するが、Windows ではライセンス認証の画面が出たまま止まるプラグインがあり、起動のたびに画面が出てしまうため）。キャッシュは `%APPDATA%\MyDAW\vst3-scan-cache.json`（`{"format":2,"bundles":{…}}`。形式が古ければ全部読み直す）で、モジュールファイルの更新日時が変わったら読み直す。探す場所は `C:\Program Files\Common Files\VST3` と `%LOCALAPPDATA%\Programs\Common\VST3`（深さ 4 まで）。
+- **ライセンス認証のないプラグイン**: 読み込み中に認証待ちで止まるものがある（この開発機にある、ライセンス未認証の他社製リバーブ）。60 秒の打ち切りで処理され（そのあいだ裏で検出が続く）、以後はバンドルが更新されるまで読まない。テストには使わない。
+- **プラグインの特定**: `bundleURL` のファイルがあればそれを使い、なければ `pluginUID`（クラス ID の 32 桁の 16 進。Mac 版と同じ書き方）で検出済みの一覧から探す。Mac で保存したプロジェクトを開いても、同じ VST3 が入っていれば UID で見つかる。
+- **状態の保存**: Mac 版と同じく `IComponent::getState` のバイト列（JUCE の `.vstpreset` の 'Comp' チャンク）を Base64 にして `pluginStates` に `format: "vst3-state"` で保存する。コントローラー側の状態は保存しない（Mac 版と同じ）。読み込めていないプラグイン（Mac の AU など）の状態はファイルにあったものをそのまま残し、プロジェクトから消えたプラグインの状態は保存時に除く。コピーは新しい ID を付け、ON／OFF を含むほかの値は引き継ぐ（Mac 版と同じ）。
+- **ON／OFF**: プラグイン側のバイパスは使わず、常に処理したうえで、OFF のときはプラグインの遅延分だけ遅らせた入力に 10 ms のクロスフェードで切り替える。OFF でも全体の遅延は変わらない。
+- **遅延補正**: FX チャンネルの最大遅延を D として、各トラックは「自分のインサートの遅延 + D」だけ先を読み、ドライの経路は D、各 FX の戻りは「D − その FX の遅延」だけ遅らせる。マスターの遅延は表示の時刻と録音位置の補正に加える。再生開始時はその分だけ前から処理を始め（開始位置より前の音とクリックは出さない）、録音は開始位置から書く。遅延は 30 Hz のタイマーで調べ、変わったらグラフを作り直す。
+- **入出力**: ステレオ 2 入力・2 出力で動くものだけを使う（サイドチェーンなどの補助バスは切る）。読み込めないものとステレオで動かないものは「使用できない」として赤字で表示する。準備したときとデバイスのサンプルレートが違う間は、処理せずに素通しにする。
+- **編集できる時**: 再生中・録音中はプラグインの挿入・削除・並べ替えをしない（Mac 版と同じ）。使えないプラグインはドラッグできず、画面も開かない（Mac 版と同じ）。
+- **プラグイン画面**: Windows 標準のタイトルバーの窓で、メインウィンドウを所有者にして常に手前に出す。閉じると隠して位置を覚える。手前にあるときも Space／R／← などのキー操作はアプリに渡す。専用画面のないプラグインは JUCE の汎用画面を出す。
+- **終了時の確認**: プロジェクトを開いていれば、保存の有無にかかわらず終了時に「保存しますか？」を出す（フェーズ 1 から。Mac 版と同じ）。
+
+## 12. フェーズ 6 で決めたこと
+
+- **構成**: DSP は `Source/BuiltIn/My*.cpp`（共通部分は `MyFX`）、プロセッサーは `BuiltInProcessor`（`juce::AudioPluginInstance` として `PluginSlot` に載る）、一覧は `BuiltInCatalog`、専用画面は `Source/BuiltIn/Editor`（共通部品は `MyFXEditor`）、チューナー窓は `Source/Views/TunerWindow`。テストは `tests/BuiltInTests.cpp`。
+- **識別子**: Mac 版の AU と同じ type `aufx`／manufacturer `MyDA`（0x4d794441）／subtype（`MRev`、`MDly`、`MStp`、`MMax`、`MChP`、`MTun`、`MDes`）で `.mydaw` に書く。Mac で保存したプロジェクトの内蔵エフェクトはそのまま Windows の内蔵エフェクトとして開く（逆も同じ）。MyTuner は Mac 版と同じく INSERT の一覧に出さない。
+- **状態の形式**: Mac 版の AU の fullState と同じ binary plist を自前で読み書きする（`Source/Models/BinaryPlist`）。中身は `"<名前>Parameters"` の辞書（パラメーターの identifier → 値）。plist のほかのキー（AU の type など）は読んだものを書き直しでも残し、ファイルにない値は既定値のままにする。パラメーターの address と identifier は Mac 版と同じで、変えてはいけない。
+- **ON／OFF**: Mac 版と同じくスロット側のバイパス（フェーズ 5 のクロスフェード）を使い、エフェクト自身のバイパスは使わない。
+- **専用画面**: Mac 版の MyFXEditor（SwiftUI）の見た目とサイズを JUCE で描き直した。表示は英語のまま（Mac 版の内蔵エフェクトの画面も翻訳していない）。操作は Mac 版の ⌘ を Ctrl、⌥ を Alt に置き換える（Ctrl で微調整、Alt クリックで既定値、ダブルクリックで直接入力。ChannelStrip のグラフは Shift で微調整、Alt で Q／ニー、Ctrl クリックでゲイン 0）。値とメーターは 30 Hz で読み直す。窓の上の行に「どのチャンネルのエフェクトか」を表示する。
+- **チューナー**: トランスポートバーの音叉ボタン（表示中は水色）で開閉する独立した窓。ミックスには入らず、選んだ 1 つの入力チャンネルをエンジンのオーディオコールバックから直接 MyTuner のカーネルに渡す（窓が見えている間だけ）。開くとき、選択中のトラックが録音待機中ならその入力を選ぶ（Mac 版と同じ）。キャリブレーション・モード・STROBE と入力チャンネルはプロジェクトではなくアプリの設定（`TunerParameters`、`TunerInputChannel`）に保存する。表示は 60 Hz。
+
+## 13. フェーズ 7 で決めたこと（手順 1〜6）
+
+- **構成**: インストゥルメントの読み込みと処理は `Source/Audio/InstrumentHost`、MIDI 入力は `Source/Audio/MIDIInputService`、再生の予定表は `Source/Models/MIDIPlaybackPlan`、録音中のテイクは `Source/Models/MIDIRecording`、SMF の読み込みは `Source/Models/StandardMIDIFile`、tick と秒の変換は `Source/Models/MIDITiming.h`、プロジェクト側の操作は `Source/Models/ProjectStateMIDI.cpp`、ステータスバーの MIDI 入力表示は `Source/Views/MIDIInputIndicator.h`。テストは `tests/MIDITests.cpp`。
+- **選択**: MIDI クリップはオーディオクリップと同じ選択の集合（トラック ID → クリップ ID）に入れる。全選択・削除・複製・ミュート・Ctrl+T の分割・コピー／ペーストは両方を扱う。範囲選択があるときのコピーはオーディオだけ（Mac 版と同じ）。MIDI のペースト先はインストゥルメントトラックだけ。
+- **MIDI クリップの編集**: Mac 版と同じ動き。移動は 3 px、トリムは 1 px 動かしてから始める。左右 6 px がトリムの範囲で、最短 240 tick。Alt ドラッグでコピー。結合（Ctrl+J）は聞こえる音だけを 1 つのクリップにまとめ、いちばん上のクリップの位置に置く。選択中の MIDI クリップをダブルクリックするとピアノロールで開く。
+- **MIDI 録音**: 録音待機中でインストゥルメントのあるトラックが対象。追加（overdub）と置き換え（replace）はトランスポートバーのボタンで切り替え、アプリの設定 `MyDAW.midiRecordMode`（`"overdub"`／`"replace"`）に保存する（録音中は切り替えられない）。入力は 30 Hz のタイマーで取り出してクリップを伸ばし、停止時に押されたままの音を閉じる。オーディオと同時に録音しても UNDO は 1 回分。
+- **SMF の読み込み**: ファイルメニューとドロップ（`.mid`／`.midi`／`.smf`）。空のトラックは捨て、テンポ（0.01 単位）と拍子が違えば合わせるかを順に確認する（非同期のダイアログ）。最初のトラックは選択中のインストゥルメントトラックに、ほかは新しいインストゥルメントトラック（名前はトラック名かファイル名）に、小節の頭からのクリップとして置く。
+- **インストゥルメントトラック**: 「＋」メニューとトラックヘッダーのメニューから音源を選んで追加する（録音待機の状態で、プラグイン画面を開く）。トラック名は音源名から「メーカー名: 」と末尾の「(N->M)」を除いたもの。トラックヘッダーの入力欄に音源名を表示し、クリックで画面を開く。読み込めない音源は「(使用不可)」と表示する。プラグイン画面はエフェクトと同じ窓で音源も扱う。
+- **ピアノロール（手順 4）**: Mac 版の PianoRollView を移植した。ミキサーと同じ下のパネルにタブで切り替えて表示し、選んだパネルはプロジェクトに保存しない（Mac 版と同じ）。状態と操作は `Source/Models/PianoRollController`、表示は `Source/Views/PianoRollView`、プロジェクトを要らない計算（重なりの解消、クォンタイズ、クリップの拡張、コントローラーのレーンのイベント）は `Source/Models/NoteEditing` に置き、テストする。編集はクリップの UNDO（スナップショット）に 1 回分として入る。ピアノロールがキーボードを持っている間（キャンバスをクリックした後）は、編集メニューのカット／コピー／ペースト／全選択／削除／ミュート／選択解除がノートに効き、分割・複製・結合は何もしない。ほかの場所をクリックするとアレンジャーに戻る。修飾キーは Mac の ⌘ を Ctrl、⌥ を Alt に置き換える。
+- **ドラムマップ**: Mac 版と同じ JSON を `ドキュメント\MyDAW\DrumMaps\*.json` から起動中に 1 回だけ読む（MyDAW 自体はマップを同梱しない）。マップは Audio Unit の subtype と manufacturer の 4 文字コードで音源を指す。Windows では、記述子の AU コードが一致するもの（Mac 版のプロジェクト）に加え、JUCE が同じコードから作る VST3 のクラス ID（`ABCDEF01` `9182FAEB` ＋ manufacturer ＋ plug-in コードの 16 進）と pluginUID が一致する VST3 にも当てはまる。それ以外の VST3 には Windows だけのキー `"vst3ClassID"`（32 桁の 16 進。`{}` と `-` は無視）で指定できる。Mac 版は知らないキーを無視するので、同じファイルを両方で使える。
+- **バス・出力先・パラアウト（手順 5）**: Mac 版の ProjectState+OutputRouting と +InstrumentOutputs を `Source/Models/ProjectStateRouting.cpp` に移した（エンジン側の経路と出力バスの有効化はフェーズ 4・7 で実装済み）。各チャンネルの出力は MASTER か、Bus（またはインストゥルメント出力チャンネルなら自分の音源トラック）のフェーダーへ送る。ループになる送り先は選べない。経路の変更とチャンネルの分割は停止中だけ。どれも UNDO の対象外（Mac 版と同じ）。出力チャンネルは行の変更のたびに音源トラックの直後へバス番号順に並べ直し、音源トラックのフォルダーに入れる（rowsDidChange と同じ）。
+- **出力チャンネルの最初のパン**: ドラムマップの `outputBusPanAddresses` にあるパラメーターを、VST3 ではパラメーター ID（10 進の文字列）で探し、正規化値 0〜1 を −1〜1 として使う（パン用のパラメーターは範囲が対称である前提）。バス名がない出力は「出力 N」。
+- **自作音源の対応（手順 6）**: 検出時に、VST3 インストゥルメントの pluginUID が manufacturer `MyDA` と何かの 4 文字コードから JUCE が作るクラス ID と一致すれば（`PluginCatalog::ownInstrumentSubType`）、一覧の記述子を Mac 版と同じ AU（kind `AU`、名前「メーカー名: 音源名」、type `aumu`、manufacturer `MyDA`、その 4 文字コードの subtype、componentFlags 20）にする。所在を探すための bundleURL と pluginUID は一覧の中にだけ持ち、プロジェクトに書く記述子には入れない（Mac 版と同じ形）。Mac 版のプロジェクトの記述子は同じ規則でクラス ID を作って探す。状態は手順 5 までの binary plist の扱い（JUCE の末尾の情報を除く）をそのまま使う。
+- **トラック名**: 音源のトラックでは、トラック名を `AudioProcessor::updateTrackProperties` で VST3 の音源に渡す（名前が変わったときだけ）。
+- **直した既存の不具合**: トラックヘッダーの入力欄の幅が 0 になり表示されていなかった（C++17 での引数の評価順の問題。幅を先に計算するようにした）。
+
+## 14. 移植後に Mac 版と同時に加えた機能
+
+- **MASTER レーンの折りたたみ（2026-12-14）**: トラックビューの下にある MASTER のオートメーションのレーンの見出しで、「MASTER」の左の三角ボタン（▼ たたむ／▲ 広げる。ミキサーのボタンと同じ向き）を押すと、レーンがトラックの最小の高さ（28 px。`TrackHeaderView.minimumRowHeight`）にたたまれる。広げたときは 84 px。たたんだ状態では三角・「MASTER」・[A]・dB 表示を 1 行に並べ、グラフはその高さのまま表示・編集できる。状態はプロジェクトではなくアプリの設定 `arranger.masterLaneCollapsed`（bool、既定 false）に保存するので、`.mydaw` の形式は変わらない。Mac 版（`ArrangerView.swift` の `MasterAutomationLane`、`@AppStorage`）と Windows 版（`ArrangerView.cpp` の `MasterLane`）に同じ動きで入れた。三角の描画は `Theme::paintTriangle` に移してミキサーと共有する。
+
+## 15. フェーズ 8 で決めたこと
+
+- **構成**: 書き出しの変換（サンプルレート変換、WAV、MP3）は `Source/Models/ExportEncoder`、録音ファイルの最適化の判定と書き出し・Unused への移動は `Source/Models/RecordingOptimizer`（どちらも `tr()` を使わず、テストに含める。テストは `juce_audio_formats` もリンクする）。書き出しの流れとダイアログの状態は `Source/Models/ProjectStateExport.cpp`、最適化と未使用ファイルの確認・進捗・結果の表示は `Source/Models/ProjectStateFiles.cpp`、書き出しの画面は `Source/Views/MasterExportDialog`。
+- **マスターの書き出し**: Mac 版と同じくリアルタイムで、マスターのメーターの位置（プラグインとオートメーションの後）の音を、デバイスのレートの 32-bit float の一時ファイル（`%TEMP%\MyDAW-export-*.wav`）に取り込む。取り込みはオーディオスレッドから `ThreadedWriter`（8 秒分のバッファ）で書き、ロック・確保・ファイル操作はしない。取り込む範囲は「開始位置 + マスターのプラグインの遅延」から。書き出し中はメトロノームを鳴らさず、再生・停止・移動の操作を受け付けない。取り込みが欠けたとき（バッファのあふれ、時間切れ = 範囲 + 遅延 + 4 秒）は失敗として扱う。
+- **変換**: 取り込みの後、別スレッドで変換する。サンプルレート変換は自前の窓付き sinc（Kaiser β 9、零交差 64、通過帯域は低い方のナイキストの 0.96 倍）で、出力は入力 × 比の四捨五入の長さ、遅延なし。16-bit は Mac 版と同じ TPDF ディザー（xorshift32、種 `0x9E3779B9`、チャンネルごとに順に）、24-bit は丸めとクリップ。WAV は通常の PCM ヘッダー。
+- **MP3**: LAME（LGPL）を `MyDAW.exe` と同じフォルダーの `libmp3lame.dll` から実行時に読み込む（静的にはリンクしない）。設定は Mac 版と同じ（ジョイントステレオ、品質 2、CBR は `brate`、VBR は `vbr_mtrh` と `VBR_q`、最後に LAME タグのフレームを先頭に書き直す）。DLL がなければ形式の選択肢に MP3 を出さない。開発機での確認には GIMP に入っていた DLL を一時的にビルドフォルダーへ置いたが、これは公開しない。配布する DLL をどう用意するかはフェーズ 9 で決める。
+- **書き出しの設定**: Mac 版と同じ `masterExportFileName`（拡張子付き）、`masterExportSettings`、`masterExportFolderPath`（"." はプロジェクトフォルダー、ほかは相対パス）をプロジェクトに保存する。保存するのは一度書き出してから（Mac 版と同じ）。初めての書き出しでは、デバイスのレートが選べる値ならそれを既定にする。範囲の既定は、パンチが有効ならパンチの範囲、なければソングの開始／終了フラグ、なければ 0 から最後のクリップの終わりまで。
+- **ファイル名の検査**: プロジェクト名と同じ規則（`isValidProjectName`）。同名のファイルがあれば置き換えるかを確認する。失敗・取り消しのときは書きかけのファイルと一時ファイルを消す。
+- **録音ファイルの最適化**: Mac 版の `extractDecision` と同じ規則（クリップが使う部分だけ、モノトラックではモノ、レートは下げるだけ、24-bit 以下の整数はそのまま、ほかは 24-bit。3 つのチェックで個別に切れる）。同じファイルの同じ部分を使うクリップは 1 つのファイルを共有する。ファイル名は `Optimized_NNN.wav`（空のファイルで名前を確保してから書く）。レートの変換は書き出しと同じ sinc を使う。float は 32-bit、8／16／24／32 以外の整数は 24-bit で書く（JUCE の WAV の書き込みが扱える形式）。書き終えたらクリップを書き換え（トリム → ファイル → フェードの順。Mac 版の `replaceFile` と同じ）、UNDO の履歴とクリップボードを消して保存し、使われなくなった元のファイルを Unused へ移す。同じフォルダーに別の `.mydaw` があれば実行しない。進捗の窓の「キャンセル」で、それまでに書いたファイルを消して何も変えずに終わる。
+- **未使用ファイルの移動**: 先に保存してから、Recordings 直下の WAV のうち、プロジェクトのクリップ・クリップボード・同じフォルダーのほかの `.mydaw` のどれも使っていないものを `Recordings\Unused` へ移す（同名があれば `_2`、`_3`…を付ける）。移したファイルを UNDO の履歴が使っていれば履歴を消す。パスの比較は大文字・小文字を区別しない（Windows のファイルシステムに合わせる）。
+- **Windows だけの文言**: 保存の確認の「（⌘Z）」は「（Ctrl+Z）」にした文字列を `Windows.strings` に置いた。結果の窓の移動先は、長いパスが警告の窓で途中で切れるため、プロジェクトフォルダーからの相対パス（`Recordings\Unused`）で示す。サイズの表示は Mac 版（ByteCountFormatter）と同じく 1000 単位。
+- **直した既存の不具合**: 翻訳の表が大文字・小文字を区別していなかったため、"Format" と "FORMAT" のように大小だけ違うキーが取り違えられていた（`Localization.cpp`）。
+
+## 16. フェーズ 9 で決めたこと
+
+- **配布の形（2026-12-14 決定）**: Inno Setup 6 のインストーラーだけを配る（zip 版は出さない）。`installer/MyDAW.iss`。すべてのユーザー（Program Files、管理者権限）か現在のユーザーだけかを最初に選べる。スタートメニューへの登録、デスクトップのショートカット（任意）、`.mydaw` の関連付け（任意、既定でオン。ProgID は開発用スクリプトと同じ `MyDAW.Project`）を行い、アンインストールで関連付けも消す。ユーザーの設定（`%APPDATA%\MyDAW`）とプロジェクトには触れない。画面は英語と日本語（Windows の表示言語で選ぶ）。開発機では、インストーラーとアンインストールが開発用の関連付け（`register-file-association.ps1`、同じ ProgID）を上書き・削除するので、試した後はスクリプトで登録し直す。
+- **LAME（2026-12-14 決定）**: Mac 版の `build-lame.sh` と同じく、公式の LAME 3.100 のソース（SHA-256 を確認）からビルドする。`scripts/build-lame.ps1` が `scripts/lame/CMakeLists.txt` で x64 の `libmp3lame.dll` を作る（LAME の `Makefile.MSVC` と同じ設定: `configMS.h`、mpglib を含む、`include/lame.def` の関数を公開）。ソースは変えない。`build.ps1` がビルドのたびに exe の隣へ DLL と `LAME-COPYING.txt` を置く。ソースの tarball は完全なソースの zip に入れ（`ThirdParty/LAME`）、LGPL の条件を満たす。開発中に使った GIMP の DLL は使わない。
+- **C ランタイム**: `MyDAW.exe` と `libmp3lame.dll` は C ランタイムを静的にリンクする（`CMAKE_MSVC_RUNTIME_LIBRARY`）。インストーラーで Visual C++ 再頒布可能パッケージを入れずに済む。
+- **バージョン**: `CMakeLists.txt` の `project(MyDAW VERSION …)`（今は 4.0.0）を、exe、インストーラー、zip の名前に使う。Mac 版の 4.0.YYYYMMDD.HHMM の形は、Windows のバージョン情報の各桁が 65535 までなので使わない。
+- **公開物の検査**: `scripts/check-public.ps1`（Mac 版の `check-public.sh` と同じ役目）。単語リストは非公開なので、リポジトリには置かず場所も書かない（`-WordsFile`、環境変数 `CHECK_PUBLIC_WORDS`、またはこの PC だけの `%LOCALAPPDATA%\MyDAW-Windows\check-public-words.path`）。リポジトリのテキストのファイルと、配布するファイル（exe と DLL は 4 文字以上の ASCII／UTF-16 の文字列）を、Mac 版と同じく大文字・小文字を区別して調べる。exe には JUCE の文字列（General MIDI の音色名、プラグインのホスト名）が入っていてリストの語に当たるため、JUCE のソースに同じ文字列リテラルがあるものは「JUCE 由来」として表示だけする（2026-12-15 了承）。MyDAW 自身のソースは別に調べているので、この例外で見逃すことはない。
+- **日本語訳の検査**: `scripts/check-strings.ps1` が、ソースの `tr("…")`／`trFormat("…")` のキーが 2 つの .strings にあるかを調べる。Windows だけの文字列（"Select All"、"Deselect"、"No Device"）の訳を `Windows.strings` に足した。
+- **完全なソースの zip**: `scripts/make-source-zip.ps1`。リポジトリの公開するファイル（.gitignore と同じ規則）に、ビルドに使った JUCE（`ThirdParty/JUCE`）と LAME の tarball を加える。展開したフォルダーだけで `build.ps1` が通る。
+- **まとめて作る**: `scripts/make-installer.ps1` がビルドとテスト、配布物の収集、2 つの検査、インストーラーのコンパイル、ソースの zip を順に行い、どこかで失敗したら止まる。出力は `%LOCALAPPDATA%\MyDAW-Windows\release`。
+- **GitHub での公開（2026-12-15）**: リポジトリは `ToshiSoftware/MyDAW-Windows`（公開、ブランチ main）。Mac 版と同じく git のフォルダーは Google ドライブの外（`%USERPROFILE%\GitRepos\MyDAW-Windows.git`）に置き、作業フォルダーの `.git` はそこを指すファイルにする。コミットの作者は GitHub の noreply アドレス。`.gitattributes` でテキストを LF に統一し（ソースの zip と同じ）、`ThirdParty` と `.strings` はそのままのバイトで保存する。英語の `README.md`（GitHub のトップに表示）と日本語の `README_jp.md` を置く。`scripts/make-release.ps1` が、コミット済み・push 済みであることを確かめてから `make-installer.ps1` を実行し、`gh release create` でタグ `v<バージョン>` を付けてインストーラーとソースの zip を添付する。リリースノートは英語で、ASIO のロゴと商標の表記、コード署名がないこと（SmartScreen の警告）を書く。

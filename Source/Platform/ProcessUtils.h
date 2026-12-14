@@ -1,0 +1,28 @@
+// MyDAW for Windows — Copyright (C) 2026 ToshiSoftware
+// SPDX-License-Identifier: AGPL-3.0-only
+//
+// Process helpers for relaunching MyDAW (after a language change).
+// Kept free of JUCE headers so <windows.h> can be included in the .cpp.
+
+#pragma once
+
+namespace mydaw::ProcessUtils
+{
+/** This process's ID. */
+unsigned long currentProcessId();
+
+/** Waits until the process with the given ID has exited, at most timeoutMs.
+    Returns at once when there is no such process. */
+void waitForProcessExit (unsigned long processId, unsigned long timeoutMs);
+
+/** No "missing DLL" or critical-error boxes for this process (the plug-in
+    scanner: a broken plug-in must fail, not wait for a click). */
+void suppressErrorDialogs();
+
+/** COM for the calling thread (single-threaded apartment), as plug-ins expect. */
+void initialiseCom();
+
+/** Makes window (an HWND) an owned window of owner: it stays in front of
+    the owner and is minimised with it (the plug-in windows). */
+void setOwnerWindow (void* window, void* owner);
+}

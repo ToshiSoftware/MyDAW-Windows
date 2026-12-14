@@ -1,0 +1,296 @@
+// MyDAW for Windows — Copyright (C) 2026 ToshiSoftware
+// SPDX-License-Identifier: AGPL-3.0-only
+
+#include "ClipLayering.h"
+
+#include <algorithm>
+#include <cmath>
+
+namespace mydaw
+{
+namespace Fade
+{
+bool equal (const FadeCurve& a, const FadeCurve& b)
+{
+    return a.kind == b.kind && (a.kind != FadeCurve::Kind::bend || a.midpoint == b.midpoint);
+}
+
+FadeCurve resolved (const FadeCurve& curve, bool crossfade)
+{
+    if (curve.kind == FadeCurve::Kind::automatic)
+        return crossfade ? equalPower() : linear();
+    return curve;
+}
+
+double midpointGain (const FadeCurve& curve)
+{
+    switch (curve.kind)
+    {
+        case FadeCurve::Kind::automatic:  return 0.5;
+        case FadeCurve::Kind::equalPower: return std::sin (juce::MathConstants<double>::pi / 4.0);
+        case FadeCurve::Kind::bend:       return curve.midpoint;
+    }
+    return 0.5;
+}
+
+FadeCurve withMidpoint (double midpoint)
+{
+    const auto v = juce::jlimit (minimumMidpoint, maximumMidpoint, midpoint);
+    if (std::abs (v - midpointGain (equalPower())) < 0.02)
+        return equalPower();
+    if (std::abs (v - 0.5) < 0.02)
+        return linear();
+    return { FadeCurve::Kind::bend, v };
+}
+
+double value (const FadeCurve& curve, double ramp)
+{
+    const auto r = juce::jlimit (0.0, 1.0, ramp);
+    switch (curve.kind)
+    {
+        case FadeCurve::Kind::automatic:  return r;
+        case FadeCurve::Kind::equalPower: return std::sin (r * juce::MathConstants<double>::pi / 2.0);
+        case FadeCurve::Kind::bend:
+        {
+            // r^p passes through (0.5, midpoint).
+            const auto exponent = std::log (curve.midpoint) / std::log (0.5);
+            return std::pow (r, exponent);
+        }
+    }
+    return r;
+}
+} // namespace Fade
+
+namespace ClipLayering
+{
+namespace
+{
+double clamp01 (double v) { return juce::jlimit (0.0, 1.0, v); }
+
+double fadeInRamp (const ClipLayerSpan& s, double t)
+{
+    return s.fadeIn > 0.0 ? clamp01 ((t - s.start) / s.fadeIn) : 1.0;
+}
+
+double fadeOutRamp (const ClipLayerSpan& s, double t)
+{
+    return s.fadeOut > 0.0 ? clamp01 ((s.end - t) / s.fadeOut) : 1.0;
+}
+
+int indexOf (const std::vector<ClipLayerSpan>& spans, const juce::String& id)
+{
+    for (size_t i = 0; i < spans.size(); ++i)
+        if (spans[i].id == id)
+            return (int) i;
+    return -1;
+}
+
+/** True when the fade crosses audio of a lower clip rather than silence. */
+bool isCrossfade (const std::vector<ClipLayerSpan>& spans, int index, bool atStart)
+{
+    const auto& s = spans[(size_t) index];
+    const auto from = atStart ? s.start : s.end - s.fadeOut;
+    const auto to = atStart ? s.start + s.fadeIn : s.end;
+    for (int i = 0; i < index; ++i)
+    {
+        const auto& lower = spans[(size_t) i];
+        if (! lower.isMuted && lower.start < std::max (to, from + 1e-6) && lower.end > from)
+            return true;
+    }
+    return false;
+}
+
+FadeCurve curve (const std::vector<ClipLayerSpan>& spans, int index, bool atStart)
+{
+    const auto& s = spans[(size_t) index];
+    return Fade::resolved (atStart ? s.fadeInCurve : s.fadeOutCurve, isCrossfade (spans, index, atStart));
+}
+
+/** Gain a lower clip keeps under an upper clip's fade: the curve mirrored in time. */
+double complement (double ramp, const FadeCurve& c) { return Fade::value (c, 1.0 - ramp); }
+
+double ownGain (const std::vector<ClipLayerSpan>& spans, int index, double t)
+{
+    const auto& s = spans[(size_t) index];
+    const auto in = Fade::value (curve (spans, index, true), fadeInRamp (s, t));
+    const auto out = Fade::value (curve (spans, index, false), fadeOutRamp (s, t));
+    return std::min (in, out);
+}
+
+double mask (const std::vector<ClipLayerSpan>& spans, int upperIndex, double t)
+{
+    const auto& upper = spans[(size_t) upperIndex];
+    if (upper.isMuted || t < upper.start || t >= upper.end)
+        return 1.0;
+    const auto throughIn = complement (fadeInRamp (upper, t), curve (spans, upperIndex, true));
+    const auto throughOut = complement (fadeOutRamp (upper, t), curve (spans, upperIndex, false));
+    return std::max (throughIn, throughOut);
+}
+} // namespace
+
+double playableDuration (const ClipDocument& clip)
+{
+    const auto available = clip.originalDuration > 0.0
+                               ? std::min (clip.duration, std::max (0.0, clip.originalDuration - clip.sourceStartTime))
+                               : clip.duration;
+    return std::max (0.0, available);
+}
+
+std::vector<ClipLayerSpan> spans (const std::vector<ClipDocument>& clips)
+{
+    std::vector<ClipLayerSpan> result;
+    result.reserve (clips.size());
+    for (const auto& clip : clips)
+        result.push_back ({ clip.id, clip.startTime, clip.startTime + playableDuration (clip),
+                            clip.fadeInDuration, clip.fadeOutDuration, clip.isMuted,
+                            clip.fadeInCurve, clip.fadeOutCurve });
+    return result;
+}
+
+double gain (const std::vector<ClipLayerSpan>& spans, const juce::String& clipID, double t)
+{
+    const auto index = indexOf (spans, clipID);
+    if (index < 0)
+        return 1.0;
+    const auto& s = spans[(size_t) index];
+    if (t < s.start || t >= s.end)
+        return 0.0;
+    auto v = ownGain (spans, index, t);
+    for (int upper = index + 1; upper < (int) spans.size() && v != 0.0; ++upper)
+        v *= mask (spans, upper, t);
+    return v;
+}
+
+std::vector<Segment> segments (const std::vector<ClipLayerSpan>& spans, const juce::String& clipID)
+{
+    const auto index = indexOf (spans, clipID);
+    if (index < 0)
+        return {};
+    const auto& s = spans[(size_t) index];
+    if (! (s.end > s.start))
+        return {};
+
+    std::vector<const ClipLayerSpan*> uppers;
+    for (size_t i = (size_t) index + 1; i < spans.size(); ++i)
+        if (! spans[i].isMuted && spans[i].start < s.end && spans[i].end > s.start)
+            uppers.push_back (&spans[i]);
+
+    std::vector<double> cuts { s.start + s.fadeIn, s.end - s.fadeOut };
+    for (auto* u : uppers)
+    {
+        cuts.push_back (u->start);
+        cuts.push_back (u->start + u->fadeIn);
+        cuts.push_back (u->end - u->fadeOut);
+        cuts.push_back (u->end);
+    }
+    std::vector<double> points { s.start, s.end };
+    for (auto c : cuts)
+        if (c > s.start && c < s.end)
+            points.push_back (c);
+    std::sort (points.begin(), points.end());
+    points.erase (std::unique (points.begin(), points.end()), points.end());
+
+    std::vector<Segment> result;
+    for (size_t i = 0; i + 1 < points.size(); ++i)
+    {
+        const auto a = points[i];
+        const auto b = points[i + 1];
+        if (! (b - a > 1e-9))
+            continue;
+        SegmentKind kind;
+        const auto hidden = std::any_of (uppers.begin(), uppers.end(), [&] (auto* u)
+                                         { return u->start + u->fadeIn <= a && b <= u->end - u->fadeOut; });
+        const auto clear = std::all_of (uppers.begin(), uppers.end(), [&] (auto* u)
+                                        { return u->end <= a || u->start >= b; });
+        if (hidden)
+            kind = SegmentKind::hidden;
+        else if (clear && a >= s.start + s.fadeIn && b <= s.end - s.fadeOut)
+            kind = SegmentKind::plain;
+        else
+            kind = SegmentKind::shaped;
+
+        if (! result.empty() && result.back().kind == kind && std::abs (result.back().end - a) < 1e-9)
+            result.back().end = b;
+        else
+            result.push_back ({ a, b, kind });
+    }
+    return result;
+}
+
+bool isEdgeCovered (const std::vector<ClipLayerSpan>& spans, const juce::String& clipID, bool atStart)
+{
+    const auto index = indexOf (spans, clipID);
+    if (index < 0)
+        return false;
+    const auto& s = spans[(size_t) index];
+    const auto edge = atStart ? s.start : s.end;
+    for (size_t i = (size_t) index + 1; i < spans.size(); ++i)
+        if (! spans[i].isMuted && spans[i].start <= edge && edge <= spans[i].end)
+            return true;
+    return false;
+}
+
+FadeCurve resolvedCurve (const std::vector<ClipLayerSpan>& spans, const juce::String& clipID, bool atStart)
+{
+    const auto index = indexOf (spans, clipID);
+    return index < 0 ? Fade::linear() : curve (spans, index, atStart);
+}
+
+std::optional<Envelope> Envelope::make (const std::vector<ClipLayerSpan>& spans, const juce::String& clipID)
+{
+    const auto index = indexOf (spans, clipID);
+    if (index < 0)
+        return std::nullopt;
+    Envelope e;
+    e.own = spans[(size_t) index];
+    e.fadeInCurve = curve (spans, index, true);
+    e.fadeOutCurve = curve (spans, index, false);
+    for (int i = index + 1; i < (int) spans.size(); ++i)
+    {
+        const auto& u = spans[(size_t) i];
+        if (! u.isMuted && u.start < e.own.end && u.end > e.own.start)
+            e.uppers.push_back ({ u, curve (spans, i, true), curve (spans, i, false) });
+    }
+    e.pieces = segments (spans, clipID);
+    return e;
+}
+
+bool Envelope::hasShape() const
+{
+    return std::any_of (pieces.begin(), pieces.end(), [] (const Segment& s) { return s.kind != SegmentKind::plain; });
+}
+
+double Envelope::gain (double t) const
+{
+    if (t < own.start || t >= own.end || pieces.empty())
+        return 0.0;
+    int low = 0;
+    int high = (int) pieces.size() - 1;
+    while (low < high)
+    {
+        const auto middle = (low + high + 1) / 2;
+        if (pieces[(size_t) middle].start <= t)
+            low = middle;
+        else
+            high = middle - 1;
+    }
+    switch (pieces[(size_t) low].kind)
+    {
+        case SegmentKind::plain:  return 1.0;
+        case SegmentKind::hidden: return 0.0;
+        case SegmentKind::shaped: break;
+    }
+    auto v = std::min (Fade::value (fadeInCurve, fadeInRamp (own, t)), Fade::value (fadeOutCurve, fadeOutRamp (own, t)));
+    for (const auto& u : uppers)
+    {
+        if (t < u.span.start || t >= u.span.end)
+            continue;
+        v *= std::max (complement (fadeInRamp (u.span, t), u.fadeInCurve),
+                       complement (fadeOutRamp (u.span, t), u.fadeOutCurve));
+        if (v == 0.0)
+            break;
+    }
+    return v;
+}
+} // namespace ClipLayering
+} // namespace mydaw

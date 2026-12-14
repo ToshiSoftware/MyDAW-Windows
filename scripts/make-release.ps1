@@ -1,0 +1,71 @@
+﻿<#
+.SYNOPSIS
+    いまのコミットを GitHub の Release（タグ v<バージョン>）として公開する。
+
+.DESCRIPTION
+    Mac 版の scripts/make-release.sh と同じ役目。
+    1. 作業フォルダーにコミットしていない変更がなく、いまのコミットが GitHub（origin）に push 済みかを確かめる
+    2. scripts/make-installer.ps1 でビルド、テスト、検査、インストーラー、完全なソースの zip を作る
+       （-NoBuild でビルドとテストを省く）
+    3. gh release create で、タグ v<バージョン> をいまのコミットに付け、
+       MyDAW-<バージョン>-Setup.exe と MyDAW-<バージョン>-source.zip を添付する
+    リリースノートは英語で、ASIO のロゴと商標の表記を入れる（Steinberg ASIO Usage Guidelines）。
+    GitHub CLI（gh）でログインしておくこと。-Draft で下書きとして作る。
+
+.EXAMPLE
+    ./scripts/make-release.ps1
+    ./scripts/make-release.ps1 -Draft
+#>
+param(
+    [switch]$Draft,
+    [switch]$NoBuild,
+    [string]$OutputDir = (Join-Path $env:LOCALAPPDATA 'MyDAW-Windows\release')
+)
+
+$ErrorActionPreference = 'Stop'
+$ProjectDir = Split-Path -Parent $PSScriptRoot
+$Repository = 'ToshiSoftware/MyDAW-Windows'
+
+function Invoke-Git { $out = & git -C $ProjectDir @args; if ($LASTEXITCODE -ne 0) { throw "git $args に失敗しました。" }; $out }
+
+# 1. The release is exactly what is committed and pushed.
+if (Invoke-Git status --porcelain) { throw 'コミットしていない変更があります。先にコミットしてください。' }
+Invoke-Git fetch -q origin | Out-Null
+$head = Invoke-Git rev-parse HEAD
+if (-not (Invoke-Git branch -r --contains $head)) { throw 'いまのコミットが GitHub にありません。先に git push してください。' }
+
+$cmakeLists = Get-Content (Join-Path $ProjectDir 'CMakeLists.txt') -Raw
+if ($cmakeLists -notmatch 'project\(MyDAW VERSION (\d+\.\d+\.\d+)') { throw 'CMakeLists.txt からバージョンを読めません。' }
+$Version = $Matches[1]
+$Tag = "v$Version"
+
+# 2. Installer and complete source.
+& (Join-Path $PSScriptRoot 'make-installer.ps1') -NoBuild:$NoBuild -OutputDir $OutputDir
+$assets = @((Join-Path $OutputDir "MyDAW-$Version-Setup.exe"), (Join-Path $OutputDir "MyDAW-$Version-source.zip"))
+foreach ($asset in $assets) { if (-not (Test-Path $asset)) { throw "見つかりません: $asset" } }
+
+# 3. The release.
+$logo = "https://raw.githubusercontent.com/$Repository/$Tag/ThirdParty/ASIOSDK/Steinberg%20ASIO%20Logo%20Artwork/ASIO-compatible-logo-Steinberg-TM-BW.png"
+$notes = @"
+MyDAW $Version for Windows (64-bit Windows 10 or 11).
+
+- ``MyDAW-$Version-Setup.exe``: the installer. It can install for all users or for the current user only, and can associate ``.mydaw`` files with MyDAW.
+- ``MyDAW-$Version-source.zip``: the complete corresponding source, including JUCE, the ASIO SDK files and LAME (AGPLv3 / GPLv3 / LGPL).
+
+The installer is not code-signed, so Windows SmartScreen may warn when you run it: choose "More info" → "Run anyway".
+
+Projects (``.mydaw`` and the ``Recordings`` folder) are shared with the Mac version of [MyDAW](https://github.com/ToshiSoftware/MyDAW). See its manual for how to use the app.
+
+Supports ASIO® and WASAPI audio devices and VST3 plug-ins.
+
+<img src="$logo" alt="ASIO Compatible" height="60">
+
+ASIO is a registered trademark of Steinberg Media Technologies GmbH.
+"@
+$notesFile = Join-Path $OutputDir 'release-notes.md'
+[IO.File]::WriteAllText($notesFile, $notes, (New-Object Text.UTF8Encoding $false))
+
+$arguments = @('release', 'create', $Tag) + $assets + @('--repo', $Repository, '--target', $head, '--title', "MyDAW $Version for Windows", '--notes-file', $notesFile)
+if ($Draft) { $arguments += '--draft' }
+& gh @arguments
+if ($LASTEXITCODE -ne 0) { throw 'gh release create に失敗しました。' }

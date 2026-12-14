@@ -1,0 +1,386 @@
+// MyDAW for Windows — Copyright (C) 2026 ToshiSoftware
+// SPDX-License-Identifier: AGPL-3.0-only
+//
+// Master export (the export parts of ProjectState.swift): the master is
+// captured in real time into a float file in the temp folder (AudioEngine),
+// then converted on a background thread to the chosen format (ExportEncoder).
+// The format, the file name and the folder are saved with the project (as on
+// the Mac: only once something has been exported).
+
+#include "ProjectState.h"
+#include "ExportEncoder.h"
+#include "Localization.h"
+#include "MIDITiming.h"
+#include "../Audio/AudioEngine.h"
+
+#include <juce_audio_formats/juce_audio_formats.h>
+
+namespace mydaw
+{
+namespace
+{
+class ExportTimer : public juce::Timer
+{
+public:
+    explicit ExportTimer (std::function<void()> f) : callback (std::move (f)) {}
+    void timerCallback() override { callback(); }
+
+private:
+    std::function<void()> callback;
+};
+
+const juce::StringArray exportExtensions { "wav", "mp3" };
+
+juce::String encoderMessage (ExportEncoder::Error error)
+{
+    switch (error)
+    {
+        case ExportEncoder::Error::cannotCreateFile: return tr ("Could not create the export file.");
+        case ExportEncoder::Error::mp3Unavailable:   return tr ("The MP3 encoder (libmp3lame) was not found in the app.");
+        case ExportEncoder::Error::mp3StartFailed:   return tr ("Could not start the MP3 encoder.");
+        case ExportEncoder::Error::mp3EncoderFailed: return tr ("The MP3 encoder reported an error.");
+        case ExportEncoder::Error::writeFailed:      return tr ("Could not create the export file.");
+        case ExportEncoder::Error::none:             break;
+    }
+    return {};
+}
+
+/** Converts the capture to the export file; tells done on the message thread. */
+class ExportConversion final : public juce::Thread
+{
+public:
+    ExportConversion (juce::File capture, juce::File exportFile, ExportSettings chosen, std::atomic<double>& progressOut,
+                      std::function<void (bool ok, juce::String error, bool cancelled)> onDone)
+        : juce::Thread ("MyDAW.MasterExport"), source (std::move (capture)), destination (std::move (exportFile)),
+          settings (std::move (chosen)), progress (progressOut), done (std::move (onDone))
+    {
+    }
+
+    ~ExportConversion() override { stopThread (10000); }
+
+    void run() override
+    {
+        juce::String error;
+        bool ok = false;
+        {
+            juce::WavAudioFormat wav;
+            std::unique_ptr<juce::AudioFormatReader> reader (wav.createReaderFor (new juce::FileInputStream (source), true));
+            if (reader == nullptr || reader->numChannels < 1)
+            {
+                error = tr ("Could not prepare the master output.");
+            }
+            else
+            {
+                ExportEncoder encoder (settings, reader->sampleRate, destination);
+                ok = encoder.error() == ExportEncoder::Error::none;
+                juce::AudioBuffer<float> buffer ((int) std::max (2u, reader->numChannels), ExportEncoder::chunkFrames);
+                const auto total = std::max<juce::int64> (1, reader->lengthInSamples);
+                juce::int64 position = 0;
+                while (ok && position < reader->lengthInSamples)
+                {
+                    if (threadShouldExit())
+                        break;
+                    const auto frames = (int) std::min<juce::int64> (ExportEncoder::chunkFrames, reader->lengthInSamples - position);
+                    reader->read (&buffer, 0, frames, position, true, true);
+                    const float* right = reader->numChannels > 1 ? buffer.getReadPointer (1) : buffer.getReadPointer (0);
+                    ok = encoder.write (buffer.getReadPointer (0), right, frames);
+                    position += frames;
+                    progress.store ((double) position / (double) total);
+                }
+                if (ok && ! threadShouldExit())
+                    ok = encoder.finish();
+                if (! ok)
+                    error = encoderMessage (encoder.error());
+            }
+        }
+        const bool cancelled = threadShouldExit();
+        if (cancelled)
+            ok = false;
+        juce::MessageManager::callAsync ([callback = done, ok, error, cancelled] { callback (ok, error, cancelled); });
+    }
+
+private:
+    juce::File source, destination;
+    ExportSettings settings;
+    std::atomic<double>& progress;
+    std::function<void (bool, juce::String, bool)> done;
+};
+} // namespace
+
+double ProjectState::audioContentEndTime() const
+{
+    double end = 0.0;
+    for (const auto& t : doc.tracks)
+    {
+        for (const auto& c : t.clips)
+            end = std::max (end, c.startTime + c.duration);
+        for (const auto& c : t.midiClips)
+            end = std::max (end, MIDITiming::seconds (c.startTick + c.lengthTicks, doc.bpm));
+    }
+    return end;
+}
+
+std::pair<double, double> ProjectState::masterExportDefaultRange() const
+{
+    if (doc.punchRange.enabled)
+        return { doc.punchRange.startBeat * beatDuration(), doc.punchRange.endBeat * beatDuration() };
+    return { songStartTime().value_or (0.0), songEndTime().value_or (audioContentEndTime()) };
+}
+
+juce::File ProjectState::masterExportFolder() const
+{
+    if (exportFolderOverride.has_value())
+        return *exportFolderOverride;
+    return projectOpen ? projectFolder() : takesFolder().getParentDirectory();
+}
+
+bool ProjectState::beginMasterExportDialog()
+{
+    if (audioEngine->isPlaying() || exportState.exporting)
+        return false;
+
+    // The settings follow the project; what was chosen without exporting is
+    // kept while it stays open (as the Mac's published masterExportSettings).
+    if (exportStateProject != currentProjectFile)
+    {
+        exportStateProject = currentProjectFile;
+        const bool saved = doc.masterExportSettings.has_value();
+        exportState.settings = doc.masterExportSettings.value_or (ExportSettings());
+        if (! saved)
+        {
+            // First export of this project: the rate it is recorded at.
+            const double rate = audioEngine->sampleRate();
+            for (const double r : { 44100.0, 48000.0, 96000.0 })
+                if (std::abs (rate - r) < 0.5)
+                    exportState.settings.sampleRate = r;
+        }
+        exportFolderOverride.reset();
+        if (doc.masterExportFolderPath.has_value())
+            exportFolderOverride = *doc.masterExportFolderPath == "." ? projectFolder()
+                                                                      : resolvePath (*doc.masterExportFolderPath, projectFolder());
+    }
+    exportState.settings.normalize();
+    if (exportFolderOverride.has_value() && ! exportFolderOverride->isDirectory())
+        exportFolderOverride.reset();
+
+    const auto savedName = doc.masterExportFileName.value_or (openProjectName().isNotEmpty() ? openProjectName() + "_Master_Mix"
+                                                                                             : juce::String ("MyDAW_Master_Mix"));
+    const auto extension = savedName.fromLastOccurrenceOf (".", false, false).toLowerCase();
+    exportState.baseName = savedName.containsChar ('.') && exportExtensions.contains (extension)
+                               ? savedName.upToLastOccurrenceOf (".", false, false)
+                               : savedName;
+    exportState.completed = false;
+    exportState.converting = false;
+    exportState.error.clear();
+    exportState.progress = 0.0;
+    return true;
+}
+
+void ProjectState::chooseMasterExportFolder (std::function<void()> chosen)
+{
+    chooser = std::make_unique<juce::FileChooser> (tr ("Choose Export Folder"), masterExportFolder());
+    chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectDirectories,
+                          [weak = juce::WeakReference<ProjectState> (this), chosen] (const juce::FileChooser& fc)
+                          {
+                              auto* self = weak.get();
+                              if (self == nullptr || fc.getResult() == juce::File())
+                                  return;
+                              self->exportFolderOverride = fc.getResult();
+                              self->exportState.completed = false;
+                              self->exportState.error.clear();
+                              if (chosen)
+                                  chosen();
+                          });
+}
+
+void ProjectState::exportMasterMix (double start, double end)
+{
+    if (exportState.exporting)
+        return;
+    exportState.settings.normalize();
+
+    auto name = exportState.baseName.trim();
+    const auto typed = name.fromLastOccurrenceOf (".", false, false).toLowerCase();
+    if (name.containsChar ('.') && exportExtensions.contains (typed))
+        name = name.upToLastOccurrenceOf (".", false, false);
+    if (! isValidProjectName (name))
+    {
+        exportState.error = tr ("The name cannot be empty, start with \".\", or contain any of \\ / : * ? \" < > |.");
+        masterExportChanged();
+        return;
+    }
+    exportState.baseName = name;
+    const auto fileName = name + "." + exportState.settings.format;
+    const auto destination = masterExportFolder().getChildFile (fileName);
+
+    if (destination.exists())
+    {
+        auto* window = new juce::AlertWindow (trFormat ("%@ already exists. Do you want to replace it?", { fileName }), {},
+                                              juce::MessageBoxIconType::WarningIcon);
+        window->addButton (tr ("Replace"), 1);
+        window->addButton (tr ("Cancel"), 0, juce::KeyPress (juce::KeyPress::escapeKey));
+        window->enterModalState (true, juce::ModalCallbackFunction::create (
+            [weak = juce::WeakReference<ProjectState> (this), start, end, destination] (int result)
+            {
+                if (auto* self = weak.get(); self != nullptr && result == 1)
+                    self->startMasterExport (start, end, destination);
+            }), true);
+        return;
+    }
+    startMasterExport (start, end, destination);
+}
+
+void ProjectState::startMasterExport (double start, double end, const juce::File& destination)
+{
+    if (exportState.exporting)
+        return;
+    exportState.error.clear();
+    exportState.completed = false;
+    if (audioEngine->isPlaying())
+    {
+        exportState.error = tr ("Stop playback before exporting.");
+        masterExportChanged();
+        return;
+    }
+
+    // Saved with the project from now on (as the Mac's hasSavedMasterExportSettings).
+    doc.masterExportFileName = destination.getFileName();
+    doc.masterExportSettings = exportState.settings;
+    if (exportFolderOverride.has_value())
+        doc.masterExportFolderPath = *exportFolderOverride == projectFolder() ? juce::String (".")
+                                                                               : relativePath (*exportFolderOverride, projectFolder());
+    else
+        doc.masterExportFolderPath.reset();
+
+    syncEngine();
+    exportCapture = juce::File::getSpecialLocation (juce::File::tempDirectory)
+                        .getChildFile ("MyDAW-export-" + juce::Uuid().toString() + ".wav");
+    exportDestination = destination;
+    switch (audioEngine->startExport (doc, start, end, exportCapture))
+    {
+        case AudioEngine::ExportStart::started:
+            break;
+        case AudioEngine::ExportStart::playing:
+            exportState.error = tr ("Stop playback before exporting.");
+            masterExportChanged();
+            return;
+        case AudioEngine::ExportStart::cannotCreateFile:
+            exportState.error = tr ("Could not create the export file.");
+            masterExportChanged();
+            return;
+        case AudioEngine::ExportStart::noDevice:
+            exportCapture.deleteFile();
+            exportState.error = tr ("Could not prepare the master output.");
+            masterExportChanged();
+            return;
+    }
+
+    exportState.exporting = true;
+    exportState.converting = false;
+    exportState.progress = 0.0;
+    // Real time, the pre-roll and the master plug-ins' latency, and a little more.
+    exportDeadlineMs = juce::Time::getMillisecondCounterHiRes() + ((end - start) + audioEngine->masterPluginLatency() + 4.0) * 1000.0;
+    exportTimer = std::make_unique<ExportTimer> ([this] { pollMasterExport(); });
+    exportTimer->startTimerHz (20);
+    masterExportChanged();
+}
+
+void ProjectState::pollMasterExport()
+{
+    if (! exportState.exporting)
+        return;
+    if (exportState.converting)
+    {
+        exportState.progress = conversionProgress.load();
+        masterExportChanged();
+        return;
+    }
+
+    exportState.progress = audioEngine->exportFraction();
+    const bool complete = audioEngine->isExportComplete();
+    if (! complete && audioEngine->isPlaying() && juce::Time::getMillisecondCounterHiRes() < exportDeadlineMs)
+    {
+        masterExportChanged();
+        return;
+    }
+
+    const bool captured = audioEngine->finishExport();
+    sendChangeMessage();
+    if (! captured)
+    {
+        exportCapture.deleteFile();
+        finishMasterExport (false, tr ("The export ended before the whole range was captured."), false);
+        return;
+    }
+
+    exportState.converting = true;
+    exportState.progress = 0.0;
+    conversionProgress.store (0.0);
+    exportConversion = std::make_unique<ExportConversion> (
+        exportCapture, exportDestination, exportState.settings, conversionProgress,
+        [weak = juce::WeakReference<ProjectState> (this)] (bool ok, juce::String error, bool cancelled)
+        {
+            if (auto* self = weak.get())
+            {
+                self->exportConversion.reset();
+                self->exportCapture.deleteFile();
+                self->finishMasterExport (ok, error, cancelled);
+            }
+        });
+    exportConversion->startThread (juce::Thread::Priority::high);
+    masterExportChanged();
+}
+
+void ProjectState::finishMasterExport (bool ok, const juce::String& error, bool cancelled)
+{
+    exportTimer.reset();
+    // A partly written file is not kept.
+    if (! ok && exportState.converting)
+        exportDestination.deleteFile();
+    exportState.exporting = false;
+    exportState.converting = false;
+    exportState.completed = ok;
+    exportState.progress = ok ? 1.0 : 0.0;
+    exportState.error = ok || cancelled ? juce::String() : error;
+    masterExportChanged();
+}
+
+void ProjectState::cancelMasterExport()
+{
+    if (! exportState.exporting)
+        return;
+    if (exportState.converting)
+    {
+        // The thread ends at its next chunk and reports back (cancelled).
+        if (exportConversion != nullptr)
+            exportConversion->signalThreadShouldExit();
+        return;
+    }
+    audioEngine->finishExport();
+    exportCapture.deleteFile();
+    sendChangeMessage();
+    finishMasterExport (false, {}, true);
+}
+
+void ProjectState::shutDownMasterExport()
+{
+    exportTimer.reset();
+    if (exportConversion != nullptr)
+    {
+        exportConversion->signalThreadShouldExit();
+        exportConversion.reset();   // waits for the thread
+        exportDestination.deleteFile();
+    }
+    if (audioEngine != nullptr && audioEngine->isExporting())
+        audioEngine->finishExport();
+    if (exportCapture != juce::File())
+        exportCapture.deleteFile();
+    onMasterExportChanged = nullptr;
+}
+
+void ProjectState::masterExportChanged()
+{
+    if (onMasterExportChanged)
+        onMasterExportChanged();
+}
+} // namespace mydaw

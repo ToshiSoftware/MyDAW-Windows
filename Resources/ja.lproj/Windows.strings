@@ -1,0 +1,54 @@
+/* Strings only the Windows version has. Localizable.strings next to this file is a copy of the
+   Mac version's (scripts/sync-mac-strings.ps1); do not edit it here. Keys are the English strings. */
+
+/* Menus */
+"File" = "ファイル";
+"Edit" = "編集";
+"Help" = "ヘルプ";
+"Settings…" = "設定…";
+"Exit" = "終了";
+"Select All" = "すべてを選択";
+"Deselect" = "選択を解除";
+
+/* Status bar */
+"No Device" = "機器なし";
+
+/* Settings */
+"Audio driver" = "オーディオドライバー";
+"ASIO Control Panel…" = "ASIO コントロールパネル…";
+"Input and output use the same device and buffer size with ASIO." = "ASIO では、入力と出力は同じ機器・同じバッファサイズを使います。";
+"Changes to the audio device, sample rate and buffer size take effect at once." = "オーディオ機器、サンプルレート、バッファサイズの変更はすぐに反映されます。";
+"(same as output)" = "（出力と同じ）";
+"(none)" = "（なし）";
+"MyDAW needs to restart for the new language to take effect. Save the project before restarting?" = "言語の変更を反映するには、MyDAW の再起動が必要です。再起動の前にプロジェクトを保存しますか？";
+"The audio settings could not be applied: %@" = "オーディオの設定を反映できませんでした: %@";
+
+/* Save As */
+"The name cannot be empty, start with \".\", or contain any of \\ / : * ? \" < > |." = "名前を空にしたり、「.」で始めたり、\\ / : * ? \" < > | のいずれかを含めたりすることはできません。";
+
+/* About */
+"About MyDAW" = "MyDAW について";
+"MyDAW for Windows" = "MyDAW for Windows";
+"This program is free software: you can redistribute it and/or modify it under the terms of the GNU Affero General Public License, version 3." = "このプログラムはフリーソフトウェアです。GNU Affero General Public License バージョン 3 の条件のもとで、再配布や改変ができます。";
+"This program comes with ABSOLUTELY NO WARRANTY." = "このプログラムは完全に無保証です。";
+"Source code:" = "ソースコード:";
+"License" = "ライセンス";
+"Third-Party Notices" = "サードパーティの表示";
+"Close" = "閉じる";
+
+/* Project view (phase 1) */
+"Tracks" = "トラック";
+"Tempo" = "テンポ";
+"Time signature" = "拍子";
+"Project folder" = "プロジェクトフォルダ";
+"Saved sample rate" = "保存されたサンプルレート";
+"Not saved yet" = "まだ保存されていません";
+"FX channels" = "FX チャンネル";
+"The arranger, mixer and transport of the Windows version are not built yet. Opening and saving keeps every setting of the project, so it can still be opened in the Mac version." = "Windows 版のアレンジャー、ミキサー、トランスポートはまだ作られていません。開いて保存しても、プロジェクトの設定はすべてそのまま残るので、Mac 版でも引き続き開けます。";
+
+/* Plug-ins (phase 5) */
+"No VST3 plug-ins found" = "VST3 プラグインが見つかりません";
+
+/* Recording files (phase 8): the Mac strings name ⌘Z */
+"The project will be saved before proceeding.\nThe last recording clip move cannot be undone (Ctrl+Z)." = "実行前にプロジェクトを保存します。\n直前の録音クリップの移動は、取り消せません（Ctrl+Z）。";
+"%lld bytes" = "%lld バイト";

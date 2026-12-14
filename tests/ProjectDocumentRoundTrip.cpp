@@ -1,0 +1,150 @@
+// MyDAW for Windows — Copyright (C) 2026 ToshiSoftware
+// SPDX-License-Identifier: AGPL-3.0-only
+//
+// .mydaw compatibility test. For every project file given on the command line
+// (or every .mydaw in tests/fixtures):
+//   1. it parses without errors;
+//   2. writing it again keeps every key and value of the original
+//      (numbers within a small tolerance; "version" becomes the current one);
+//   3. writing it twice gives the same text (the output is stable).
+// The default document is checked the same way.
+//
+// Usage: MyDAWTests [file.mydaw | folder] ...
+
+#include "../Source/Models/Json.h"
+#include "../Source/Models/ProjectDocument.h"
+
+#include <juce_core/juce_core.h>
+
+#include <cmath>
+#include <iostream>
+
+int runMixingTests();   // MixingTests.cpp
+int runPluginTests();   // PluginTests.cpp
+int runMIDITests();     // MIDITests.cpp
+int runBuiltInTests (const juce::Array<juce::File>& projects);  // BuiltInTests.cpp
+int runExportTests();    // ExportTests.cpp
+
+namespace
+{
+int failures = 0;
+
+void fail (const juce::String& where, const juce::String& message)
+{
+    ++failures;
+    std::cout << "  FAIL " << where << ": " << message << std::endl;
+}
+
+bool isNumber (const juce::var& v) { return v.isInt() || v.isInt64() || v.isDouble(); }
+
+/** Every value in original must be in written. */
+void compare (const juce::var& original, const juce::var& written, const juce::String& path, const juce::String& file)
+{
+    if (isNumber (original) && isNumber (written))
+    {
+        const auto a = (double) original;
+        const auto b = (double) written;
+        if (std::abs (a - b) > 1.0e-6 * juce::jmax (1.0, std::abs (a)))
+            fail (file, path + ": " + juce::String (a, 10) + " became " + juce::String (b, 10));
+        if ((original.isInt() || original.isInt64()) && written.isDouble())
+            fail (file, path + ": an integer became a double");
+        return;
+    }
+    if (auto* object = original.getDynamicObject())
+    {
+        auto* other = written.getDynamicObject();
+        if (other == nullptr)
+        {
+            fail (file, path + ": object became " + juce::JSON::toString (written, true));
+            return;
+        }
+        for (const auto& property : object->getProperties())
+        {
+            const auto name = property.name.toString();
+            if (path.isEmpty() && name == "version")
+                continue;
+            if (! other->hasProperty (property.name))
+            {
+                fail (file, path + "/" + name + ": missing after saving");
+                continue;
+            }
+            compare (property.value, other->getProperty (property.name), path + "/" + name, file);
+        }
+        return;
+    }
+    if (auto* array = original.getArray())
+    {
+        auto* other = written.getArray();
+        if (other == nullptr || other->size() != array->size())
+        {
+            fail (file, path + ": array changed size");
+            return;
+        }
+        for (int i = 0; i < array->size(); ++i)
+            compare (array->getReference (i), other->getReference (i), path + "[" + juce::String (i) + "]", file);
+        return;
+    }
+    if (original != written)
+        fail (file, path + ": " + original.toString() + " became " + written.toString());
+}
+
+void checkText (const juce::String& text, const juce::String& name)
+{
+    std::cout << name << std::endl;
+    juce::StringArray errors;
+    const auto doc = mydaw::ProjectDocument::fromJSON (text, errors);
+    if (! doc)
+    {
+        fail (name, "could not be read: " + errors.joinIntoString ("; "));
+        return;
+    }
+    for (const auto& e : errors)
+        std::cout << "  note: " << e << std::endl;
+
+    const auto written = doc->toJSON();
+    // MYDAW_TEST_DUMP=<folder>: also write the output there, to look at.
+    const auto dump = juce::SystemStats::getEnvironmentVariable ("MYDAW_TEST_DUMP", {});
+    if (dump.isNotEmpty())
+        juce::File (dump).getChildFile (juce::File::createLegalFileName (juce::File (name).getFileName())).replaceWithText (written, false, false, "\n");
+    compare (juce::JSON::parse (text), juce::JSON::parse (written), {}, name);
+
+    juce::StringArray errors2;
+    const auto again = mydaw::ProjectDocument::fromJSON (written, errors2);
+    if (! again)
+        fail (name, "the written file could not be read: " + errors2.joinIntoString ("; "));
+    else if (again->toJSON() != written)
+        fail (name, "writing twice gives different text");
+
+    std::cout << "  " << doc->tracks.size() << " tracks, " << written.length() << " characters written" << std::endl;
+}
+} // namespace
+
+int main (int argc, char* argv[])
+{
+    juce::Array<juce::File> files;
+    auto addPath = [&files] (const juce::File& f)
+    {
+        if (f.isDirectory())
+            files.addArray (f.findChildFiles (juce::File::findFiles, true, "*.mydaw"));
+        else
+            files.add (f);
+    };
+    for (int i = 1; i < argc; ++i)
+        addPath (juce::File::getCurrentWorkingDirectory().getChildFile (juce::String::fromUTF8 (argv[i])));
+#ifdef MYDAW_TEST_FIXTURES
+    if (argc <= 1)
+        addPath (juce::File (juce::String::fromUTF8 (MYDAW_TEST_FIXTURES)));
+#endif
+
+    checkText (mydaw::ProjectDocument::makeDefault().toJSON(), "(default document)");
+    for (const auto& file : files)
+        checkText (file.loadFileAsString(), file.getFullPathName());
+
+    failures += runMixingTests();
+    failures += runPluginTests();
+    failures += runMIDITests();
+    failures += runBuiltInTests (files);
+    failures += runExportTests();
+    std::cout << (failures == 0 ? "OK" : juce::String (failures) + " failure(s)") << " - " << files.size() << " file(s)" << std::endl;
+    return failures == 0 ? 0 : 1;
+}

@@ -1,0 +1,258 @@
+// MyDAW for Windows — Copyright (C) 2026 ToshiSoftware
+// SPDX-License-Identifier: AGPL-3.0-only
+
+#include "VolumeAutomationLane.h"
+#include "../Models/Localization.h"
+#include "../Models/VolumeAutomation.h"
+
+namespace mydaw
+{
+using namespace Theme;
+
+namespace
+{
+constexpr float inset = 6.0f;                       // room for a dot at the top and bottom
+constexpr double scaleMarks[] = { 12, 6, 0, -6, -12, -24, -48 };
+constexpr double shortScaleMarks[] = { 12, 0, -24 };   // lanes under 110 high
+constexpr float dotDiameter = 11.0f, dotHitRadius = 8.5f, lineHitDistance = 5.0f;
+
+float distanceToSegment (juce::Point<float> p, juce::Point<float> a, juce::Point<float> b)
+{
+    juce::Point<float> nearest;
+    return juce::Line<float> (a, b).getDistanceFromPoint (p, nearest);
+}
+} // namespace
+
+float VolumeAutomationLane::Geometry::y (double level) const
+{
+    return lane.getY() + inset + (float) (1.0 - level) * std::max (1.0f, lane.getHeight() - inset * 2.0f);
+}
+
+double VolumeAutomationLane::Geometry::level (float py) const
+{
+    return VolumeAutomationScale::clamped (1.0 - (double) ((py - lane.getY() - inset) / std::max (1.0f, lane.getHeight() - inset * 2.0f)));
+}
+
+void VolumeAutomationLane::paint (juce::Graphics& g, const juce::String& ownerID, const Geometry& geo) const
+{
+    const auto* points = projectState.volumeAutomation (ownerID);
+    if (points == nullptr)
+        return;
+    juce::Graphics::ScopedSaveState saved (g);
+    g.reduceClipRegion (geo.lane.getSmallestIntegerContainer());
+    const float left = geo.lane.getX(), right = geo.lane.getRight();
+
+    // dB grid, 0 dB stronger.
+    for (double db : scaleMarks)
+    {
+        if (db == 0.0)
+            continue;
+        g.setColour (blueAutomation.withAlpha (0.10f));
+        g.fillRect (left, geo.y (VolumeAutomationScale::levelForDB (db)) - 0.5f, right - left, 1.0f);
+    }
+    g.setColour (blueAutomation.withAlpha (0.28f));
+    g.fillRect (left, geo.y (VolumeAutomationScale::unityLevel()) - 0.5f, right - left, 1.0f);
+
+    // The line: flat before the first dot and after the last.
+    const double firstLevel = points->empty() ? VolumeAutomationScale::unityLevel() : points->front().level;
+    const double endLevel = points->empty() ? VolumeAutomationScale::unityLevel() : points->back().level;
+    juce::Path path;
+    path.startNewSubPath (std::min (left, geo.x (0.0)), geo.y (firstLevel));
+    for (const auto& p : *points)
+        path.lineTo (geo.x (p.time), geo.y (p.level));
+    path.lineTo (std::max (right, points->empty() ? right : geo.x (points->back().time)), geo.y (endLevel));
+    g.setColour (blueAutomation);
+    g.strokePath (path, juce::PathStrokeType (1.5f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+
+    // dB numbers at the left edge of the visible lane.
+    const bool tall = geo.lane.getHeight() >= 110.0f;
+    g.setFont (monoFont (8.0f));
+    g.setColour (blueAutomation.withAlpha (0.75f));
+    auto drawMark = [&] (const juce::String& text, double level)
+    {
+        g.drawText (text, juce::Rectangle<float> (left + 4.0f, geo.y (level) - 5.0f, 40.0f, 10.0f), juce::Justification::centredLeft, false);
+    };
+    if (tall)
+        for (double db : scaleMarks)
+            drawMark (db > 0 ? "+" + juce::String ((int) db) : juce::String ((int) db), VolumeAutomationScale::levelForDB (db));
+    else
+        for (double db : shortScaleMarks)
+            drawMark (db > 0 ? "+" + juce::String ((int) db) : juce::String ((int) db), VolumeAutomationScale::levelForDB (db));
+    g.setFont (font (8.0f));   // the infinity glyph
+    drawMark (juce::String::fromUTF8 ("-∞"), 0.0);
+
+    // Dots.
+    for (const auto& p : *points)
+    {
+        const auto centre = juce::Point<float> (geo.x (p.time), geo.y (p.level));
+        if (centre.x < left - dotDiameter || centre.x > right + dotDiameter)
+            continue;
+        const auto dot = juce::Rectangle<float> (dotDiameter, dotDiameter).withCentre (centre);
+        g.setColour (blueAutomation);
+        g.fillEllipse (dot);
+        g.setColour (juce::Colours::white);
+        g.drawEllipse (dot, 1.0f);
+    }
+}
+
+void VolumeAutomationLane::paintDragLabel (juce::Graphics& g) const
+{
+    if (! label.has_value())
+        return;
+    const auto f = monoFont (10.0f, true);
+    g.setFont (f);
+    const float w = juce::GlyphArrangement::getStringWidth (f, label->second) + 8.0f;
+    const auto centre = juce::Point<float> (label->first.x + 32.0f, std::max (10.0f + dragGeometry.lane.getY(), label->first.y - 12.0f));
+    const auto box = juce::Rectangle<float> (w, 14.0f).withCentre (centre);
+    g.setColour (black (0.75));
+    g.fillRoundedRectangle (box, 3.0f);
+    centredText (g, label->second, box, juce::Colours::white, font (10.0f, true));
+}
+
+const VolumeAutomationPoint* VolumeAutomationLane::pointAt (juce::Point<float> p, const std::vector<VolumeAutomationPoint>& points,
+                                                            const Geometry& geo) const
+{
+    const VolumeAutomationPoint* best = nullptr;
+    float bestDistance = dotHitRadius;
+    for (const auto& point : points)
+    {
+        const float d = p.getDistanceFrom ({ geo.x (point.time), geo.y (point.level) });
+        if (d <= bestDistance)
+        {
+            best = &point;
+            bestDistance = d;
+        }
+    }
+    return best;
+}
+
+bool VolumeAutomationLane::onLine (juce::Point<float> p, const std::vector<VolumeAutomationPoint>& points, const Geometry& geo) const
+{
+    if (! geo.lane.contains (p))
+        return false;
+    const double unity = VolumeAutomationScale::unityLevel();
+    juce::Point<float> previous (geo.lane.getX() - 1000.0f, geo.y (points.empty() ? unity : points.front().level));
+    for (const auto& point : points)
+    {
+        const juce::Point<float> next (geo.x (point.time), geo.y (point.level));
+        if (distanceToSegment (p, previous, next) <= lineHitDistance)
+            return true;
+        previous = next;
+    }
+    const juce::Point<float> end (std::max (geo.lane.getRight(), previous.x) + 1000.0f, previous.y);
+    return distanceToSegment (p, previous, end) <= lineHitDistance;
+}
+
+bool VolumeAutomationLane::hits (juce::Point<float> p, const juce::String& ownerID, const Geometry& geo) const
+{
+    if (! projectState.isVolumeAutomationEnabled (ownerID))
+        return false;
+    const auto* points = projectState.volumeAutomation (ownerID);
+    return points != nullptr && (pointAt (p, *points, geo) != nullptr || onLine (p, *points, geo));
+}
+
+bool VolumeAutomationLane::mouseDown (const juce::MouseEvent& e, const juce::String& ownerID, const Geometry& geo)
+{
+    mouseUp();
+    if (! projectState.isVolumeAutomationEnabled (ownerID))
+        return false;
+    const auto* points = projectState.volumeAutomation (ownerID);
+    if (points == nullptr)
+        return false;
+    if (auto* point = pointAt (e.position, *points, geo))
+    {
+        // A dot moves from 1 point of dragging (a click alone changes nothing).
+        activeOwner = ownerID;
+        pointID = point->id;
+        startTime = point->time;
+        startLevel = point->level;
+        dragGeometry = geo;
+        waitingForMove = true;
+        return true;
+    }
+    if (! onLine (e.position, *points, geo))
+        return false;
+    // A press on the line adds a dot there and drags it.
+    projectState.beginClipEdit();
+    started = true;
+    const double time = projectState.snappedTimelineTime (geo.time (e.position.x));
+    auto id = projectState.addVolumeAutomationPoint (ownerID, time);
+    if (! id.has_value())
+    {
+        // With snap on, the press may land on a dot already there.
+        for (const auto& p : *projectState.volumeAutomation (ownerID))
+            if (std::abs (p.time - time) < 0.001)
+                id = p.id;
+    }
+    activeOwner = ownerID;
+    pointID = id.value_or (juce::String());
+    startTime = time;
+    startLevel = VolumeAutomationScale::levelAt (time, *projectState.volumeAutomation (ownerID));
+    dragGeometry = geo;
+    return true;
+}
+
+void VolumeAutomationLane::mouseDrag (const juce::MouseEvent& e)
+{
+    if (activeOwner.isEmpty() || pointID.isEmpty())
+        return;
+    if (waitingForMove)
+    {
+        if (e.getDistanceFromDragStart() < 1)
+            return;
+        waitingForMove = false;
+        projectState.beginClipEdit();
+        started = true;
+    }
+    const auto& geo = dragGeometry;
+    const float dx = (float) e.getDistanceFromDragStartX(), dy = (float) e.getDistanceFromDragStartY();
+    const float startX = geo.x (startTime), startY = geo.y (startLevel);
+    const double time = dx == 0.0f ? startTime : projectState.snappedTimelineTime (geo.time (startX + dx));
+    // The two last pixels at the bottom reach silence for sure.
+    double level = geo.level (startY + dy);
+    if (geo.y (level) >= geo.lane.getBottom() - inset - 2.0f)
+        level = 0.0;
+    projectState.moveVolumeAutomationPoint (activeOwner, pointID, time, level);
+    if (const auto* points = projectState.volumeAutomation (activeOwner))
+        for (const auto& p : *points)
+            if (p.id == pointID)
+                label = std::make_pair (juce::Point<float> (geo.x (p.time), geo.y (p.level)), VolumeAutomationScale::text (p.level));
+}
+
+void VolumeAutomationLane::mouseUp()
+{
+    if (started)
+        projectState.endClipEdit();
+    started = waitingForMove = false;
+    activeOwner.clear();
+    pointID.clear();
+    label.reset();
+}
+
+bool VolumeAutomationLane::showMenu (juce::Point<float> p, const juce::String& ownerID, const Geometry& geo)
+{
+    if (! projectState.isVolumeAutomationEnabled (ownerID))
+        return false;
+    const auto* points = projectState.volumeAutomation (ownerID);
+    if (points == nullptr)
+        return false;
+    // Within 9 points of a dot.
+    const VolumeAutomationPoint* hit = nullptr;
+    for (const auto& point : *points)
+        if (p.getDistanceFrom ({ geo.x (point.time), geo.y (point.level) }) <= 9.0f)
+        {
+            hit = &point;
+            break;
+        }
+    if (hit == nullptr)
+        return false;
+    const auto id = hit->id;
+    auto* s = &projectState;
+    juce::PopupMenu menu;
+    menu.addItem (tr ("Enter Value…"), [s, ownerID, id] { s->enterVolumeAutomationLevel (ownerID, id); });
+    menu.addItem (tr ("Delete"), [s, ownerID, id] { s->deleteVolumeAutomationPoint (ownerID, id); });
+    menu.showMenuAsync (juce::PopupMenu::Options().withTargetScreenArea (
+        juce::Rectangle<int> (1, 1).withPosition (juce::Desktop::getMousePosition())));
+    return true;
+}
+} // namespace mydaw

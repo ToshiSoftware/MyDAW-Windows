@@ -1,0 +1,50 @@
+// MyDAW for Windows — Copyright (C) 2026 ToshiSoftware
+// SPDX-License-Identifier: AGPL-3.0-only
+//
+// Per-user settings (the Mac version's UserDefaults), stored in
+// %APPDATA%\MyDAW\MyDAW.settings. Created by the application in initialise()
+// and destroyed in shutdown(), so it never outlives the message loop.
+
+#pragma once
+
+#include <juce_data_structures/juce_data_structures.h>
+
+namespace mydaw
+{
+class AppSettings
+{
+public:
+    AppSettings();
+    ~AppSettings();
+
+    /** The instance made by the application; asserts if there is none. */
+    static AppSettings& get();
+
+    juce::PropertiesFile& properties();
+    void saveNow();
+
+    // Keys (named after the Mac version's UserDefaults keys where there is one)
+    static constexpr const char* languageKey = "language";                       // "en" / "ja"; absent: the system's
+    static constexpr const char* audioDeviceStateKey = "audioDeviceState";       // AudioDeviceManager XML
+    static constexpr const char* recentProjectsKey = "MyDAW.recentProjects";     // JSON
+    static constexpr const char* recordRollbackBarsKey = "MyDAW.recordRollbackBars";
+    static constexpr const char* recordRollbackKey = "MyDAW.recordRollback";     // bool
+    static constexpr const char* snapToGridKey = "MyDAW.snapToGrid";             // bool, default true
+    static constexpr const char* autoScrollKey = "MyDAW.autoScroll";             // bool, default true
+    static constexpr const char* midiRecordModeKey = "MyDAW.midiRecordMode";     // "overdub" (default) / "replace"
+    static constexpr const char* stripSilenceThresholdKey = "MyDAW.stripSilenceThresholdDB";       // default -72
+    static constexpr const char* stripSilenceMinimumKey = "MyDAW.stripSilenceMinimumDuration";     // seconds, default 1
+    static constexpr const char* stripSilenceFadeKey = "MyDAW.stripSilenceFadeMilliseconds";       // default 10
+    static constexpr const char* mixerHeightKey = "mixer.height";                                  // default 460
+    static constexpr const char* mixerPluginSectionHeightKey = "mixer.pluginSectionHeight";        // default 110
+    static constexpr const char* mixerSendSectionHeightKey = "mixer.sendSectionHeight";            // default 80
+    static constexpr const char* mixerCollapsedKey = "mixer.collapsed";                            // bool, default false
+    static constexpr const char* masterLaneCollapsedKey = "arranger.masterLaneCollapsed";          // bool, default false
+
+private:
+    juce::ApplicationProperties applicationProperties;
+    static AppSettings* instance;
+
+    JUCE_DECLARE_NON_COPYABLE (AppSettings)
+};
+} // namespace mydaw

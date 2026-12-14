@@ -1,0 +1,630 @@
+// MyDAW for Windows — Copyright (C) 2026 ToshiSoftware
+// SPDX-License-Identifier: AGPL-3.0-only
+
+#include "TransportBar.h"
+#include "../Models/Localization.h"
+
+namespace mydaw
+{
+using namespace Theme;
+
+namespace
+{
+constexpr int buttonWidth = 34, buttonHeight = 28;
+
+void roundedFill (juce::Graphics& g, juce::Rectangle<float> r, juce::Colour c, float radius = 5.0f)
+{
+    g.setColour (c);
+    g.fillRoundedRectangle (r, radius);
+}
+
+/** A plain square button face: background and an icon. */
+void iconFace (juce::Graphics& g, juce::Rectangle<float> r, int codepoint, juce::Colour fg, juce::Colour bg, float size = 13.0f)
+{
+    roundedFill (g, r, bg);
+    icon (g, codepoint, r, fg, size);
+}
+
+void setUpSlider (juce::Slider& s, juce::Colour tint)
+{
+    s.setSliderStyle (juce::Slider::LinearHorizontal);
+    s.setTextBoxStyle (juce::Slider::NoTextBox, true, 0, 0);
+    s.setColour (juce::Slider::trackColourId, tint);
+    s.setColour (juce::Slider::backgroundColourId, white (0.15));
+    s.setColour (juce::Slider::thumbColourId, juce::Colours::white);
+    s.setWantsKeyboardFocus (false);
+}
+
+/** The click volume as a vertical fader, popped up from the metronome button. */
+class ClickVolumeFader : public juce::Component
+{
+public:
+    explicit ClickVolumeFader (ProjectState& s) : state (s)
+    {
+        slider.setSliderStyle (juce::Slider::LinearVertical);
+        slider.setTextBoxStyle (juce::Slider::NoTextBox, true, 0, 0);
+        slider.setRange (0.0, 1.0);
+        slider.setValue (state.document().metronomeVolume, juce::dontSendNotification);
+        slider.setColour (juce::Slider::trackColourId, orange);
+        slider.onValueChange = [this]
+        {
+            state.setMetronomeVolume (slider.getValue());
+            repaint();
+        };
+        addAndMakeVisible (slider);
+        setSize (60, 200);
+    }
+
+    void paint (juce::Graphics& g) override
+    {
+        centredText (g, tr ("Click"), { 0.0f, 6.0f, (float) getWidth(), 14.0f }, white (0.6), font (10.0f, true));
+        centredText (g, juce::String (juce::roundToInt (state.document().metronomeVolume * 100.0)) + "%",
+                     { 0.0f, (float) getHeight() - 20.0f, (float) getWidth(), 14.0f }, juce::Colours::white, font (10.0f));
+    }
+
+    void resized() override { slider.setBounds (getLocalBounds().reduced (10, 24)); }
+
+private:
+    ProjectState& state;
+    juce::Slider slider;
+};
+} // namespace
+
+TransportBar::TransportBar (ProjectState& state, AudioDeviceService& audioService)
+    : projectState (state), audio (audioService)
+{
+    auto& engine = projectState.engine();
+
+    settingsButton.drawFace = [] (juce::Graphics& g, juce::Rectangle<float> r, bool, bool)
+    { iconFace (g, r, Icons::settings, white (0.75), white (0.08)); };
+    settingsButton.onClick = [this] { if (onShowSettings) onShowSettings(); };
+    settingsButton.setTooltip (tr ("Settings"));
+
+    // Undo and redo of clip edits: not while playing or recording.
+    undoButton.drawFace = [this] (juce::Graphics& g, juce::Rectangle<float> r, bool, bool)
+    { iconFace (g, r, Icons::undo, white (undoButton.isEnabled() ? 0.75 : 0.3), white (0.08)); };
+    undoButton.onClick = [this] { projectState.undo(); };
+    undoButton.setTooltip (tr ("Undo Clip Edit"));
+    redoButton.drawFace = [this] (juce::Graphics& g, juce::Rectangle<float> r, bool, bool)
+    { iconFace (g, r, Icons::redo, white (redoButton.isEnabled() ? 0.75 : 0.3), white (0.08)); };
+    redoButton.onClick = [this] { projectState.redo(); };
+    redoButton.setTooltip (tr ("Redo Clip Edit"));
+
+    rewindButton.drawFace = [] (juce::Graphics& g, juce::Rectangle<float> r, bool, bool)
+    {
+        roundedFill (g, r, white (0.12));
+        // |<<
+        const auto c = r.getCentre();
+        g.setColour (juce::Colours::white);
+        g.fillRect (juce::Rectangle<float> (c.x - 7.0f, c.y - 6.0f, 2.0f, 12.0f));
+        juce::Path p;
+        p.addTriangle (c.x - 5.0f, c.y, c.x + 1.0f, c.y - 6.0f, c.x + 1.0f, c.y + 6.0f);
+        p.addTriangle (c.x + 1.0f, c.y, c.x + 7.0f, c.y - 6.0f, c.x + 7.0f, c.y + 6.0f);
+        g.fillPath (p);
+    };
+    rewindButton.onClick = [this] { projectState.rewindToSongStart(); };
+    rewindButton.setTooltip (tr ("Rewind to Song Start (on or before it: to 00:00.000)"));
+
+    playButton.drawFace = [this] (juce::Graphics& g, juce::Rectangle<float> r, bool, bool)
+    {
+        const bool active = projectState.engine().isPlaying();
+        roundedFill (g, r, active ? green : green.withAlpha (0.18f));
+        g.setColour (green.withAlpha (0.6f));
+        g.drawRoundedRectangle (r.reduced (0.5f), 5.0f, 1.0f);
+        const auto c = r.getCentre();
+        g.setColour (active ? juce::Colours::black : green);
+        if (active)
+        {
+            g.fillRect (juce::Rectangle<float> (c.x - 5.0f, c.y - 6.0f, 3.5f, 12.0f));
+            g.fillRect (juce::Rectangle<float> (c.x + 1.5f, c.y - 6.0f, 3.5f, 12.0f));
+        }
+        else
+        {
+            juce::Path p;
+            p.addTriangle (c.x - 4.5f, c.y - 6.5f, c.x - 4.5f, c.y + 6.5f, c.x + 6.5f, c.y);
+            g.fillPath (p);
+        }
+    };
+    playButton.onClick = [this] { projectState.toggleTransport (false); };
+    playButton.setTooltip (tr ("Start / Pause (Spacebar)"));
+
+    recordButton.drawFace = [this] (juce::Graphics& g, juce::Rectangle<float> r, bool, bool)
+    {
+        const auto& doc = projectState.document();
+        const bool anyArmed = std::any_of (doc.tracks.begin(), doc.tracks.end(), [] (const TrackDocument& t) { return t.isRecordArmed; });
+        const bool isRecording = projectState.engine().isRecording();
+        roundedFill (g, r, white (0.08));
+        if (isRecording)
+        {
+            g.setColour (red);
+            g.drawRoundedRectangle (r.reduced (0.75f), 5.0f, 1.5f);
+        }
+        g.setColour (isRecording ? red : (anyArmed ? red.withAlpha (0.8f) : white (0.12)));
+        g.fillEllipse (juce::Rectangle<float> (14.0f, 14.0f).withCentre (r.getCentre()));
+    };
+    recordButton.onClick = [this] { projectState.toggleTransport (true); };
+
+    punchButton.drawFace = [this] (juce::Graphics& g, juce::Rectangle<float> r, bool, bool)
+    {
+        // Fixed from the Record button until stop; an enabled punch blinks
+        // while standing by and is lit while recording inside the range.
+        const bool isOn = projectState.document().punchRange.enabled;
+        auto& e = projectState.engine();
+        const bool lit = ! (isOn && e.isRecordPass() && ! e.isPunchRecording()) || blinkLit();
+        const auto face = r.withSizeKeepingCentre (34.0f, 20.0f);
+        roundedFill (g, face, isOn ? red.withAlpha (lit ? 1.0f : 0.35f) : white (0.08), 3.0f);
+        centredText (g, "P", face, isOn ? juce::Colours::black : red.withAlpha (0.75f), font (11.0f, true));
+    };
+    punchButton.onClick = [this] { projectState.setPunchEnabled (! projectState.document().punchRange.enabled); };
+
+    rollbackButton.drawFace = [this] (juce::Graphics& g, juce::Rectangle<float> r, bool, bool)
+    {
+        // A punch recording ignores rollback (dimmed).
+        const bool isOn = projectState.recordRollbackEnabled();
+        const auto face = r.withSizeKeepingCentre (34.0f, 20.0f);
+        const float alpha = isOn && projectState.document().punchRange.enabled ? 0.45f : 1.0f;
+        roundedFill (g, face, (isOn ? red : white (0.08)).withMultipliedAlpha (alpha), 3.0f);
+        const auto fg = (isOn ? juce::Colours::black : red.withAlpha (0.75f)).withMultipliedAlpha (alpha);
+        centredText (g, juce::String::charToString ((juce::juce_wchar) 0x21BA) + juce::String (projectState.recordRollbackBars()),
+                     face, fg, font (11.0f, true));
+    };
+    rollbackButton.onClick = [this] { projectState.setRecordRollbackEnabled (! projectState.recordRollbackEnabled()); refresh(); };
+
+    // MIDI recording: overdub (keep the notes already there) or replace (remove them in the recorded range).
+    midiModeButton.drawFace = [this] (juce::Graphics& g, juce::Rectangle<float> r, bool, bool)
+    {
+        const bool isReplace = projectState.midiRecordMode() == MIDIRecordMode::replace;
+        const auto face = r.withSizeKeepingCentre (34.0f, 20.0f);
+        roundedFill (g, face, isReplace ? red : white (0.08), 3.0f);
+        const auto fg = isReplace ? juce::Colours::black : red.withAlpha (0.75f);
+        // Piano keys, then + (overdub) or a swap arrow (replace).
+        const auto keys = juce::Rectangle<float> (face.getX() + 5.0f, face.getCentreY() - 5.0f, 12.0f, 10.0f);
+        g.setColour (fg);
+        g.drawRect (keys, 1.2f);
+        for (int i = 1; i < 3; ++i)
+            g.fillRect (keys.getX() + keys.getWidth() * (float) i / 3.0f - 1.0f, keys.getY(), 2.0f, keys.getHeight() * 0.6f);
+        const auto sign = juce::Rectangle<float> (face.getRight() - 15.0f, face.getY(), 12.0f, face.getHeight());
+        centredText (g, juce::String::charToString ((juce::juce_wchar) (isReplace ? 0x21C4 : 0x2B)), sign, fg, font (11.0f, true));
+    };
+    midiModeButton.onClick = [this]
+    {
+        projectState.setMIDIRecordMode (projectState.midiRecordMode() == MIDIRecordMode::replace ? MIDIRecordMode::overdub
+                                                                                               : MIDIRecordMode::replace);
+        refresh();
+    };
+
+    metronomeButton.drawFace = [this] (juce::Graphics& g, juce::Rectangle<float> r, bool, bool)
+    {
+        const bool on = projectState.document().metronomeEnabled;
+        roundedFill (g, r, on ? orange : white (0.12));
+        // A metronome: a trapezoid body and its pendulum.
+        const auto c = r.getCentre();
+        juce::Path body;
+        body.startNewSubPath (c.x - 6.0f, c.y + 7.0f);
+        body.lineTo (c.x - 2.5f, c.y - 7.0f);
+        body.lineTo (c.x + 2.5f, c.y - 7.0f);
+        body.lineTo (c.x + 6.0f, c.y + 7.0f);
+        body.closeSubPath();
+        g.setColour (on ? juce::Colours::black : juce::Colours::white);
+        g.strokePath (body, juce::PathStrokeType (1.6f));
+        g.drawLine (c.x, c.y + 4.0f, c.x + 5.0f, c.y - 6.0f, 1.6f);
+    };
+    metronomeButton.onClick = [this] { projectState.setMetronomeEnabled (! projectState.document().metronomeEnabled); };
+    metronomeButton.onRightClick = [this] { showClickVolume(); };
+    metronomeButton.setTooltip (tr ("Toggle Metronome Click (right-click for click volume)"));
+
+    tunerButton.drawFace = [this] (juce::Graphics& g, juce::Rectangle<float> r, bool, bool)
+    {
+        const bool on = isTunerShown && isTunerShown();
+        roundedFill (g, r, on ? cyan : white (0.12));
+        // A tuning fork: two prongs on a stem.
+        const auto c = r.getCentre();
+        juce::Path fork;
+        fork.startNewSubPath (c.x - 3.5f, c.y - 8.0f);
+        fork.lineTo (c.x - 3.5f, c.y - 1.0f);
+        fork.quadraticTo (c.x - 3.5f, c.y + 2.5f, c.x, c.y + 2.5f);
+        fork.quadraticTo (c.x + 3.5f, c.y + 2.5f, c.x + 3.5f, c.y - 1.0f);
+        fork.lineTo (c.x + 3.5f, c.y - 8.0f);
+        fork.startNewSubPath (c.x, c.y + 2.5f);
+        fork.lineTo (c.x, c.y + 8.5f);
+        g.setColour (on ? juce::Colours::black : juce::Colours::white);
+        g.strokePath (fork, juce::PathStrokeType (1.7f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+    };
+    tunerButton.onClick = [this]
+    {
+        if (onToggleTuner)
+            onToggleTuner();
+        tunerButton.repaint();
+    };
+    tunerButton.setTooltip (tr ("Show/Hide Tuner"));
+
+    saveButton.drawFace = [this] (juce::Graphics& g, juce::Rectangle<float> r, bool, bool)
+    { iconFace (g, r, Icons::save, cyan.withAlpha (projectState.engine().isPlaying() ? 0.35f : 0.9f), white (0.08)); };
+    saveButton.onClick = [this] { projectState.saveProjectAndShowConfirmation(); };
+    saveButton.setTooltip (tr ("Save Project"));
+
+    openButton.drawFace = [this] (juce::Graphics& g, juce::Rectangle<float> r, bool, bool)
+    { iconFace (g, r, Icons::folder, cyan.withAlpha (projectState.engine().isPlaying() ? 0.35f : 0.9f), white (0.08)); };
+    openButton.onClick = [this] { projectState.openProjectWithChooser(); };
+    openButton.setTooltip (tr ("Open Project"));
+
+    snapButton.drawFace = [this] (juce::Graphics& g, juce::Rectangle<float> r, bool, bool)
+    {
+        const bool on = projectState.snapToGrid();
+        roundedFill (g, r, on ? orange : white (0.08));
+        // A 3 × 3 grid.
+        const auto box = juce::Rectangle<float> (13.0f, 13.0f).withCentre (r.getCentre());
+        g.setColour (on ? juce::Colours::black : white (0.75));
+        g.drawRect (box, 1.3f);
+        for (int i = 1; i < 3; ++i)
+        {
+            g.drawLine (box.getX() + box.getWidth() * i / 3.0f, box.getY(), box.getX() + box.getWidth() * i / 3.0f, box.getBottom(), 1.0f);
+            g.drawLine (box.getX(), box.getY() + box.getHeight() * i / 3.0f, box.getRight(), box.getY() + box.getHeight() * i / 3.0f, 1.0f);
+        }
+    };
+    snapButton.onClick = [this] { projectState.setSnapToGrid (! projectState.snapToGrid()); };
+
+    autoScrollButton.drawFace = [this] (juce::Graphics& g, juce::Rectangle<float> r, bool, bool)
+    {
+        // |-> : the view follows the playhead.
+        const bool on = projectState.autoScrollEnabled();
+        roundedFill (g, r, on ? orange : white (0.08));
+        const auto c = r.getCentre();
+        g.setColour (on ? juce::Colours::black : white (0.75));
+        g.fillRect (juce::Rectangle<float> (c.x - 7.0f, c.y - 6.0f, 2.0f, 12.0f));
+        g.drawArrow ({ c.x - 3.0f, c.y, c.x + 8.0f, c.y }, 2.0f, 8.0f, 7.0f);
+    };
+    autoScrollButton.onClick = [this] { projectState.setAutoScrollEnabled (! projectState.autoScrollEnabled()); };
+
+    for (auto* b : { &settingsButton, &undoButton, &redoButton, &rewindButton, &playButton, &recordButton,
+                     &punchButton, &rollbackButton, &midiModeButton, &metronomeButton, &tunerButton, &saveButton, &openButton,
+                     &snapButton, &autoScrollButton })
+        addAndMakeVisible (*b);
+
+    // LCD
+    bpmEditor.setFont (monoFont (11.0f, true));
+    bpmEditor.setJustification (juce::Justification::centredRight);
+    bpmEditor.setInputRestrictions (5, "0123456789.");
+    bpmEditor.setColour (juce::TextEditor::backgroundColourId, juce::Colours::transparentBlack);
+    bpmEditor.setColour (juce::TextEditor::outlineColourId, juce::Colours::transparentBlack);
+    bpmEditor.setColour (juce::TextEditor::focusedOutlineColourId, white (0.25));
+    bpmEditor.setColour (juce::TextEditor::textColourId, juce::Colours::white);
+    bpmEditor.setIndents (0, 2);
+    bpmEditor.onReturnKey = [this] { commitBPMText(); unfocusAllComponents(); };
+    bpmEditor.onFocusLost = [this] { commitBPMText(); };
+    // Escape reverts: the text goes back first, so the focus loss commits the current tempo.
+    bpmEditor.onEscapeKey = [this]
+    {
+        bpmEditor.setText (juce::String (juce::roundToInt (projectState.document().bpm)), juce::dontSendNotification);
+        unfocusAllComponents();
+    };
+    bpmEditor.onTextChange = [this]
+    {
+        // A valid tempo applies as it is typed.
+        const auto value = bpmEditor.getText().getDoubleValue();
+        if (bpmEditor.getText().containsOnly ("0123456789.") && value >= 20.0 && value <= 400.0)
+            projectState.setBPM (value);
+    };
+    addAndMakeVisible (bpmEditor);
+
+    for (auto* b : { &beatsUnitButton, &beatUnitButton })
+    {
+        const bool isBeats = b == &beatsUnitButton;
+        b->drawFace = [this, isBeats] (juce::Graphics& g, juce::Rectangle<float> r, bool, bool)
+        {
+            const auto& m = projectState.document().meter;
+            roundedFill (g, r, white (0.08), 3.0f);
+            centredText (g, juce::String (isBeats ? m.beatsPerBar : m.beatUnit), r, orange, monoFont (11.0f, true));
+        };
+        b->onClick = [this, isBeats] { showMeterMenu (isBeats); };
+        addAndMakeVisible (*b);
+    }
+
+    // Right side
+    zoomOutButton.drawFace = [] (juce::Graphics& g, juce::Rectangle<float> r, bool, bool)
+    { iconFace (g, r, Icons::zoomOut, white (0.7), white (0.08), 11.0f); };
+    zoomOutButton.onClick = [this] { projectState.zoomOut(); };
+    zoomInButton.drawFace = [] (juce::Graphics& g, juce::Rectangle<float> r, bool, bool)
+    { iconFace (g, r, Icons::zoomIn, white (0.7), white (0.08), 11.0f); };
+    zoomInButton.onClick = [this] { projectState.zoomIn(); };
+
+    setUpSlider (zoomSlider, cyan);
+    zoomSlider.setRange (std::log2 (ProjectState::minimumPixelsPerSecond), std::log2 (ProjectState::maximumPixelsPerSecond));
+    zoomSlider.onValueChange = [this] { projectState.setPixelsPerSecond (std::pow (2.0, zoomSlider.getValue())); };
+    zoomSlider.setTooltip (tr ("Timeline pixels per second"));
+
+    setUpSlider (heightSlider, yellow);
+    heightSlider.setRange (ProjectState::minimumTrackHeightScale, ProjectState::maximumTrackHeightScale);
+    // Double-click: back to the smallest height that still shows the track buttons.
+    heightSlider.setDoubleClickReturnValue (true, ProjectState::controlsTrackHeightScale);
+    heightSlider.onValueChange = [this] { projectState.setTrackHeightScale (heightSlider.getValue()); };
+    heightSlider.setTooltip (tr ("Double-click: smallest height with buttons"));
+
+    setUpSlider (waveformSlider, orange);
+    waveformSlider.setRange (0.0, std::log2 (ProjectState::maximumWaveformVerticalScale));
+    waveformSlider.onValueChange = [this] { projectState.setWaveformVerticalScale (std::pow (2.0, waveformSlider.getValue())); };
+    waveformSlider.setTooltip (tr ("Waveform vertical scale"));
+
+    showsBeatsButton.drawFace = [this] (juce::Graphics& g, juce::Rectangle<float> r, bool, bool)
+    {
+        const bool beats = projectState.document().showsBeats;
+        roundedFill (g, r, white (0.08), 4.0f);
+        if (beats)
+            centredText (g, juce::String::charToString ((juce::juce_wchar) 0x266B), r, orange, font (14.0f, true));
+        else
+            icon (g, Icons::clock, r, cyan, 12.0f);
+    };
+    showsBeatsButton.onClick = [this] { projectState.setShowsBeats (! projectState.document().showsBeats); };
+
+    for (juce::Component* c : { (juce::Component*) &zoomOutButton, (juce::Component*) &zoomInButton, (juce::Component*) &zoomSlider,
+                                (juce::Component*) &heightSlider, (juce::Component*) &waveformSlider, (juce::Component*) &showsBeatsButton })
+        addAndMakeVisible (*c);
+
+    projectState.addChangeListener (this);
+    engine.addListener (this);
+    refresh();
+    startTimerHz (30);
+}
+
+TransportBar::~TransportBar()
+{
+    projectState.engine().removeListener (this);
+    projectState.removeChangeListener (this);
+}
+
+bool TransportBar::blinkLit()
+{
+    // Every blinking view switches together, on the clock's half seconds.
+    return (juce::Time::currentTimeMillis() / 500) % 2 == 0;
+}
+
+void TransportBar::refresh()
+{
+    const auto& doc = projectState.document();
+    auto& e = projectState.engine();
+    const bool running = e.isPlaying();
+
+    settingsButton.setEnabled (! running);
+    saveButton.setEnabled (! running);
+    openButton.setEnabled (! running);
+    punchButton.setEnabled (! e.isRecordPass());
+    rollbackButton.setEnabled (! running);
+    midiModeButton.setEnabled (! e.isRecordPass());
+    midiModeButton.setTooltip (projectState.midiRecordMode() == MIDIRecordMode::replace
+                                   ? tr ("MIDI Recording: Replace (notes in the recorded range are removed)")
+                                   : tr ("MIDI Recording: Overdub (notes already there are kept)"));
+    undoButton.setEnabled (projectState.canUndo());
+    redoButton.setEnabled (projectState.canRedo());
+
+    const bool anyArmed = std::any_of (doc.tracks.begin(), doc.tracks.end(), [] (const TrackDocument& t) { return t.isRecordArmed; });
+    recordButton.setTooltip (anyArmed ? tr ("Record Armed Tracks (R)") : tr ("No Tracks Armed for Recording"));
+    punchButton.setTooltip (doc.punchRange.enabled ? tr ("Disable Punch In/Out") : tr ("Enable Punch In/Out"));
+    rollbackButton.setTooltip (trFormat (projectState.recordRollbackEnabled() ? "Disable Rollback Recording (%lld bars)"
+                                                                             : "Enable Rollback Recording (%lld bars)",
+                                         { juce::String (projectState.recordRollbackBars()) }));
+    snapButton.setTooltip (projectState.snapToGrid() ? tr ("Disable Beat Snap") : tr ("Enable Beat Snap"));
+    autoScrollButton.setTooltip (projectState.autoScrollEnabled() ? tr ("Disable Auto-Scroll") : tr ("Enable Auto-Scroll"));
+    showsBeatsButton.setTooltip (doc.showsBeats ? tr ("Show Time Ruler") : tr ("Show Bars and Beats Ruler"));
+
+    if (! bpmEditor.hasKeyboardFocus (true))
+        bpmEditor.setText (juce::String (juce::roundToInt (doc.bpm)), juce::dontSendNotification);
+
+    zoomSlider.setValue (std::log2 (doc.pixelsPerSecond), juce::dontSendNotification);
+    heightSlider.setValue (doc.trackHeightScale, juce::dontSendNotification);
+    waveformSlider.setValue (std::log2 (std::max (1.0, doc.waveformVerticalScale)), juce::dontSendNotification);
+    repaint();
+}
+
+void TransportBar::timerCallback()
+{
+    // The time counter and the blinking punch button.
+    repaint (timeBounds);
+    if (projectState.document().punchRange.enabled && projectState.engine().isRecordPass())
+        punchButton.repaint();
+    recordButton.repaint();
+    playButton.repaint();
+}
+
+void TransportBar::commitBPMText()
+{
+    const auto text = bpmEditor.getText().trim();
+    const double parsed = text.isNotEmpty() ? text.getDoubleValue() : projectState.document().bpm;
+    projectState.setBPM (juce::jlimit (20.0, 400.0, parsed > 0.0 ? parsed : projectState.document().bpm));
+    bpmEditor.setText (juce::String (juce::roundToInt (projectState.document().bpm)), juce::dontSendNotification);
+}
+
+void TransportBar::showClickVolume()
+{
+    auto content = std::make_unique<ClickVolumeFader> (projectState);
+    juce::CallOutBox::launchAsynchronously (std::move (content), metronomeButton.getScreenBounds(), nullptr);
+}
+
+void TransportBar::showMeterMenu (bool beatsPerBar)
+{
+    juce::PopupMenu menu;
+    const auto meter = projectState.document().meter;
+    if (beatsPerBar)
+    {
+        for (int i = 1; i <= 16; ++i)
+            menu.addItem (juce::PopupMenu::Item (juce::String (i)).setTicked (i == meter.beatsPerBar).setAction ([this, i]
+            {
+                auto m = projectState.document().meter;
+                m.beatsPerBar = i;
+                projectState.setMeter (m);
+            }));
+    }
+    else
+    {
+        for (int unit : { 4, 8 })
+            menu.addItem (juce::PopupMenu::Item (juce::String (unit)).setTicked (unit == meter.beatUnit).setAction ([this, unit]
+            {
+                auto m = projectState.document().meter;
+                m.beatUnit = unit;
+                projectState.setMeter (m);
+            }));
+    }
+    auto& target = beatsPerBar ? beatsUnitButton : beatUnitButton;
+    menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&target));
+}
+
+juce::String TransportBar::timeText() const
+{
+    const double time = std::max (0.0, projectState.currentTime());
+    const auto& doc = projectState.document();
+    if (doc.showsBeats)
+    {
+        const double beat = projectState.secondsPerBeat();
+        const int totalBeats = std::max (0, (int) std::floor (time / beat));
+        const int perBar = std::max (1, doc.meter.beatsPerBar);
+        return juce::String::formatted ("%03d:%02d", totalBeats / perBar + 1, totalBeats % perBar + 1);
+    }
+    const int totalSeconds = (int) time;
+    const int minutes = totalSeconds / 60;
+    const int ms = (int) ((time - std::floor (time)) * 1000.0);
+    return juce::String::formatted ("%02d:%02d:%02d.%03d", minutes / 60, minutes % 60, totalSeconds % 60, ms);
+}
+
+void TransportBar::paint (juce::Graphics& g)
+{
+    g.fillAll (transportBackground);
+    g.setColour (white (0.08));
+    g.drawRect (getLocalBounds(), 1);
+
+    // LCD
+    const auto lcd = lcdBounds.toFloat();
+    g.setColour (lcdBackground);
+    g.fillRoundedRectangle (lcd, 6.0f);
+    g.setColour (white (0.12));
+    g.drawRoundedRectangle (lcd.reduced (0.25f), 6.0f, 0.5f);
+
+    auto label = [&] (const juce::String& text, int x)
+    {
+        g.setColour (white (0.4));
+        g.setFont (font (8.0f, true));
+        g.drawText (text, x, lcdBounds.getY() + 5, 80, 10, juce::Justification::left);
+    };
+    label (tr ("TIME"), timeBounds.getX());
+    g.setColour (projectState.engine().isRecording() ? red : cyan);
+    g.setFont (monoFont (17.0f, true));
+    g.drawText (timeText(), timeBounds, juce::Justification::centredLeft, false);
+
+    const int dividerX = timeBounds.getRight() + 8;
+    g.setColour (white (0.15));
+    g.fillRect (dividerX, lcdBounds.getCentreY() - 12, 1, 24);
+
+    label (tr ("TEMPO"), bpmEditor.getX());
+    g.setColour (orange);
+    g.setFont (font (9.0f, true));
+    g.drawText (tr ("BPM"), bpmEditor.getRight() + 3, bpmEditor.getY(), 30, bpmEditor.getHeight(), juce::Justification::centredLeft);
+
+    label (tr ("METER"), beatsUnitButton.getX());
+    g.setColour (white (0.5));
+    g.setFont (monoFont (11.0f, true));
+    g.drawText ("/", beatsUnitButton.getRight(), beatsUnitButton.getY(), beatUnitButton.getX() - beatsUnitButton.getRight(),
+                beatsUnitButton.getHeight(), juce::Justification::centred);
+
+    const int formatX = beatUnitButton.getRight() + 16;
+    label (tr ("FORMAT"), formatX);
+    g.setColour (orange);
+    g.setFont (monoFont (11.0f, true));
+    const int formatY = beatsUnitButton.getY();
+    g.drawText ("24-bit WAV", formatX, formatY, 80, 16, juce::Justification::centredLeft);
+    const auto rateText = juce::String (juce::roundToInt (audio.currentSampleRate() / 1000.0)) + " kHz";
+    const auto badge = juce::Rectangle<float> ((float) formatX + 82.0f, (float) formatY + 1.0f, 44.0f, 14.0f);
+    g.setColour (white (0.15));
+    g.fillRoundedRectangle (badge, 3.0f);
+    centredText (g, rateText, badge, juce::Colours::white, font (10.0f, true));
+
+    // Right side labels and icons.
+    auto valueText = [&] (const juce::String& text, juce::Rectangle<int> r)
+    {
+        g.setColour (white (0.7));
+        g.setFont (monoFont (9.0f, true));
+        g.drawText (text, r, juce::Justification::centredRight);
+    };
+    const auto& doc = projectState.document();
+    icon (g, Icons::timeline, zoomIconBounds.toFloat(), white (0.6), 10.0f);
+    valueText (juce::String (juce::roundToInt (doc.pixelsPerSecond)), zoomValueBounds);
+    icon (g, Icons::rows, heightIconBounds.toFloat(), white (0.6), 10.0f);
+    valueText (juce::String::charToString ((juce::juce_wchar) 0xD7) + juce::String (doc.trackHeightScale, 1), heightValueBounds);
+    icon (g, Icons::waveform, waveformIconBounds.toFloat(), white (0.6), 10.0f);
+    const double w = doc.waveformVerticalScale;
+    valueText (juce::String::charToString ((juce::juce_wchar) 0xD7) + (w < 10.0 ? juce::String (w, 1) : juce::String (juce::roundToInt (w))),
+               waveformValueBounds);
+}
+
+void TransportBar::resized()
+{
+    const int y = (getHeight() - buttonHeight) / 2;
+    int x = 14;
+    auto place = [&] (juce::Component& c, int width, int height = buttonHeight)
+    {
+        c.setBounds (x, (getHeight() - height) / 2, width, height);
+        x += width + 4;
+    };
+    place (settingsButton, buttonWidth);
+    place (undoButton, buttonWidth);
+    place (redoButton, buttonWidth);
+    place (rewindButton, buttonWidth);
+    place (playButton, 40);
+    place (recordButton, buttonWidth);
+    place (punchButton, buttonWidth);
+    place (rollbackButton, buttonWidth);
+    place (midiModeButton, buttonWidth);
+    place (metronomeButton, buttonWidth);
+    place (tunerButton, buttonWidth);
+    place (saveButton, buttonWidth);
+    place (openButton, buttonWidth);
+    place (snapButton, buttonWidth);
+    place (autoScrollButton, buttonWidth);
+    x += 8;   // 12 between the groups
+
+    // LCD: time | tempo  meter  format
+    const int lcdHeight = 46;
+    const int lcdY = (getHeight() - lcdHeight) / 2;
+    const int timeWidth = juce::roundToInt (juce::GlyphArrangement::getStringWidth (monoFont (17.0f, true), "00:00:00.000")) + 4;
+    timeBounds = { x + 14, lcdY + 15, timeWidth, 24 };
+    int lx = timeBounds.getRight() + 17;
+    const int valueY = lcdY + 18;
+    bpmEditor.setBounds (lx, valueY, 38, 18);
+    lx = bpmEditor.getRight() + 3 + 26 + 16;
+    beatsUnitButton.setBounds (lx, valueY + 1, 22, 16);
+    beatUnitButton.setBounds (beatsUnitButton.getRight() + 9, valueY + 1, 22, 16);
+    lx = beatUnitButton.getRight() + 16 + 82 + 44;
+    lcdBounds = { x, lcdY, lx + 14 - x, lcdHeight };
+    x = lcdBounds.getRight() + 12;
+
+    // Right side, pinned to the right edge unless that would overlap the LCD
+    // (then cut off at the right, so the transport buttons stay visible).
+    const int rightWidth = (24 + 2 + 24) + 12 + (14 + 5 + 90 + 5 + 28) + 12 + (14 + 4 + 70 + 4 + 28 + 4 + 14 + 4 + 70 + 4 + 30) + 12 + 34;
+    int rx = std::max (x, getWidth() - 14 - rightWidth);
+    auto placeRight = [&] (juce::Component& c, int width, int height)
+    {
+        c.setBounds (rx, (getHeight() - height) / 2, width, height);
+        rx += width;
+    };
+    placeRight (zoomOutButton, 24, 24);
+    rx += 2;
+    placeRight (zoomInButton, 24, 24);
+    rx += 12;
+    zoomIconBounds = { rx, y, 14, buttonHeight };
+    rx += 14 + 5;
+    placeRight (zoomSlider, 90, 20);
+    rx += 5;
+    zoomValueBounds = { rx, y, 28, buttonHeight };
+    rx += 28 + 12;
+    heightIconBounds = { rx, y, 14, buttonHeight };
+    rx += 14 + 4;
+    placeRight (heightSlider, 70, 20);
+    rx += 4;
+    heightValueBounds = { rx, y, 28, buttonHeight };
+    rx += 28 + 4;
+    waveformIconBounds = { rx, y, 14, buttonHeight };
+    rx += 14 + 4;
+    placeRight (waveformSlider, 70, 20);
+    rx += 4;
+    waveformValueBounds = { rx, y, 30, buttonHeight };
+    rx += 30 + 12;
+    placeRight (showsBeatsButton, 34, 24);
+}
+} // namespace mydaw

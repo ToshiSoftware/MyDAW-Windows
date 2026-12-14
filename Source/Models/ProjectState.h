@@ -1,0 +1,720 @@
+// MyDAW for Windows — Copyright (C) 2026 ToshiSoftware
+// SPDX-License-Identifier: AGPL-3.0-only
+//
+// The open project and its file handling (the project part of
+// ProjectState.swift): new, open, save, save as, the quit question.
+//
+// As in the Mac version there is always a project state (a new one has the
+// tracks "Audio 1" and "Audio 2"); "open" means it has a .mydaw file. A
+// project is a .mydaw file with a Recordings folder beside it; several .mydaw
+// files in one folder share that Recordings folder.
+//
+// Phase 1 keeps the whole document as read, so every value the later phases
+// do not use yet goes back to the file unchanged.
+
+#pragma once
+
+#include "MIDIRecording.h"
+#include "ProjectDocument.h"
+#include "RecentProjects.h"
+
+#include <juce_gui_basics/juce_gui_basics.h>
+
+#include <functional>
+#include <map>
+#include <set>
+
+namespace mydaw
+{
+class AudioDeviceService;
+class AudioEngine;
+class PianoRollController;
+class PluginCatalog;
+struct RecordedTake;
+
+/** A name a Windows file can have (not empty, no \ / : * ? " < > |, not starting or ending with "."). */
+bool isValidProjectName (const juce::String& name);
+
+class ProjectState : public juce::ChangeBroadcaster
+{
+public:
+    static constexpr int minimumRollbackBars = 1;    // recordRollbackBarsRange
+    static constexpr int maximumRollbackBars = 16;
+
+    ProjectState (AudioDeviceService& audio, RecentProjects& recent);
+    ~ProjectState() override;
+
+    bool isProjectOpen() const { return projectOpen; }
+    const juce::File& projectFile() const { return currentProjectFile; }
+    juce::File projectFolder() const { return currentProjectFile.getParentDirectory(); }
+    juce::File recordingsFolder() const { return projectFolder().getChildFile ("Recordings"); }
+    /** The project's name (the file name without .mydaw), empty when none is open. */
+    juce::String openProjectName() const;
+
+    ProjectDocument& document() { return doc; }
+    const ProjectDocument& document() const { return doc; }
+
+    /** Asks for the new project's file name and folder; the .mydaw file and
+        its Recordings folder are created side by side in that folder. */
+    void createNewProject();
+
+    /** File > Open Project. */
+    void openProjectWithChooser();
+
+    /** Opens a project from the start screen's recent list. */
+    void openRecentProject (const RecentProject& entry);
+
+    /** Opens a .mydaw file double-clicked in Explorer (or passed on the
+        command line). An open project is offered for saving first. */
+    void openProjectFile (const juce::File& file);
+
+    /** Reads file; on failure shows why and keeps the current project. */
+    bool loadProject (const juce::File& file);
+
+    /** Saves to the project's file. With no project open, asks for a new one
+        (and returns false: that save happens later). */
+    bool saveProject();
+    void saveProjectAndShowConfirmation();
+
+    /** Saves under a new name in the same folder, so the project keeps using
+        that folder's Recordings. */
+    void saveProjectAs();
+
+    /** Asked for every quit. Calls done (true to go on quitting) after the
+        user has answered and any save has finished. */
+    void confirmQuit (std::function<void (bool proceed)> done);
+
+    /** "Project saved." for two seconds after a save (empty otherwise). */
+    const juce::String& saveConfirmationMessage() const { return confirmation; }
+
+    int recordRollbackBars() const;
+    void setRecordRollbackBars (int bars);
+    bool recordRollbackEnabled() const;
+    void setRecordRollbackEnabled (bool enabled);
+
+    // Transport (phase 2) ------------------------------------------------------
+
+    AudioEngine& engine() { return *audioEngine; }
+
+    /** Hands tracks, clips, tempo, metronome and master volume to the engine:
+        call after any change to them. */
+    void syncEngine();
+    /** Hands only the mixer values (volume, pan, mute, solo, arm, monitor). */
+    void syncMixer();
+
+    /** Space / R: starts (or stops) playback, or recording on armed tracks. */
+    void toggleTransport (bool recordArmedTracks);
+    void stopTransport();
+    /** Moves the playhead; while playing, playback goes on from there. */
+    void seek (double time);
+    /** To the song start flag, or to 0 when already on it, before it or without one. */
+    void rewindToSongStart();
+    double currentTime() const;
+
+    /** One quarter note in seconds at the project tempo. */
+    double beatDuration() const;
+    std::optional<double> songStartTime() const;
+    std::optional<double> songEndTime() const;
+
+    /** Where takes are written: the project's Recordings folder, or
+        Music\MyDAW\Recordings while no project is open. */
+    juce::File takesFolder() const;
+
+    /** Reads each clip's file length (AudioClip.loadMetadata): originalDuration,
+        and duration clamped to what the file holds. */
+    void refreshClipMetadata();
+
+    // Tracks (header buttons) ---------------------------------------------------
+
+    TrackDocument* track (const juce::String& id);
+    const TrackFolderDocument* folderOf (const TrackDocument& track) const;
+    bool isMutedByFolder (const TrackDocument& track) const;
+    bool isSoloedByFolder (const TrackDocument& track) const;
+    /** From the Record button until stop, what is recorded stays fixed (isRecordingLocked). */
+    bool isRecordingLocked() const;
+
+    void selectTrack (const juce::String& id);
+    void addAudioTrack();
+    void toggleRecordArm (const juce::String& id);
+    void toggleMute (const juce::String& id);
+    void toggleSolo (const juce::String& id);
+    void toggleInputMonitoring (const juce::String& id);
+    void setChannelMode (const juce::String& id, bool stereo);
+    void setInputChannel (const juce::String& id, int channel);
+    void renameTrack (const juce::String& id, const juce::String& name);
+    void setTrackHeight (const juce::String& id, double height);
+    void setTrackColor (const juce::String& id, ColorDocument color);
+
+    struct InputOption { int channel; juce::String name; };
+    /** "Input 1", "Input 2", … or "Input 1-2", "Input 3-4", … of the device. */
+    std::vector<InputOption> inputOptions (bool stereo) const;
+
+    // Tempo, click, punch, song flags ---------------------------------------------
+
+    void setBPM (double bpm);
+    void setMeter (MusicalMeter meter);
+    void setMetronomeEnabled (bool enabled);
+    void setMetronomeVolume (double volume);
+    void setPunchEnabled (bool enabled);
+    void setPunchRange (double startBeat, double endBeat);
+    static constexpr double minimumSongLengthBeats = 1.0;
+    bool canPlaceSongStart (double time) const;
+    bool canPlaceSongEnd (double time) const;
+    void setSongStart (std::optional<double> time);
+    void setSongEnd (std::optional<double> time);
+
+    // View --------------------------------------------------------------------
+
+    static constexpr double minimumPixelsPerSecond = 5.0;
+    static constexpr double maximumPixelsPerSecond = 3200.0;
+    static constexpr double maximumWaveformVerticalScale = 256.0;
+    static constexpr double minimumRowHeight = 28.0;    // TrackHeaderView.minimumRowHeight
+    static constexpr double controlsRowHeight = 56.0;   // TrackHeaderView.controlsRowHeight
+    static constexpr double minimumTrackHeightScale = minimumRowHeight / TrackDocument::defaultTrackHeight;
+    static constexpr double controlsTrackHeightScale = controlsRowHeight / TrackDocument::defaultTrackHeight;
+    static constexpr double maximumTrackHeightScale = 3.0;
+
+    void setShowsBeats (bool showsBeats);
+    /** Zooms keeping the playhead where it is on screen. */
+    void setPixelsPerSecond (double pixelsPerSecond);
+    /** Zooms keeping the time anchorOffset pixels from the timeline's left edge in place. */
+    void setPixelsPerSecond (double pixelsPerSecond, double anchorOffset);
+    void zoomIn() { setPixelsPerSecond (doc.pixelsPerSecond * 1.25); }
+    void zoomOut() { setPixelsPerSecond (doc.pixelsPerSecond / 1.25); }
+    void setTrackHeightScale (double scale);
+    void setWaveformVerticalScale (double scale);
+    void setTimelineScrollTime (double time);
+
+    bool snapToGrid() const;
+    void setSnapToGrid (bool snap);
+    bool autoScrollEnabled() const;
+    void setAutoScrollEnabled (bool enabled);
+    /** time on the nearest beat while the grid snap is on (snappedTimelineTime). */
+    double snappedTimelineTime (double time) const;
+    /** One beat of the meter in seconds (MusicalMeter.secondsPerBeat). */
+    double secondsPerBeat() const;
+
+    /** The song's length: its clips and end flag (plus 5 s), at least a minute. */
+    double songLength() const;
+
+    // Rows: tracks and folder headers (ProjectState+Folders.swift) -------------------
+
+    /** One row of the track list. The order is kept in the document as the
+        order of doc.tracks plus each folder's position among the rows. */
+    struct Row
+    {
+        bool isFolder = false;
+        juce::String id;
+    };
+
+    static constexpr int folderRowHeight = 28;   // TrackFolder.rowHeight (not scaled)
+
+    /** Every row in order, the mixer-only tracks too. */
+    std::vector<Row> rows() const;
+    /** The rows drawn in the arranger: no mixer-only tracks, no tracks of closed folders. */
+    std::vector<Row> visibleRows() const;
+    /** The tracks of visibleRows, top to bottom. Editing across tracks works on these only. */
+    std::vector<juce::String> visibleTrackIDs() const;
+    bool isTrackVisible (const TrackDocument& track) const;
+
+    TrackFolderDocument* folder (const juce::String& id);
+    const TrackFolderDocument* folder (const juce::String& id) const;
+    std::vector<juce::String> trackIDsIn (const juce::String& folderID) const;
+
+    /** Height a row is drawn at, and the row geometry (rows 1 px apart). */
+    int rowHeight (const Row& row) const;
+    int rowTop (const juce::String& rowID) const;
+    int contentHeight() const;
+    /** The track drawn at y (nullopt over a folder or outside every row). */
+    std::optional<juce::String> trackIDAtY (double y) const;
+
+    void addFolder();
+    void addFolderAbove (const juce::String& rowID);
+    void addTrackAbove (const juce::String& rowID);
+    bool canDuplicateRows() const;
+    void duplicateTrack (const juce::String& id);
+    void duplicateFolder (const juce::String& id);
+    void confirmDeleteTrack (const juce::String& id);
+    void deleteTrack (const juce::String& id);
+    void confirmDeleteFolder (const juce::String& id);
+    void deleteFolder (const juce::String& id);
+    void toggleFolderOpen (const juce::String& id);
+    void toggleFolderMute (const juce::String& id);
+    void toggleFolderSolo (const juce::String& id);
+    void renameFolder (const juce::String& id, const juce::String& name);
+    void setFolderColor (const juce::String& id, ColorDocument color);
+    /** Moves a track before the row beforeRowID (to the end when empty), into folderID or out of any folder. */
+    void moveTrack (const juce::String& id, const juce::String& beforeRowID, const juce::String& folderID);
+    /** Moves a folder with its tracks before the row beforeRowID (to the end when empty). */
+    void moveFolder (const juce::String& id, const juce::String& beforeRowID);
+
+    // Clip selection and editing (ProjectState+Editing.swift) ------------------------
+
+    /** A time range across adjacent tracks (top to bottom). */
+    struct TimeSelection
+    {
+        double start = 0.0, end = 0.0;
+        std::vector<juce::String> trackIDs;
+    };
+
+    /** While clips are dragged (to another track): drawn by the arranger, not in their lanes. */
+    struct ClipDragPreview
+    {
+        std::set<juce::String> clipIDs;
+        double verticalOffset = 0.0;
+        int trackDelta = 0;
+    };
+
+    bool isClipSelected (const juce::String& trackID, const juce::String& clipID) const;
+    std::set<juce::String> selectedClipIDs (const juce::String& trackID) const;
+    const std::optional<TimeSelection>& timeSelection() const { return timeRange; }
+    bool hasSelection() const;
+    bool canPaste() const;
+    bool isEditLocked() const;   // recording: clip edits wait
+
+    void selectClip (const juce::String& trackID, const juce::String& clipID);
+    void toggleClipSelection (const juce::String& trackID, const juce::String& clipID);
+    void selectAllClips();
+    void clearSelection();
+
+    /** Rubber band in content coordinates (x: timeline pixels from 0, y: from the first row's top). */
+    void beginMarquee (juce::Point<double> point, bool additive);
+    void updateMarquee (juce::Point<double> start, juce::Point<double> current);
+    void endMarquee();
+    const std::optional<juce::Rectangle<double>>& marqueeRect() const { return marquee; }
+
+    void beginTimeSelection (double time, double contentY);
+    void updateTimeSelection (double time, double contentY);
+    void endTimeSelection();
+    void deleteTimeSelection();
+    void cropToTimeSelection();
+    void splitAtTimeSelection();
+
+    void deleteSelectedClips();
+    /** Delete key: the time range, or else the selected clips. */
+    void deleteSelectedClip();
+    void splitSelectionAtPlayhead();      // Ctrl+T
+    void duplicateSelectedClips();        // Ctrl+D
+    void toggleMuteSelectedClips();       // Ctrl+M
+    void copySelection();
+    void cutSelection();
+    void paste();
+
+    /** The clips a menu opened on a clip acts on: the selection when the clip is in it, else just that clip. */
+    std::vector<std::pair<juce::String, juce::String>> menuTargets (const juce::String& trackID, const juce::String& clipID) const;
+    std::vector<std::pair<juce::String, juce::String>> splittableMenuTargets (const juce::String& trackID, const juce::String& clipID) const;
+    void selectForMenu (const juce::String& trackID, const juce::String& clipID);
+    void toggleMuteMenuTargets (const juce::String& trackID, const juce::String& clipID);
+    void duplicateMenuTargets (const juce::String& trackID, const juce::String& clipID);
+    void splitMenuTargets (const juce::String& trackID, const juce::String& clipID);
+    void deleteMenuTargets (const juce::String& trackID, const juce::String& clipID);
+    void normalizeClips (const juce::String& trackID, const juce::String& clipID);
+    void reverseClips (const juce::String& trackID, const juce::String& clipID);
+    void stripSilenceClips (const juce::String& trackID, const juce::String& clipID);
+    void locateClipFile (const juce::String& trackID, const juce::String& clipID);
+
+    /** A WAV dropped on a lane: copied (or converted to 24-bit at the current rate) into Recordings. */
+    void importAudioFile (const juce::File& file, const juce::String& trackID);
+
+    // Dragging clips (one or several selected) -----------------------------------
+    void beginGroupDrag();
+    void duplicateSelectedClipsInPlace();     // Alt-drag
+    void updateGroupDrag (double delta);
+    bool canMoveSelectedClips (int trackDelta) const;
+    void endGroupDrag (int trackDelta);
+    void beginClipDragPreview();
+    void updateClipDragPreview (double verticalOffset, int trackDelta);
+    void endClipDragPreview();
+    const std::optional<ClipDragPreview>& clipDragPreview() const { return dragPreview; }
+    /** The clips layered in a lane; while dragged to another track they count where they will land. */
+    std::vector<ClipDocument> layeringClips (const TrackDocument& track) const;
+
+    /** A clip of a track, for the handle drags (trim, fades, gain, curves). */
+    ClipDocument* clip (const juce::String& trackID, const juce::String& clipID);
+
+    // Undo / redo of clip edits ---------------------------------------------------
+    void beginClipEdit();
+    /** Ends the edit begun by beginClipEdit (one undo step when anything changed),
+        hands the clips to the engine and tells the views. Without syncEngine
+        (the piano roll, when its clip did not change) the engine is left as it
+        is, so notes sounding are not cut. */
+    void endClipEdit (bool syncEngine = true);
+    bool canUndo() const;
+    bool canRedo() const;
+    void undo();
+    void redo();
+
+    // Mixer (ProjectState.swift, ProjectState+MixerGroup.swift) -----------------------
+
+    FXChannelDocument* fxChannel (const juce::String& id);
+    void addFXChannel();
+    void renameFXChannel (const juce::String& id, const juce::String& name);
+    void confirmRemoveFXChannel (const juce::String& id);
+    void removeFXChannel (const juce::String& id);
+    void toggleFXMute (const juce::String& id);
+    void toggleFXSolo (const juce::String& id);
+    void setFXVolume (const juce::String& id, float volume);
+    void setFXPan (const juce::String& id, float pan);
+    /** The FX channels share one colour (the FX edge line's palette). */
+    void setFXColor (ColorDocument color);
+    void setMasterVolume (float volume);
+    /** A track's send level to an FX channel (0 when it has none). */
+    float sendLevel (const TrackDocument& track, const juce::String& fxChannelID) const;
+    /** Sets a send: on when level > 0; a send is created only for a level above 0. */
+    void setSend (const juce::String& trackID, const juce::String& fxChannelID, float level);
+
+    /** The channels operated with the current track (⇧/Ctrl-clicked to it);
+        empty again once another track is selected. */
+    const std::set<juce::String>& mixerGroupTrackIDs() const;
+    /** The current track itself or one ⇧/Ctrl-clicked to it. */
+    bool isMixerTarget (const juce::String& trackID) const;
+    /** A click on a mixer channel: with addToGroup (⇧ or Ctrl) it joins or
+        leaves the group; otherwise it becomes current and the group is dropped. */
+    void clickMixerChannel (const juce::String& trackID, bool addToGroup);
+    /** Fader, pan and send of a track; the other targets follow (dB / amount
+        kept apart) until endMixerGroupEdit. */
+    void setMixerVolume (const juce::String& trackID, float volume);
+    void setMixerPan (const juce::String& trackID, float pan);
+    void setMixerSend (const juce::String& trackID, const juce::String& fxChannelID, float level);
+    void endMixerGroupEdit();
+    /** M and S of a track; the other targets take the same state. */
+    void toggleMixerMute (const juce::String& trackID);
+    void toggleMixerSolo (const juce::String& trackID);
+
+    // Buses and output routing (ProjectStateRouting.cpp) -------------------------------
+
+    std::vector<TrackDocument*> buses();
+    /** Routing changes rebuild the graph: only while stopped. */
+    bool canChangeRouting() const;
+    void addBus();
+    /** Asks first: it cannot be undone. Channels going to it go to MASTER. */
+    void confirmDeleteBus (const juce::String& id);
+    /** What the channel can send to: buses, and for an instrument output its
+        own instrument track; never itself or anything that comes back to it. */
+    std::vector<TrackDocument*> outputDestinations (const juce::String& trackID);
+    /** nullopt: MASTER. */
+    void setOutputDestination (const juce::String& trackID, const std::optional<juce::String>& destinationID);
+
+    /** One of an instrument's output buses beyond its main one. */
+    struct InstrumentOutputChoice
+    {
+        int index = 1;
+        juce::String name;
+        float defaultPan = 0.0f;
+    };
+    /** The instrument output channels of an instrument track. */
+    std::vector<TrackDocument*> instrumentOutputs (const juce::String& parentID);
+    /** The buses the track's instrument offers beyond its main one, once it is loaded. */
+    std::vector<InstrumentOutputChoice> instrumentOutputBuses (const juce::String& trackID);
+    /** How many of them there are (without their pans: cheap enough for every redraw). */
+    int instrumentOutputBusCount (const juce::String& trackID) const;
+    /** Hides or shows the track's output channels in the mixer; they keep sounding. */
+    void toggleOutputChannelsHidden (const juce::String& parentID);
+    void setInstrumentOutput (const juce::String& parentID, const InstrumentOutputChoice& bus, bool isOn);
+    void setAllInstrumentOutputs (const juce::String& parentID, bool isOn);
+
+    // Volume automation ([A]; ProjectState+VolumeAutomation.swift) ------------------
+    // The owner is a track ID, or masterAutomationID for the master.
+
+    static inline const juce::String masterAutomationID { "master" };
+    bool isVolumeAutomationEnabled (const juce::String& ownerID) const;
+    const std::vector<VolumeAutomationPoint>* volumeAutomation (const juce::String& ownerID) const;
+    void toggleVolumeAutomation (const juce::String& ownerID);
+    /** Adds a dot at time on the line (its shape kept); nullopt when one is already there. */
+    std::optional<juce::String> addVolumeAutomationPoint (const juce::String& ownerID, double time);
+    /** Moves a dot, kept between its neighbours. */
+    void moveVolumeAutomationPoint (const juce::String& ownerID, const juce::String& pointID, double time, double level);
+    void deleteVolumeAutomationPoint (const juce::String& ownerID, const juce::String& pointID);
+    /** From a dot's menu: asks for the level in dB. */
+    void enterVolumeAutomationLevel (const juce::String& ownerID, const juce::String& pointID);
+
+    // Plug-ins (ProjectState.swift; ProjectStatePlugins.cpp) ---------------------------
+
+    /** An insert list: a track's, an FX channel's or the master's (PluginChain). */
+    struct PluginChain
+    {
+        enum class Kind { track, fx, master } kind = Kind::master;
+        juce::String id;   // track or FX channel
+        bool operator== (const PluginChain& other) const { return kind == other.kind && id == other.id; }
+    };
+
+    PluginCatalog& pluginCatalog() { return *catalog; }
+    const std::vector<TrackPluginDescriptor>* plugins (const PluginChain& chain) const;
+    /** Inserting, removing and moving plug-ins wait while playing or recording. */
+    bool canEditPlugins() const;
+    void insertPlugin (const TrackPluginDescriptor& available, const PluginChain& chain);
+    void removePlugin (const juce::String& pluginID);
+    /** ON / OFF (also while playing). */
+    void togglePlugin (const juce::String& pluginID);
+    /** A plug-in dropped on an insert list before beforePluginID (at the end
+        when empty): moved within its own chain, copied with its settings to another. */
+    void dropPlugin (const juce::String& pluginID, const juce::String& beforePluginID, const PluginChain& chain);
+    bool isPluginUnavailable (const juce::String& pluginID) const;
+    /** Opens the plug-in's window (MainDAWView sets onOpenPluginUI). */
+    void openPluginUI (const juce::String& pluginID);
+    std::function<void (const juce::String& pluginID)> onOpenPluginUI;
+    /** Puts the loaded plug-ins' settings into the document (before a save or a copy). */
+    void capturePluginStates();
+
+    // Instruments and MIDI clips (ProjectStateMIDI.cpp) ---------------------------------
+
+    /** Instruments are loaded and replaced only while stopped. */
+    bool canChangeInstrument() const;
+    /** Adds an instrument track playing instrument, armed so the keyboard plays
+        it at once, and opens the instrument's window. With aboveRowID, above
+        that row as addTrackAbove does. */
+    void addInstrumentTrack (const TrackPluginDescriptor& instrument, const juce::String& aboveRowID = {});
+    /** Replaces the track's instrument (nullopt: none). */
+    void setInstrument (const juce::String& trackID, const std::optional<TrackPluginDescriptor>& instrument);
+    void openInstrumentUI (const juce::String& trackID);
+    /** "Vendor: Bass" → "Bass", "Piano 80 (0->2)" → "Piano 80". */
+    static juce::String trackName (const TrackPluginDescriptor& instrument);
+    /** File > Import MIDI File…: into the current track when it is an instrument track. */
+    void chooseMIDIFileToImport();
+    /** The first of the file's tracks goes into trackID (an instrument track);
+        the others get new instrument tracks. */
+    void importMIDIFile (const juce::File& file, const juce::String& trackID);
+
+    MIDIRecordMode midiRecordMode() const;
+    void setMIDIRecordMode (MIDIRecordMode mode);
+
+    MIDIClipDocument* midiClip (const juce::String& trackID, const juce::String& clipID);
+    /** Timeline ticks of seconds, on the beat grid while snapping. */
+    juce::int64 snappedTick (double seconds) const;
+    double secondsOfTick (juce::int64 tick) const;
+    /** Starts moving the selected MIDI clips; with copy (Alt-drag) copies stay behind. */
+    void beginMIDIClipDrag (bool copy);
+    void updateMIDIClipDrag (juce::int64 deltaTicks);
+    /** Ends the drag, moving the clips trackDelta instrument tracks down (up when negative). */
+    void endMIDIClipDrag (int trackDelta);
+    /** Edge drags (inside beginClipEdit / endClipEdit). */
+    void trimMIDIClipStart (const juce::String& trackID, const juce::String& clipID, juce::int64 tick);
+    void trimMIDIClipEnd (const juce::String& trackID, const juce::String& clipID, juce::int64 tick);
+    void toggleMuteMIDIClips (const juce::String& trackID, const juce::String& clipID);
+    void duplicateMIDIClips (const juce::String& trackID, const juce::String& clipID);
+    void splitMIDIClips (const juce::String& trackID, const juce::String& clipID);
+    void deleteMIDIClips (const juce::String& trackID, const juce::String& clipID);
+    bool canMergeMIDIClips() const;
+    void mergeSelectedMIDIClips();   // Ctrl+J
+
+    // Piano roll (the bottom panel's second tab) ----------------------------------------
+    enum class BottomPanel { mixer, pianoRoll };
+    BottomPanel bottomPanel() const { return panel; }
+    void setBottomPanel (BottomPanel newPanel);
+    PianoRollController& pianoRoll() { return *pianoRollController; }
+    /** A double-click on a selected MIDI clip: edits it in the piano roll and shows the panel. */
+    void openPianoRoll (const juce::String& trackID, const juce::String& clipID);
+    /** The bottom panel unfolds (MixerView sets it). */
+    std::function<void()> onBottomPanelOpenRequest;
+    /** The arranger's timeline width in pixels (the piano roll's "follow" shows the same span). */
+    double timelineViewportWidth = 0.0;
+
+    // Master export (phase 8, ProjectState+export in the Mac version) --------------------
+    struct MasterExport
+    {
+        ExportSettings settings;       // as chosen in the dialog
+        juce::String baseName;         // the file name without extension
+        bool exporting = false, converting = false, completed = false;
+        double progress = 0.0;         // 0…1 of the current stage
+        juce::String error;            // the last failure, worded
+    };
+    MasterExport& masterExport() { return exportState; }
+    /** File > Export Master Mix…: prepares the dialog; false while playing. */
+    bool beginMasterExportDialog();
+    /** The punch range while P is on, else the song flags, else 0 to the end of the last clip. */
+    std::pair<double, double> masterExportDefaultRange() const;
+    /** Where the last clip ends, audio or MIDI. */
+    double audioContentEndTime() const;
+    /** The folder the export goes to. */
+    juce::File masterExportFolder() const;
+    void chooseMasterExportFolder (std::function<void()> chosen);
+    /** Renders [start, end) of the master and converts it (asks before replacing a file). */
+    void exportMasterMix (double start, double end);
+    void cancelMasterExport();
+    /** Told when the export's state or progress changes (the dialog). */
+    std::function<void()> onMasterExportChanged;
+
+    // Recording files (phase 8; ProjectStateFiles.cpp) ------------------------------------
+    /** A project is open, nothing plays, records, exports or is being optimized. */
+    bool canManageRecordings() const;
+    /** File > Move Unused Recordings to Unused Folder: saves first, then moves
+        the WAV files in Recordings no clip, clipboard entry or other project
+        in the folder uses into Recordings\Unused and lists them. */
+    void moveUnusedRecordings();
+    /** File > Optimize Recordings to Minimum Size: one file per clip holding
+        only what it plays, converted down as chosen; the replaced files go to
+        Recordings\Unused. Not done when other projects share the folder. */
+    void optimizeRecordings();
+
+    /** Shows message in an alert window (presentProjectError). */
+    static void presentError (const juce::String& message);
+
+    /** Clip paths: relative to the project folder with "/" separators when
+        inside it, else the full path (relativePath / resolveClipURL). */
+    static juce::String relativePath (const juce::File& file, const juce::File& folder);
+    static juce::File resolvePath (const juce::String& path, const juce::File& folder);
+
+private:
+    AudioDeviceService& audio;
+    RecentProjects& recentProjects;
+    std::unique_ptr<PluginCatalog> catalog;   // before the engine, which uses it
+    std::unique_ptr<AudioEngine> audioEngine;
+    ProjectDocument doc;
+    juce::File currentProjectFile;
+    bool projectOpen = false;
+    std::unique_ptr<juce::FileChooser> chooser;
+    juce::String confirmation;
+    int confirmationGeneration = 0;
+
+    void showSaveConfirmation();
+    juce::File panelStartDirectory() const;
+    void moveProjectTo (const juce::File& newProjectFile);
+    void addRecordedTakes (std::vector<RecordedTake> takes);
+
+    // Phase 3 state.
+    struct ClipboardClip
+    {
+        ClipDocument clip;
+        double timeOffset = 0.0;
+        int trackOffset = 0;
+    };
+    struct EditSnapshot
+    {
+        std::map<juce::String, std::vector<ClipDocument>> clips;
+        std::map<juce::String, std::set<juce::String>> selection;
+        std::map<juce::String, std::vector<MIDIClipDocument>> midiClips;
+        std::map<juce::String, std::vector<VolumeAutomationPoint>> automation;
+        std::vector<VolumeAutomationPoint> masterAutomation;
+    };
+    std::map<juce::String, std::set<juce::String>> clipSelection;
+    std::optional<TimeSelection> timeRange;
+    std::optional<std::pair<double, int>> timeAnchor;   // time, index in visibleTrackIDs
+    std::optional<juce::Rectangle<double>> marquee;
+    std::map<juce::String, std::set<juce::String>> marqueeBase;
+    std::vector<ClipboardClip> clipboard;
+    std::map<juce::String, double> groupDragStarts;
+    std::optional<ClipDragPreview> dragPreview;
+    std::vector<EditSnapshot> undoStack, redoStack;
+    std::optional<EditSnapshot> activeEdit;
+
+    EditSnapshot makeSnapshot() const;
+    void restoreSnapshot (const EditSnapshot& snapshot);
+    static bool sameContent (const EditSnapshot& a, const EditSnapshot& b);
+    void recordClipEdit();                 // pushes the current state as one undo step
+    void resetHistory();
+    /** After a command changed clips: engine and views follow. */
+    void clipsChanged();
+    void loadSelectionFromDocument();
+    void storeSelectionInDocument();
+    std::vector<std::pair<juce::String, juce::String>> selectedAudioClips() const;
+    std::optional<int> trackIndexNearestY (double y) const;
+    void editTimeSelection (const std::function<void (std::vector<ClipDocument>&, const TimeSelection&)>& edit);
+    void editMenuTargets (const juce::String& trackID, const juce::String& clipID,
+                          const std::function<void (const juce::String& trackID, ClipDocument&)>& edit);
+    void releaseSelectionOfHiddenTracks();
+
+    void applyRows (const std::vector<Row>& rows);
+    /** rows with each instrument output right after its instrument track (rowsWithInstrumentOutputsInPlace). */
+    std::vector<Row> withInstrumentOutputsInPlace (const std::vector<Row>& rows);
+    bool reaches (const TrackDocument& start, const juce::String& trackID);
+    void addInstrumentOutputs (const std::vector<InstrumentOutputChoice>& outputBuses, const juce::String& parentID);
+    /** All of the track's output channels, or the one of busIndex. */
+    void removeInstrumentOutputs (const juce::String& parentID, std::optional<int> busIndex);
+    int endOfFolderIndex (const std::vector<Row>& rows, const juce::String& folderID) const;
+    std::pair<int, juce::String> newTrackPlace() const;   // row index, folder ID
+    struct NewTrack
+    {
+        bool instrumentTrack = false;
+        juce::String name;   // empty: "Audio N" / "Instrument N"
+        bool armed = false;
+        std::optional<TrackPluginDescriptor> instrument;
+    };
+    /** Adds a track at the row index (in folderID, if any), makes it current; returns its ID. */
+    juce::String insertNewTrack (int rowIndex, const juce::String& folderID, const NewTrack& options = {});
+    void insertNewFolder (int rowIndex);
+    TrackDocument makeTrackCopy (const TrackDocument& track, std::set<juce::String>& takenNames, const std::optional<juce::String>& folderID) const;
+    /** Asks before a deletion that cannot be undone; Return and Escape both cancel. */
+    static void confirmDeletion (const juce::String& name, const juce::String& detail, std::function<void()> onDelete);
+    void finishStripSilence (std::vector<std::pair<juce::String, juce::String>> targets,
+                             double thresholdDB, double minimumDuration, double fadeDuration);
+
+    // Phase 4 state.
+    struct MixerGroupEdit
+    {
+        int control = 0;           // 0 volume, 1 pan, 2 send
+        juce::String fxChannelID;  // send only
+        juce::String trackID;
+        double base = 0.0;
+        std::map<juce::String, double> others;
+    };
+    mutable std::set<juce::String> mixerGroup;
+    mutable std::optional<juce::String> mixerGroupSelection;   // the current track the group belongs to
+    std::optional<MixerGroupEdit> mixerGroupEdit;
+    const MixerGroupEdit& groupEdit (int control, const juce::String& fxChannelID, const TrackDocument& track,
+                                     const std::function<double (const TrackDocument&)>& value);
+    std::vector<TrackDocument*> mixerFollowers (const TrackDocument& track);
+    /** After M / S of tracks or FX channels. */
+    void updateMixerAfterControlChange();
+    std::vector<VolumeAutomationPoint>* volumeAutomationPoints (const juce::String& ownerID);
+    void automationChanged();
+
+    // Phase 5.
+    std::vector<TrackPluginDescriptor>* pluginList (const PluginChain& chain);
+    std::optional<PluginChain> chainContaining (const juce::String& pluginID) const;
+
+    // Phase 7: MIDI clips.
+    struct MIDIClipboardClip
+    {
+        MIDIClipDocument clip;
+        juce::int64 tickOffset = 0;
+        int trackOffset = 0;
+    };
+    std::vector<MIDIClipboardClip> midiClipboard;
+    std::map<juce::String, juce::int64> midiDragStarts;
+    /** The selected MIDI clips, as (track, clip) in track order. */
+    std::vector<std::pair<juce::String, juce::String>> selectedMIDIClips() const;
+    std::vector<std::pair<juce::String, juce::String>> midiMenuTargets (const juce::String& trackID, const juce::String& clipID);
+    void splitMIDIClipsAt (const std::vector<std::pair<juce::String, juce::String>>& targets, juce::int64 tick);
+    void copySelectedMIDIClips();
+    void pasteMIDIClipboard (const std::vector<juce::String>& lanes, int baseIndex);
+    void removeSelectedMIDIClips();
+
+    // MIDI recording.
+    std::vector<MIDIRecordingTake> midiTakes;
+    std::unique_ptr<juce::Timer> midiTakeTimer;
+    bool recordingUndoStepTaken = false;
+    void beginMIDIRecording (const std::vector<juce::String>& trackIDs);
+    void drainMIDIRecording();
+    void finishMIDIRecording (double stopTime);
+
+    // Piano roll.
+    std::unique_ptr<PianoRollController> pianoRollController;
+    BottomPanel panel = BottomPanel::mixer;
+
+    // Master export.
+    MasterExport exportState;
+    juce::File exportStateProject;              // the project exportState.settings belong to
+    std::optional<juce::File> exportFolderOverride;
+    juce::File exportCapture, exportDestination;
+    double exportDeadlineMs = 0.0;
+    std::unique_ptr<juce::Timer> exportTimer;
+    std::unique_ptr<juce::Thread> exportConversion;   // the conversion of the capture
+    std::atomic<double> conversionProgress { 0.0 };
+    void shutDownMasterExport();
+    void startMasterExport (double start, double end, const juce::File& destination);
+    void pollMasterExport();
+    void finishMasterExport (bool ok, const juce::String& error, bool cancelled);
+    void masterExportChanged();
+
+    // Recording files. A shared_ptr: the type is complete only in ProjectStateFiles.cpp.
+    struct RecordingOptimization;
+    std::shared_ptr<RecordingOptimization> optimization;   // while its files are written
+    void finishMoveUnusedRecordings();
+    void startOptimizingRecordings (bool reducesSampleRate, bool reducesBitDepth, bool reducesChannels);
+    void finishOptimizingRecordings (bool ok, const juce::String& error);
+    void shutDownRecordingOptimization();
+
+    JUCE_DECLARE_WEAK_REFERENCEABLE (ProjectState)
+    JUCE_DECLARE_NON_COPYABLE (ProjectState)
+};
+} // namespace mydaw

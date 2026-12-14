@@ -1,0 +1,382 @@
+// MyDAW for Windows — Copyright (C) 2026 ToshiSoftware
+// SPDX-License-Identifier: AGPL-3.0-only
+
+#include "MasterExportDialog.h"
+#include "Theme.h"
+#include "../Models/ExportEncoder.h"
+#include "../Models/Localization.h"
+
+namespace mydaw
+{
+namespace
+{
+constexpr int dialogWidth = 460;
+constexpr int margin = 24;
+constexpr int labelWidth = 120;
+constexpr int rowHeight = 26;
+const juce::Colour background (0xff2a2a2d);
+
+const std::vector<double> wavRates { 44100.0, 48000.0, 96000.0 };
+const std::vector<double> mp3Rates { 44100.0, 48000.0 };
+const std::vector<int> bitrates { 128, 192, 256, 320 };
+
+/** "44.1 kHz", "48 kHz" (as the Mac's sampleRateLabel). */
+juce::String rateLabel (double rate)
+{
+    return std::fmod (rate, 1000.0) == 0.0 ? juce::String ((int) (rate / 1000.0)) + " kHz"
+                                           : juce::String (rate / 1000.0, 1) + " kHz";
+}
+
+void setUpNumberEditor (juce::TextEditor& editor, double value)
+{
+    editor.setText (juce::String (value, 3), false);
+    editor.setInputRestrictions (16, "0123456789.");
+    editor.setJustification (juce::Justification::centredRight);
+}
+} // namespace
+
+MasterExportDialog::MasterExportDialog (ProjectState& state)
+    : projectState (state), mp3Available (ExportEncoder::isMP3Available())
+{
+    auto& ex = projectState.masterExport();
+
+    nameEditor.setText (ex.baseName, false);
+    nameEditor.onTextChange = [this]
+    {
+        projectState.masterExport().baseName = nameEditor.getText();
+        projectState.masterExport().completed = false;
+        refresh();
+    };
+    addAndMakeVisible (nameEditor);
+
+    addAndMakeVisible (folderLabel);
+    changeFolderButton.setButtonText (tr ("Change…"));
+    changeFolderButton.onClick = [this]
+    {
+        juce::Component::SafePointer<MasterExportDialog> self (this);
+        projectState.chooseMasterExportFolder ([self] { if (self != nullptr) self->refresh(); });
+    };
+    addAndMakeVisible (changeFolderButton);
+
+    formatBox.addItem ("WAV", 1);
+    formatBox.addItem ("MP3", 2);
+    bitDepthBox.addItem ("16 bit", 16);
+    bitDepthBox.addItem ("24 bit", 24);
+    modeBox.addItem (tr ("Constant"), 1);
+    modeBox.addItem (tr ("VBR"), 2);
+    for (auto b : bitrates)
+        bitrateBox.addItem (juce::String (b) + " kbps", b);
+    qualityBox.addItem (tr ("High (V0)"), 1);
+    qualityBox.addItem (tr ("Standard (V2)"), 3);
+    qualityBox.addItem (tr ("Low (V4)"), 5);
+    for (auto* box : { &formatBox, &rateBox, &bitDepthBox, &modeBox, &bitrateBox, &qualityBox })
+    {
+        box->onChange = [this] { settingsChanged(); };
+        addAndMakeVisible (*box);
+    }
+
+    const auto range = projectState.masterExportDefaultRange();
+    setUpNumberEditor (startEditor, range.first);
+    setUpNumberEditor (endEditor, range.second);
+    addAndMakeVisible (startEditor);
+    addAndMakeVisible (endEditor);
+
+    addChildComponent (progressBar);
+
+    cancelButton.onClick = [this]
+    {
+        if (projectState.masterExport().exporting)
+            projectState.cancelMasterExport();
+        close();
+    };
+    cancelButton.addShortcut (juce::KeyPress (juce::KeyPress::escapeKey));
+    addAndMakeVisible (cancelButton);
+    exportButton.setButtonText (tr ("Export"));
+    exportButton.onClick = [this] { startExport(); };
+    addAndMakeVisible (exportButton);
+
+    projectState.onMasterExportChanged = [this] { refresh(); };
+
+    setSize (dialogWidth, 10);
+    fillChoices();
+    refresh();
+}
+
+MasterExportDialog::~MasterExportDialog()
+{
+    projectState.onMasterExportChanged = nullptr;
+    // Closed with the window's close box while running: the export stops too.
+    if (projectState.masterExport().exporting)
+        projectState.cancelMasterExport();
+}
+
+void MasterExportDialog::fillChoices()
+{
+    const auto& s = projectState.masterExport().settings;
+    const bool mp3 = s.format == "mp3";
+    formatBox.setSelectedId (mp3 ? 2 : 1, juce::dontSendNotification);
+    rateBox.clear (juce::dontSendNotification);
+    const auto& rates = mp3 ? mp3Rates : wavRates;
+    for (size_t i = 0; i < rates.size(); ++i)
+    {
+        rateBox.addItem (rateLabel (rates[i]), (int) i + 1);
+        if (std::abs (rates[i] - s.sampleRate) < 0.5)
+            rateBox.setSelectedId ((int) i + 1, juce::dontSendNotification);
+    }
+    bitDepthBox.setSelectedId ((int) s.wavBitDepth, juce::dontSendNotification);
+    modeBox.setSelectedId (s.mp3Mode == "variable" ? 2 : 1, juce::dontSendNotification);
+    bitrateBox.setSelectedId ((int) s.mp3Bitrate, juce::dontSendNotification);
+    qualityBox.setSelectedId ((int) s.mp3VBRQuality + 1, juce::dontSendNotification);
+}
+
+void MasterExportDialog::settingsChanged()
+{
+    // Any change (MP3 with 96 kHz, say) is pulled back to a valid choice, and
+    // a finished export can be done again.
+    auto& ex = projectState.masterExport();
+    auto& s = ex.settings;
+    s.format = formatBox.getSelectedId() == 2 ? "mp3" : "wav";
+    // The rate list shown may still be the other format's: take the rate itself.
+    const auto rateIndex = rateBox.getSelectedId() - 1;
+    const auto& shown = rateBox.getNumItems() == (int) mp3Rates.size() ? mp3Rates : wavRates;
+    if (rateIndex >= 0 && rateIndex < (int) shown.size())
+        s.sampleRate = shown[(size_t) rateIndex];
+    if (bitDepthBox.getSelectedId() > 0)
+        s.wavBitDepth = bitDepthBox.getSelectedId();
+    s.mp3Mode = modeBox.getSelectedId() == 2 ? "variable" : "constant";
+    if (bitrateBox.getSelectedId() > 0)
+        s.mp3Bitrate = bitrateBox.getSelectedId();
+    if (qualityBox.getSelectedId() > 0)
+        s.mp3VBRQuality = qualityBox.getSelectedId() - 1;
+    s.normalize();
+    ex.completed = false;
+    ex.error.clear();
+    fillChoices();
+    refresh();
+}
+
+void MasterExportDialog::refresh()
+{
+    const auto& ex = projectState.masterExport();
+    const bool busy = ex.exporting;
+    const auto folder = projectState.masterExportFolder().getFullPathName();
+    folderLabel.path = folder;
+    folderLabel.setTooltip (folder);
+    folderLabel.repaint();
+
+    for (auto* c : std::initializer_list<juce::Component*> { &nameEditor, &changeFolderButton, &formatBox, &rateBox, &bitDepthBox,
+                                                            &modeBox, &bitrateBox, &qualityBox, &startEditor, &endEditor })
+        c->setEnabled (! busy);
+
+    progressValue = ex.progress;
+    progressBar.setTextToDisplay (ex.converting ? tr ("Converting…") : tr ("Exporting master mix…"));
+    progressBar.setVisible (busy);
+
+    cancelButton.setButtonText (ex.completed ? tr ("Close") : tr ("Cancel"));
+    exportButton.setEnabled (! busy && ! ex.completed && ! (ex.settings.format == "mp3" && ! mp3Available));
+    // Return: Export, or Close once done.
+    exportButton.clearShortcuts();
+    cancelButton.clearShortcuts();
+    cancelButton.addShortcut (juce::KeyPress (juce::KeyPress::escapeKey));
+    if (ex.completed)
+        cancelButton.addShortcut (juce::KeyPress (juce::KeyPress::returnKey));
+    else
+        exportButton.addShortcut (juce::KeyPress (juce::KeyPress::returnKey));
+    resized();
+    repaint();
+}
+
+void MasterExportDialog::startExport()
+{
+    const auto startText = startEditor.getText().trim();
+    const auto endText = endEditor.getText().trim();
+    if (! startText.containsAnyOf ("0123456789") || ! endText.containsAnyOf ("0123456789"))
+        return;
+    const double start = startText.getDoubleValue();
+    const double end = endText.getDoubleValue();
+    if (! (start >= 0.0 && end > start && end <= ProjectFileLimits::maximumSeconds))
+        return;
+    projectState.masterExport().baseName = nameEditor.getText();
+    projectState.exportMasterMix (start, end);
+    refresh();
+}
+
+void MasterExportDialog::resized()
+{
+    captions.clear();
+    const auto& ex = projectState.masterExport();
+    const bool mp3 = ex.settings.format == "mp3";
+    int y = margin;
+    const int fullWidth = getWidth() - margin * 2;
+    const int fieldX = margin + labelWidth + 10;
+    const int fieldWidth = getWidth() - margin - fieldX;
+    auto label = [&] (const juce::String& text) { captions.push_back ({ text, { margin, y, labelWidth, rowHeight }, 0 }); };
+    auto row = [&] (const juce::String& text, juce::Component& c, int width)
+    {
+        label (text);
+        c.setBounds (fieldX, y, width, rowHeight);
+        c.setVisible (true);
+        y += rowHeight + 10;
+    };
+    auto divider = [&] { captions.push_back ({ {}, { margin, y, fullWidth, 1 }, 3 }); y += 11; };
+
+    captions.push_back ({ tr ("Export Master Mix"), { margin, y, fullWidth, 22 }, 1 });
+    y += 30;
+    captions.push_back ({ tr ("The master output is rendered in real time, then converted to the chosen format."), { margin, y, fullWidth, 30 }, 2 });
+    y += 38;
+
+    label (tr ("File name"));
+    nameEditor.setBounds (fieldX, y, fieldWidth - 44, rowHeight);
+    captions.push_back ({ "." + ex.settings.format, { fieldX + fieldWidth - 40, y, 40, rowHeight }, 6 });
+    y += rowHeight + 10;
+    label (tr ("Folder"));
+    folderLabel.setBounds (fieldX, y, fieldWidth - 86, rowHeight);
+    changeFolderButton.setBounds (fieldX + fieldWidth - 80, y, 80, rowHeight);
+    y += rowHeight + 10;
+    divider();
+
+    row (tr ("Format"), formatBox, 110);
+    if (! mp3Available)
+    {
+        captions.push_back ({ tr ("MP3 is not available: the encoder library is missing."), { fieldX, y - 6, fieldWidth, 30 }, 2 });
+        y += 28;
+    }
+    row (tr ("Sample rate"), rateBox, 110);
+    bitDepthBox.setVisible (false);
+    modeBox.setVisible (false);
+    bitrateBox.setVisible (false);
+    qualityBox.setVisible (false);
+    if (! mp3)
+    {
+        row (tr ("Bit depth"), bitDepthBox, 110);
+    }
+    else
+    {
+        row (tr ("Mode"), modeBox, 110);
+        if (ex.settings.mp3Mode == "variable")
+            row (tr ("Quality"), qualityBox, 150);
+        else
+            row (tr ("Bitrate"), bitrateBox, 110);
+    }
+    divider();
+
+    row (tr ("Start (seconds)"), startEditor, 110);
+    row (tr ("End (seconds)"), endEditor, 110);
+
+    if (ex.exporting)
+    {
+        progressBar.setBounds (margin, y, fullWidth, 20);
+        y += 30;
+    }
+    else if (ex.error.isNotEmpty())
+    {
+        captions.push_back ({ trFormat ("Export failed: %@", { ex.error }), { margin, y, fullWidth, 32 }, 4 });
+        y += 38;
+    }
+    else if (ex.completed)
+    {
+        captions.push_back ({ tr ("Export completed successfully."), { margin, y, fullWidth, 18 }, 5 });
+        y += 26;
+    }
+
+    y += 4;
+    exportButton.setBounds (getWidth() - margin - 96, y, 96, 28);
+    cancelButton.setBounds (getWidth() - margin - 96 - 8 - 96, y, 96, 28);
+    y += 28 + margin;
+    if (getHeight() != y)
+        setSize (getWidth(), y);
+}
+
+void MasterExportDialog::paint (juce::Graphics& g)
+{
+    g.fillAll (background);
+    for (const auto& c : captions)
+    {
+        switch (c.style)
+        {
+            case 1:
+                g.setColour (juce::Colours::white);
+                g.setFont (Theme::font (17.0f, true));
+                g.drawText (c.text, c.bounds, juce::Justification::centredLeft, true);
+                break;
+            case 2:
+                g.setColour (juce::Colours::white.withAlpha (0.5f));
+                g.setFont (Theme::font (11.5f));
+                g.drawFittedText (c.text, c.bounds, juce::Justification::topLeft, 2, 1.0f);
+                break;
+            case 3:
+                g.setColour (juce::Colours::white.withAlpha (0.15f));
+                g.fillRect (c.bounds);
+                break;
+            case 4:
+                g.setColour (juce::Colour (0xffff5f57));
+                g.setFont (Theme::font (12.0f));
+                g.drawFittedText (c.text, c.bounds, juce::Justification::topLeft, 2, 1.0f);
+                break;
+            case 5:
+                g.setColour (juce::Colour (0xff32d74b));
+                g.setFont (Theme::font (12.0f, true));
+                g.drawText (c.text, c.bounds, juce::Justification::centredLeft, true);
+                break;
+            case 6:
+                g.setColour (juce::Colours::white.withAlpha (0.5f));
+                g.setFont (Theme::font (13.0f));
+                g.drawText (c.text, c.bounds, juce::Justification::centredLeft, true);
+                break;
+            default:
+                g.setColour (juce::Colours::white.withAlpha (0.9f));
+                g.setFont (Theme::font (12.0f, true));
+                g.drawText (c.text, c.bounds, juce::Justification::centredRight, true);
+                break;
+        }
+    }
+}
+
+void MasterExportDialog::PathLabel::paint (juce::Graphics& g)
+{
+    g.setColour (juce::Colours::black.withAlpha (0.15f));
+    g.fillRoundedRectangle (getLocalBounds().toFloat(), 4.0f);
+    const juce::Font f (juce::FontOptions (juce::Font::getDefaultMonospacedFontName(), 11.0f, juce::Font::plain));
+    const auto area = getLocalBounds().reduced (5, 0);
+    auto text = path;
+    if (juce::GlyphArrangement::getStringWidth (f, text) > (float) area.getWidth())
+    {
+        // Keep both ends: the drive and the last folders.
+        auto head = path.length() / 2, tail = path.length() - head;
+        while (head > 1 && tail > 1)
+        {
+            text = path.substring (0, head) + juce::String::charToString ((juce::juce_wchar) 0x2026) + path.substring (path.length() - tail);
+            if (juce::GlyphArrangement::getStringWidth (f, text) <= (float) area.getWidth())
+                break;
+            if (head >= tail)
+                --head;
+            else
+                --tail;
+        }
+    }
+    g.setColour (juce::Colours::white.withAlpha (0.8f));
+    g.setFont (f);
+    g.drawText (text, area, juce::Justification::centredLeft, false);
+}
+
+void MasterExportDialog::close()
+{
+    if (auto* window = findParentComponentOfClass<juce::DialogWindow>())
+        window->exitModalState (0);
+}
+
+void MasterExportDialog::show (juce::Component* parent, ProjectState& state)
+{
+    if (! state.beginMasterExportDialog())
+        return;
+    juce::DialogWindow::LaunchOptions options;
+    options.content.setOwned (new MasterExportDialog (state));
+    options.dialogTitle = tr ("Export Master Mix");
+    options.dialogBackgroundColour = background;
+    options.componentToCentreAround = parent;
+    options.useNativeTitleBar = true;
+    options.resizable = false;
+    options.escapeKeyTriggersCloseButton = true;
+    options.launchAsync();
+}
+} // namespace mydaw

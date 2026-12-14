@@ -1,0 +1,283 @@
+{
+  "bpm" : 98.5,
+  "currentTime" : 12.25,
+  "fxChannels" : [
+    {
+      "color" : { "blue" : 0.9, "green" : 0.4, "opacity" : 1, "red" : 0.2 },
+      "id" : "6B1E3C2A-0D4F-4E5A-9B7C-1D2E3F4A5B6C",
+      "isMuted" : false,
+      "isSoloed" : true,
+      "name" : "Reverb",
+      "pan" : -0.25,
+      "plugins" : [
+        {
+          "bundleURL" : "\/Library\/Audio\/Plug-Ins\/VST3\/MyReverb.vst3",
+          "compatibility" : { "notes" : "slow UI", "requestTimeoutMs" : 5000, "ui" : "customMainThread" },
+          "componentFlags" : 0,
+          "componentManufacturer" : 0,
+          "componentSubType" : 0,
+          "componentType" : 0,
+          "enabled" : true,
+          "id" : "0A1B2C3D-4E5F-4061-8273-94A5B6C7D8E9",
+          "kind" : "VST3",
+          "name" : "MyReverb",
+          "pluginUID" : "ABCDEF0123456789ABCDEF0123456789",
+          "version" : "1.2.0"
+        }
+      ],
+      "volume" : 0.8
+    }
+  ],
+  "folders" : [
+    {
+      "color" : { "blue" : 0.7, "green" : 0.65, "opacity" : 1, "red" : 0.55 },
+      "id" : "F0F0F0F0-1111-4222-8333-444455556666",
+      "isMuted" : false,
+      "isOpen" : false,
+      "isSoloed" : false,
+      "name" : "ドラム",
+      "position" : 1
+    }
+  ],
+  "isMasterVolumeAutomationEnabled" : true,
+  "manualRecordingCompensationMs" : -3.5,
+  "masterExportFileName" : "Mix 1",
+  "masterExportFolderPath" : "Exports",
+  "masterExportSettings" : {
+    "format" : "mp3",
+    "mp3Bitrate" : 256,
+    "mp3Mode" : "variable",
+    "mp3VBRQuality" : 2,
+    "sampleRate" : 44100,
+    "wavBitDepth" : 16
+  },
+  "masterPlugins" : [
+    {
+      "compatibility" : { "requestTimeoutMs" : 3000, "ui" : "automatic" },
+      "componentFlags" : 0,
+      "componentManufacturer" : 1416254828,
+      "componentSubType" : 1835166051,
+      "componentType" : 1635083896,
+      "enabled" : false,
+      "id" : "11111111-2222-4333-8444-555555555555",
+      "kind" : "AU",
+      "name" : "AUPeakLimiter"
+    }
+  ],
+  "masterVolume" : 0.9,
+  "masterVolumeAutomation" : [
+    { "id" : "AAAAAAAA-0000-4000-8000-000000000001", "level" : 1, "time" : 0 },
+    { "id" : "AAAAAAAA-0000-4000-8000-000000000002", "level" : 0.5, "time" : 30.125 }
+  ],
+  "meter" : { "beatUnit" : 8, "beatsPerBar" : 6 },
+  "metronomeEnabled" : true,
+  "metronomeTimingOffsetMs" : 2.5,
+  "metronomeVolume" : 0.6,
+  "pixelsPerSecond" : 120,
+  "pluginStates" : [
+    { "format" : "binary-plist", "pluginID" : "11111111-2222-4333-8444-555555555555", "stateData" : "YnBsaXN0MDDUAQIDBAUGBwg=" },
+    { "format" : "vst3-state", "pluginID" : "0A1B2C3D-4E5F-4061-8273-94A5B6C7D8E9", "stateData" : "AAECAwQFBgc=" }
+  ],
+  "punchRange" : { "enabled" : true, "endBeat" : 16.5, "startBeat" : 8 },
+  "sampleRate" : 96000,
+  "selectedTrackId" : "22222222-3333-4444-8555-666666666666",
+  "showsBeats" : false,
+  "songRange" : { "endBeat" : 128, "startBeat" : 4 },
+  "timelineScrollTime" : 3.75,
+  "trackHeightScale" : 1.25,
+  "tracks" : [
+    {
+      "areOutputChannelsHidden" : false,
+      "channelMode" : "Mono",
+      "clips" : [
+        {
+          "duration" : 10.5,
+          "fadeInCurve" : { "bend" : { "midpoint" : 0.3 } },
+          "fadeInDuration" : 0.25,
+          "fadeOutCurve" : { "equalPower" : {} },
+          "fadeOutDuration" : 1.5,
+          "filePath" : "Recordings\/Audio 1_001.wav",
+          "gainDB" : -6.5,
+          "id" : "33333333-4444-4555-8666-777777777777",
+          "isMuted" : true,
+          "originalDuration" : 20,
+          "sourceStartTime" : 2.5,
+          "startTime" : 4
+        },
+        {
+          "duration" : 3,
+          "fadeInCurve" : { "auto" : {} },
+          "fadeInDuration" : 0,
+          "fadeOutCurve" : { "auto" : {} },
+          "fadeOutDuration" : 0,
+          "filePath" : "\/Users\/someone\/Music\/loop.wav",
+          "gainDB" : -144,
+          "id" : "33333333-4444-4555-8666-777777777778",
+          "isMuted" : false,
+          "originalDuration" : 3,
+          "sourceStartTime" : 0,
+          "startTime" : 20
+        }
+      ],
+      "color" : { "blue" : 1, "green" : 0.5, "opacity" : 1, "red" : 0 },
+      "folderID" : "F0F0F0F0-1111-4222-8333-444455556666",
+      "fxSends" : [
+        { "enabled" : true, "fxChannelID" : "6B1E3C2A-0D4F-4E5A-9B7C-1D2E3F4A5B6C", "id" : "44444444-5555-4666-8777-888888888888", "level" : 0.35 }
+      ],
+      "id" : "22222222-3333-4444-8555-666666666666",
+      "inputChannelIndex" : 3,
+      "isInputMonitoring" : true,
+      "isMuted" : false,
+      "isRecordArmed" : true,
+      "isSoloed" : false,
+      "isVolumeAutomationEnabled" : true,
+      "kind" : "audio",
+      "midiClips" : [
+
+      ],
+      "name" : "Vocal",
+      "outputBus" : 0,
+      "outputDestinationID" : "99999999-AAAA-4BBB-8CCC-DDDDDDDDDDDD",
+      "pan" : 0.5,
+      "plugins" : [
+
+      ],
+      "selectedClipId" : "33333333-4444-4555-8666-777777777777",
+      "trackHeight" : 220,
+      "volume" : 1.5,
+      "volumeAutomation" : [
+        { "id" : "BBBBBBBB-0000-4000-8000-000000000001", "level" : 0.75, "time" : 1.5 }
+      ]
+    },
+    {
+      "areOutputChannelsHidden" : true,
+      "channelMode" : "Stereo",
+      "clips" : [
+
+      ],
+      "color" : { "blue" : 0.3, "green" : 0.8, "opacity" : 0.9, "red" : 0.1 },
+      "fxSends" : [
+
+      ],
+      "id" : "55555555-6666-4777-8888-999999999999",
+      "inputChannelIndex" : 0,
+      "instrument" : {
+        "bundleURL" : "\/Library\/Audio\/Plug-Ins\/VST3\/MySynth.vst3",
+        "compatibility" : { "requestTimeoutMs" : 3000, "ui" : "automatic" },
+        "componentFlags" : 0,
+        "componentManufacturer" : 0,
+        "componentSubType" : 0,
+        "componentType" : 0,
+        "enabled" : true,
+        "id" : "66666666-7777-4888-8999-AAAAAAAAAAAA",
+        "kind" : "VST3",
+        "name" : "MySynth",
+        "pluginUID" : "0123456789ABCDEF0123456789ABCDEF"
+      },
+      "isInputMonitoring" : false,
+      "isMuted" : true,
+      "isRecordArmed" : false,
+      "isSoloed" : false,
+      "isVolumeAutomationEnabled" : false,
+      "kind" : "instrument",
+      "midiClips" : [
+        {
+          "contentOffsetTicks" : 480,
+          "events" : [
+            [ 0, 176, 7, 100 ],
+            [ 960, 224, 0, 64 ],
+            [ 1920, 192, 5, 0 ]
+          ],
+          "id" : "77777777-8888-4999-8AAA-BBBBBBBBBBBB",
+          "isMuted" : false,
+          "lengthTicks" : 7680,
+          "notes" : [
+            [ 480, 240, 60, 100, 0, 0 ],
+            [ 960, 480, 64, 90, 9, 1 ]
+          ],
+          "startTick" : 3840
+        }
+      ],
+      "name" : "Synth",
+      "outputBus" : 0,
+      "pan" : 0,
+      "plugins" : [
+
+      ],
+      "trackHeight" : 170,
+      "volume" : 1,
+      "volumeAutomation" : [
+
+      ]
+    },
+    {
+      "areOutputChannelsHidden" : false,
+      "channelMode" : "Stereo",
+      "clips" : [
+
+      ],
+      "color" : { "blue" : 0.3, "green" : 0.8, "opacity" : 0.9, "red" : 0.1 },
+      "fxSends" : [
+
+      ],
+      "id" : "88888888-9999-4AAA-8BBB-CCCCCCCCCCCC",
+      "inputChannelIndex" : 0,
+      "isInputMonitoring" : false,
+      "isMuted" : false,
+      "isRecordArmed" : false,
+      "isSoloed" : false,
+      "isVolumeAutomationEnabled" : false,
+      "kind" : "instrumentOutput",
+      "midiClips" : [
+
+      ],
+      "name" : "Synth 3-4",
+      "outputBus" : 1,
+      "pan" : 0,
+      "parentTrackID" : "55555555-6666-4777-8888-999999999999",
+      "plugins" : [
+
+      ],
+      "trackHeight" : 170,
+      "volume" : 1,
+      "volumeAutomation" : [
+
+      ]
+    },
+    {
+      "areOutputChannelsHidden" : false,
+      "channelMode" : "Stereo",
+      "clips" : [
+
+      ],
+      "color" : { "blue" : 0.5, "green" : 0.5, "opacity" : 1, "red" : 0.5 },
+      "fxSends" : [
+
+      ],
+      "id" : "99999999-AAAA-4BBB-8CCC-DDDDDDDDDDDD",
+      "inputChannelIndex" : 0,
+      "isInputMonitoring" : false,
+      "isMuted" : false,
+      "isRecordArmed" : false,
+      "isSoloed" : false,
+      "isVolumeAutomationEnabled" : false,
+      "kind" : "bus",
+      "midiClips" : [
+
+      ],
+      "name" : "Vocal Bus",
+      "outputBus" : 0,
+      "pan" : 0,
+      "plugins" : [
+
+      ],
+      "trackHeight" : 170,
+      "volume" : 0.7,
+      "volumeAutomation" : [
+
+      ]
+    }
+  ],
+  "version" : 7,
+  "waveformVerticalScale" : 2
+}
