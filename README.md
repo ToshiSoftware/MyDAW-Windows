@@ -20,6 +20,10 @@ The installer is not code-signed, so Windows SmartScreen may warn when you run i
 
 Requirements: 64-bit Windows 10 or 11. No Visual C++ runtime is needed.
 
+### Sample projects
+
+Sample song projects are on the Releases page of the Mac version: https://github.com/ToshiSoftware/MyDAW/releases (the `.zip` files other than `MyDAW.zip`). The project format is shared, so they open in MyDAW for Windows as they are. Unzip one anywhere and open the `.mydaw` file inside with File > Open Project… (or double-click it). Keep the `Recordings` folder next to the `.mydaw` file.
+
 ## Features
 
 - Recording to 24-bit WAV with latency compensation, punch in/out, rollback recording, metronome and input monitoring

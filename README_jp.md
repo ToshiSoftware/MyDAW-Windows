@@ -21,6 +21,10 @@ ASIO is a registered trademark of Steinberg Media Technologies GmbH.
 
 インストーラーにはコード署名がないため、実行時に Windows SmartScreen の警告が出ることがあります。「詳細情報」→「実行」で進めてください。動作環境は 64 ビットの Windows 10／11 です。
 
+### サンプルのプロジェクト
+
+サンプル曲のプロジェクトは、Mac 版の Releases ページ https://github.com/ToshiSoftware/MyDAW/releases から入手できます（`MyDAW.zip` 以外の `.zip`）。プロジェクトの形式は共通なので、Windows 版でもそのまま開けます。好きな場所に展開し、中の `.mydaw` を「ファイル」→「プロジェクトを開く…」で開いてください（ダブルクリックでも開けます）。`Recordings` フォルダーは `.mydaw` と同じ場所に置いたままにしてください。
+
 ---
 
 ## 開発環境の準備
