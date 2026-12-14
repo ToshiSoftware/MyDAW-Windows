@@ -10,7 +10,8 @@
     3. gh release create で、タグ v<バージョン> をいまのコミットに付け、
        MyDAW-<バージョン>-Setup.exe と MyDAW-<バージョン>-source.zip を添付する
     リリースノートは英語で、ASIO のロゴと商標の表記を入れる（Steinberg ASIO Usage Guidelines）。
-    GitHub CLI（gh）でログインしておくこと。-Draft で下書きとして作る。
+    GitHub CLI（gh）でログインしておくこと。-Draft で下書きとして作る（下書きにはまだタグがないので、
+    公開は GitHub の画面か、gh api の PATCH repos/<repo>/releases/<id> で draft=false にする）。
 
 .EXAMPLE
     ./scripts/make-release.ps1
