@@ -55,7 +55,12 @@ MyDAW $Version for Windows (64-bit Windows 10 or 11).
 
 The installer is not code-signed, so Windows SmartScreen may warn when you run it: choose "More info" → "Run anyway".
 
-Projects (``.mydaw`` and the ``Recordings`` folder) are shared with the Mac version of [MyDAW](https://github.com/ToshiSoftware/MyDAW). See its manual for how to use the app.
+The sample projects can be found in the [Release folder for the Mac version](https://github.com/ToshiSoftware/MyDAW/releases).
+
+- BalloonAdventure_SHORT.zip: "Balloon Adventure"
+- FuwariYurari_SHORT.zip: "Fuwari-Yurari"
+- MyFirstFunk_FULL.zip: "My First Funk"
+- PracticalLife_SHORT.zip: "Practical Life"
 
 Supports ASIO® and WASAPI audio devices and VST3 plug-ins.
 
