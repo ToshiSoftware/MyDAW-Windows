@@ -52,6 +52,8 @@ bool BuiltInProcessor::restoreState (const juce::MemoryBlock& block)
             const auto v = object->getProperty (parameter.identifier);
             if (v.isDouble() || v.isInt() || v.isInt64() || v.isBool())
                 dsp->applyParameter (parameter.address, (float) (double) v);
+            else if (v.isVoid() && parameter.valueWhenMissing.has_value())
+                dsp->applyParameter (parameter.address, *parameter.valueWhenMissing);
         }
     return true;
 }

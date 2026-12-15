@@ -223,6 +223,11 @@ Mac 版と同じく GitHub でソースを公開し、Releases で配布する�
 ## 14. 移植後に Mac 版と同時に加えた機能
 
 - **MASTER レーンの折りたたみ（2026-12-14）**: トラックビューの下にある MASTER のオートメーションのレーンの見出しで、「MASTER」の左の三角ボタン（▼ たたむ／▲ 広げる。ミキサーのボタンと同じ向き）を押すと、レーンがトラックの最小の高さ（28 px。`TrackHeaderView.minimumRowHeight`）にたたまれる。広げたときは 84 px。たたんだ状態では三角・「MASTER」・[A]・dB 表示を 1 行に並べ、グラフはその高さのまま表示・編集できる。状態はプロジェクトではなくアプリの設定 `arranger.masterLaneCollapsed`（bool、既定 false）に保存するので、`.mydaw` の形式は変わらない。Mac 版（`ArrangerView.swift` の `MasterAutomationLane`、`@AppStorage`）と Windows 版（`ArrangerView.cpp` の `MasterLane`）に同じ動きで入れた。三角の描画は `Theme::paintTriangle` に移してミキサーと共有する。
+- **MyMaximizer の CLASSIC／MODERN（2026-12-15）**: Mac 版（MyPlugIn の `Docs/MyMaximizer.md` §7）に加えたモードを移植した。`MaximizerModernLimiter.swift`・`MaximizerModernUpward.swift` は `MyMaximizer.h/.cpp` の `MaximizerModernLimiter`・`MaximizerModernUpward`。追加したパラメーターは `mode`（アドレス 1、0 = CLASSIC、1 = MODERN、既定 1）と `character`（アドレス 24、0〜10、既定 4）。遅延はどちらも 10 ms。
+  - **古い設定の扱い**: `mode` のない保存データは CLASSIC で開く（Mac 版と同じ）。`fx::Parameter::valueWhenMissing` に「保存データにないときの値」を置き、`BuiltInProcessor::restoreState` が適用する。後から加えるパラメーターで、既定値のままだと昔のプロジェクトの音が変わるものに使う。
+  - **専用画面**: ヘッダーに CLASSIC／MODERN のボタン。MODERN では ATTACK・RELEASE の代わりに CHAR を表示する。
+  - **確認済み（Mac 上で JUCE 8.0.11 を使ってビルド）**: `tests/BuiltInTests.cpp` がすべて成功。Mac 版の Swift と同じ曲を処理した出力の差は、両モードの 12 条件で最大 5e-7（−146 dB 以下）。画面の表示とモードの切り替え。
+  - **確認済み（Windows、2026-12-15）**: MSVC でのビルドと `-Test`（すべて成功）、ユーザーによる実機での動作確認。マニュアルの図 `docs/manual/images/plugin-mymaximizer.png`（MODERN の画面）と PDF を作り直した。
 
 ## 15. フェーズ 8 で決めたこと
 

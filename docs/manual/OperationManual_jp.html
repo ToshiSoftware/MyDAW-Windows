@@ -634,13 +634,19 @@ pre { background: #f3f5f7; padding: 8px 12px; border-radius: 4px; font-size: 9.5
 <h3>MyMaximizer（マキシマイザー）</h3>
 <figure><img src="images/plugin-mymaximizer.png" alt="MyMaximizer" style="width:62mm"><figcaption>図 11-4　MyMaximizer</figcaption></figure>
 <p>曲全体の音圧を上げ、決めた大きさ（OUTPUT）を超えないようにするマキシマイザーです。MASTER のポストの最後に挿します。</p>
-<table>
+<p>画面の上のボタンで、2 つのモードを切り替えます。フェーダーは、モードによって一部が変わります。</p>
+<ul>
+<li><b>MODERN モード</b>: 後から追加されたモードで、ラウドネスと低音の歪みを最適にコントロールします。アタック／リリースタイムは、キャラクタ（<b>CHAR</b>）の設定に応じて最適にコントロールされます。新しく挿したときは、このモードです。</li>
+<li><b>CLASSIC モード</b>: アタック／リリースタイムを、<b>ATTACK</b> と <b>RELEASE</b> のフェーダーで自分で設定できるモードです。</li>
+</ul>
+<table style="break-inside:auto;page-break-inside:auto">
 <tr><th>フェーダー</th><th>範囲（初期値）</th><th>働き</th></tr>
 <tr><td><b>INPUT</b></td><td>−12〜+24 dB<br>（0 dB）</td><td>リミッターに送り込む量。上げるほど音圧が上がります（上げすぎると歪み、平坦になります）。</td></tr>
-<tr><td><b>UPWARD</b></td><td>0〜+9 dB<br>（+2 dB）</td><td>アップワード・コンプレッサー。小さい部分（−6 dB より小さいところ）を、最大この量まで持ち上げます。静かな部分の密度が上がります。0 dB で OFF。</td></tr>
+<tr><td><b>UPWARD</b></td><td>0〜+9 dB<br>（+2 dB）</td><td>アップワード・コンプレッサー。小さい部分を、最大この量まで持ち上げます。静かな部分の密度が上がります。0 dB で OFF。</td></tr>
 <tr><td><b>THRESH</b></td><td>−30〜0 dB<br>（−0.1 dB）</td><td>圧縮が始まる位置。ここを超えたピークを、OUTPUT に向かって柔らかく（ソフトニー）抑えます。</td></tr>
-<tr><td><b>ATTACK</b></td><td>0〜10 ms<br>（0 ms）</td><td>ピークに対して音量を下げ始める早さ。0 ms はピークの瞬間に下げます（いちばん大きくなりますが歪みやすい）。長くすると柔らかくなります。</td></tr>
-<tr><td><b>RELEASE</b></td><td>10〜500 ms<br>（50 ms）</td><td>下げた音量が戻る速さ。短いほど音圧が上がりますが、うねりや歪みが出やすくなります。UPWARD の戻りは、この 10 倍の時間です。</td></tr>
+<tr><td><b>CHAR</b><br>（MODERN）</td><td>0〜10<br>（4）</td><td>リミッターの速さ。小さいほど音圧が上がり、大きいほど滑らかになります。</td></tr>
+<tr><td><b>ATTACK</b><br>（CLASSIC）</td><td>0〜10 ms<br>（0 ms）</td><td>ピークに対して音量を下げ始める早さ。0 ms はピークの瞬間に下げます（いちばん大きくなりますが歪みやすい）。長くすると柔らかくなります。</td></tr>
+<tr><td><b>RELEASE</b><br>（CLASSIC）</td><td>10〜500 ms<br>（50 ms）</td><td>下げた音量が戻る速さ。短いほど音圧が上がりますが、うねりや歪みが出やすくなります。UPWARD の戻りは、この 10 倍の時間です。</td></tr>
 <tr><td><b>OUTPUT</b></td><td>−12〜0 dB<br>（−0.1 dB）</td><td>天井。出力はこの値を超えません。配信用なら −0.1〜−1 dB にします。</td></tr>
 </table>
 <ol class="steps">
@@ -648,13 +654,9 @@ pre { background: #f3f5f7; padding: 8px 12px; border-radius: 4px; font-size: 9.5
 <li><b>INPUT</b> を上げて音圧を決めます。グラフの赤（リミッター量）が、常に数 dB を超えるようなら上げすぎです。</li>
 <li>ピークの潰れ方が硬い（パツパツする）と感じたら、<b>THRESH</b> を下げます。THRESH から上がなだらかに抑えられ、OUTPUT の手前でゆっくり頭打ちになります。−3〜−6 dB 程度が目安です。</li>
 <li>静かな部分を持ち上げたいときは <b>UPWARD</b> を上げます。</li>
-<li><b>ATTACK</b> / <b>RELEASE</b> は初期値（0 ms / 50 ms）から始め、歪みやうねりが気になったときだけ長くします。</li>
+<li>MODERN では、<b>CHAR</b> を初期値（4）から始めます。もっと音圧がほしいときは 2 くらいまで下げ、硬く感じるときは上げます。</li>
+<li>CLASSIC では、<b>ATTACK</b> / <b>RELEASE</b> を初期値（0 ms / 50 ms）から始め、歪みやうねりが気になったときだけ長くします。</li>
 </ol>
-<p>THRESH の効き方の例（OUTPUT −0.1 dB、THRESH −6 dB のとき）:</p>
-<table>
-<tr><th>入ってくるピーク</th><td>−6 dB 以下</td><td>−3 dB</td><td>0 dB</td><td>+6 dB</td><td>+12 dB</td></tr>
-<tr><th>出ていくピーク</th><td>変わらない</td><td>−3.7 dB</td><td>−2.2 dB</td><td>−0.9 dB</td><td>−0.4 dB</td></tr>
-</table>
 <p><b>グラフ</b>: 右から左へ流れ、過去 6 秒の様子を表示します（クリックで 3 / 6 / 12 秒に切り替え）。青緑は出ていく音の大きさ、上から下がる赤はリミッターが音量を下げた量、下から伸びる緑は UPWARD が持ち上げた量です。白い点線は OUTPUT、赤い点線は THRESH（OUTPUT より下のとき）の位置です。下の <b>GR</b> と <b>UP</b> は、リミッター量と UPWARD 量の数値です（大きい値を 1 秒保持して表示）。</p>
 <p><b>CLIP ランプ</b>: IN / OUT メーターの右の四角は、0 dB 以上の音が来ると赤く点灯し、クリックするまで消えません。OUT の CLIP は通常点灯しません。</p>
 <div class="note"><b>処理の遅れ</b>MyMaximizer は音のピークを 10 ms 先読みするため、音が 10 ms 遅れて出ます。この遅れは MyDAW が自動で補正するので、ほかのトラックとずれることはありません（第 10 章「処理の遅れの自動補正」）。画面右上の「LIMITER 10 ms」はこの遅れの量です。</div>

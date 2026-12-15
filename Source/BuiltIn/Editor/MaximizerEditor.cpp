@@ -4,7 +4,8 @@
 // MyMaximizer's editor, 300 × 460 (MyMaximizerEditor.swift, MaximizerGraph.swift,
 // MaximizerDisplay.swift): header, channel name, IN/OUT meters with CLIP
 // lamps, the history graph and the faders (INPUT, UPWARD, then the limiter's
-// THRESH, ATTACK, RELEASE and OUTPUT).
+// THRESH, ATTACK, RELEASE and OUTPUT; in MODERN, CHAR replaces ATTACK and
+// RELEASE). The header switches CLASSIC / MODERN.
 
 #include "Editors.h"
 #include "MyFXEditor.h"
@@ -136,17 +137,17 @@ public:
         : Editor (p, 300, 460), maximizer (static_cast<fx::MaximizerKernel&> (kernel)),
           channelLabel (*this), meters (*this, true), graph (*this)
     {
-        using namespace fx::MaximizerParameter;
-        std::vector<FaderSpec> specs;
-        for (int address : { inputGain, upward, threshold, attack, release, outputLevel })
+        for (int index = 0; index < 2; ++index)
         {
-            const auto& parameter = this->parameter (address);
-            specs.push_back (parameterFader (*this, address,
-                                             [&parameter] (float v) { return Taper::fraction (parameter, v); },
-                                             [&parameter] (double f) { return Taper::value (parameter, f); },
-                                             address == upward ? Colours::upward : Palette::heading));
+            auto& button = modeButtons[index];
+            button.title = fx::MaximizerParameter::modeNames[index];
+            button.isOn = [this, index] { return isModern() == (index == 1); };
+            button.onClick = [this, index] { set (fx::MaximizerParameter::mode, (float) index); };
+            addAndMakeVisible (button);
         }
-        faders.setFaders (std::move (specs));
+        modeButtons[0].setTooltip ("The original limiter, with ATTACK and RELEASE");
+        modeButtons[1].setTooltip ("Louder and cleaner: CHAR goes from loud (0) to smooth (10)");
+        showFaders();
         graph.setTooltip ("Level (teal), limiter reduction (red; THRESH dotted), upward boost (green); click for 3 / 6 / 12 s");
         addAndMakeVisible (channelLabel);
         addAndMakeVisible (meters);
@@ -212,6 +213,11 @@ public:
     {
         auto area = getLocalBounds().withTrimmedLeft (8).withTrimmedRight (8).withTrimmedTop (4).withTrimmedBottom (8);
         header = area.removeFromTop (20).reduced (2, 0);
+        // Between the name and the subtitle, as the Mac's header spaces them.
+        constexpr int buttonWidth = 56, buttonGap = 8;
+        auto buttons = header.withTrimmedLeft (86).withWidth (buttonWidth * 2 + buttonGap);
+        modeButtons[0].setBounds (buttons.removeFromLeft (buttonWidth));
+        modeButtons[1].setBounds (buttons.removeFromRight (buttonWidth));
         area.removeFromTop (4);
         channelLabel.setBounds (area.removeFromTop (ChannelLabel::height));
         area.removeFromTop (4);
@@ -228,6 +234,12 @@ public:
     }
 
 protected:
+    void valuesChanged() override
+    {
+        if (isModern() != showsModern)
+            showFaders();
+    }
+
     void tick() override
     {
         const auto readings = maximizer.takeReadings();
@@ -253,10 +265,34 @@ private:
     MeterStrip meters;
     HistoryGraph graph;
     FaderRow faders;
+    LitButton modeButtons[2];
+    bool showsModern = false;
     juce::Rectangle<int> header, graphStrip, readoutRow, faderStrip;
     int readCount = 0;
     PeakHold reductionHold, boostHold;
     double latencyMilliseconds = 10.0;
+
+    bool isModern() const { return value (fx::MaximizerParameter::mode) >= 0.5f; }
+
+    /** The mode's faders. */
+    void showFaders()
+    {
+        using namespace fx::MaximizerParameter;
+        showsModern = isModern();
+        const std::vector<int> addresses = showsModern
+            ? std::vector<int> { inputGain, upward, threshold, character, outputLevel }
+            : std::vector<int> { inputGain, upward, threshold, attack, release, outputLevel };
+        std::vector<FaderSpec> specs;
+        for (int address : addresses)
+        {
+            const auto& parameter = this->parameter (address);
+            specs.push_back (parameterFader (*this, address,
+                                             [&parameter] (float v) { return Taper::fraction (parameter, v); },
+                                             [&parameter] (double f) { return Taper::value (parameter, f); },
+                                             address == upward ? Colours::upward : Palette::heading));
+        }
+        faders.setFaders (std::move (specs));
+    }
 
     bool readHistory()
     {

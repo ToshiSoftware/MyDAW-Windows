@@ -45,6 +45,9 @@ struct Parameter
     std::function<std::optional<float> (const juce::String&)> parse;
     /** Replaces the plain clamp to the range (e.g. rounding to steps). */
     std::function<float (float)> customClamp;
+    /** For a parameter added later: its value when saved settings do not have
+        it, so old projects keep their sound. Nothing: the value stays as it is. */
+    std::optional<float> valueWhenMissing;
 
     /** The range, and the default for a value that is not finite. */
     float clamp (float value) const;

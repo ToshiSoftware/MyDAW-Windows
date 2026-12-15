@@ -633,13 +633,19 @@ pre { background: #f3f5f7; padding: 8px 12px; border-radius: 4px; font-size: 9.5
 <h3>MyMaximizer (maximizer)</h3>
 <figure><img src="images/plugin-mymaximizer.png" alt="MyMaximizer" style="width:62mm"><figcaption>Figure 11-4　MyMaximizer</figcaption></figure>
 <p>Makes the whole mix louder while keeping it under a level you set (OUTPUT). Insert it last in the MASTER post inserts.</p>
-<table>
+<p>The buttons at the top switch between two modes. Some of the faders depend on the mode.</p>
+<ul>
+<li><b>MODERN mode</b>: added later, this mode optimizes loudness and low-end distortion. The attack and release times are controlled for you according to the character (<b>CHAR</b>) setting. A newly inserted MyMaximizer starts in this mode.</li>
+<li><b>CLASSIC mode</b>: you set the attack and release times yourself with the <b>ATTACK</b> and <b>RELEASE</b> faders.</li>
+</ul>
+<table style="break-inside:auto;page-break-inside:auto">
 <tr><th>Fader</th><th>Range (default)</th><th>What it does</th></tr>
 <tr><td><b>INPUT</b></td><td>−12 to +24 dB<br>(0 dB)</td><td>How hard the mix is driven into the limiter. Higher is louder (too high distorts and flattens the sound).</td></tr>
-<tr><td><b>UPWARD</b></td><td>0 to +9 dB<br>(+2 dB)</td><td>Upward compression: lifts quiet parts (below −6 dB) by up to this much, filling out quiet passages. 0 dB is off.</td></tr>
+<tr><td><b>UPWARD</b></td><td>0 to +9 dB<br>(+2 dB)</td><td>Upward compression: lifts quiet parts by up to this much, filling out quiet passages. 0 dB is off.</td></tr>
 <tr><td><b>THRESH</b></td><td>−30 to 0 dB<br>(−0.1 dB)</td><td>Where compression starts. Peaks above it are pressed softly (soft knee) toward OUTPUT.</td></tr>
-<tr><td><b>ATTACK</b></td><td>0 to 10 ms<br>(0 ms)</td><td>How early the level comes down before a peak. 0 ms reacts right at the peak (loudest, but distorts most easily); longer is softer.</td></tr>
-<tr><td><b>RELEASE</b></td><td>10 to 500 ms<br>(50 ms)</td><td>How quickly the level comes back. Shorter is louder but pumps and distorts more easily. UPWARD recovers 10 times more slowly.</td></tr>
+<tr><td><b>CHAR</b><br>(MODERN)</td><td>0 to 10<br>(4)</td><td>How fast the limiter works. Lower is louder, higher is smoother.</td></tr>
+<tr><td><b>ATTACK</b><br>(CLASSIC)</td><td>0 to 10 ms<br>(0 ms)</td><td>How early the level comes down before a peak. 0 ms reacts right at the peak (loudest, but distorts most easily); longer is softer.</td></tr>
+<tr><td><b>RELEASE</b><br>(CLASSIC)</td><td>10 to 500 ms<br>(50 ms)</td><td>How quickly the level comes back. Shorter is louder but pumps and distorts more easily. UPWARD recovers 10 times more slowly.</td></tr>
 <tr><td><b>OUTPUT</b></td><td>−12 to 0 dB<br>(−0.1 dB)</td><td>Ceiling: the output never goes above it. For streaming, use −0.1 to −1 dB.</td></tr>
 </table>
 <ol class="steps">
@@ -647,13 +653,9 @@ pre { background: #f3f5f7; padding: 8px 12px; border-radius: 4px; font-size: 9.5
 <li>Raise <b>INPUT</b> to set the loudness. If the red in the graph (limiting) stays above a few dB, it is too high.</li>
 <li>If the peaks sound hard or crunchy, lower <b>THRESH</b>. Everything above THRESH is then pressed gradually, levelling off just below OUTPUT. About −3 to −6 dB is a good start.</li>
 <li>To bring up quiet passages, raise <b>UPWARD</b>.</li>
-<li>Start <b>ATTACK</b> and <b>RELEASE</b> at their defaults (0 ms / 50 ms) and lengthen them only if you hear distortion or pumping.</li>
+<li>In MODERN, start <b>CHAR</b> at its default (4). Lower it to about 2 for more loudness, or raise it if the sound is too hard.</li>
+<li>In CLASSIC, start <b>ATTACK</b> and <b>RELEASE</b> at their defaults (0 ms / 50 ms) and lengthen them only if you hear distortion or pumping.</li>
 </ol>
-<p>How THRESH works (OUTPUT −0.1 dB, THRESH −6 dB):</p>
-<table>
-<tr><th>Peak in</th><td>−6 dB or lower</td><td>−3 dB</td><td>0 dB</td><td>+6 dB</td><td>+12 dB</td></tr>
-<tr><th>Peak out</th><td>unchanged</td><td>−3.7 dB</td><td>−2.2 dB</td><td>−0.9 dB</td><td>−0.4 dB</td></tr>
-</table>
 <p><b>Graph</b>: scrolls from right to left and shows the last 6 seconds (click for 3, 6 or 12 seconds). Teal is the output level, red hanging from the top is how much the limiter is reducing the level, and green rising from the bottom is how much UPWARD is lifting it. The white dotted line marks OUTPUT, the red dotted line THRESH (when below OUTPUT). <b>GR</b> and <b>UP</b> below show the limiting and the upward lift in dB (the largest value is held for 1 second).</p>
 <p><b>CLIP lamps</b>: the squares to the right of the IN and OUT meters light red when the signal reaches 0 dB and stay lit until clicked. OUT's CLIP lamp normally never lights.</p>
 <div class="note"><b>Processing delay</b>MyMaximizer looks 10 ms ahead at the peaks, so its output is 10 ms late. MyDAW compensates for this automatically, so it stays in time with everything else (chapter 10, "Automatic delay compensation"). "LIMITER 10 ms" at the top right shows this delay.</div>
