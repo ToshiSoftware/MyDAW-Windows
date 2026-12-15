@@ -150,7 +150,7 @@ TrackHeader::TrackHeader (ProjectState& state, const juce::String& trackID) : pr
                      &instrumentMenuButton })
         addAndMakeVisible (*b);
 
-    nameEditor.setFont (font (12.0f, true));
+    nameEditor.setFont (font (13.0f, true));
     nameEditor.setColour (juce::TextEditor::backgroundColourId, black (0.3));
     nameEditor.setColour (juce::TextEditor::textColourId, juce::Colours::white);
     nameEditor.setColour (juce::TextEditor::outlineColourId, juce::Colours::transparentBlack);
@@ -255,7 +255,7 @@ void TrackHeader::paint (juce::Graphics& g)
     // Name: the current track's is shown reversed.
     if (! nameEditor.isVisible())
     {
-        const auto f = font (12.0f, true);
+        const auto f = font (13.0f, true);
         const int width = std::min (nameBounds.getWidth(), (int) std::ceil (juce::GlyphArrangement::getStringWidth (f, t->name)) + 10);
         auto r = nameBounds.withWidth (width).translated (-4, 0);
         if (selected)

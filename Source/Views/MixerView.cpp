@@ -28,14 +28,14 @@ void paintMixerButton (juce::Graphics& g, juce::Rectangle<float> r, const juce::
 {
     g.setColour (held ? juce::Colour::greyLevel (0.55f) : (active ? colour : white (0.08)));
     g.fillRoundedRectangle (r, 3.0f);
-    centredText (g, title, r, active || held ? juce::Colours::black : colour.withAlpha (0.75f), font (9.0f, true));
+    centredText (g, title, r, active || held ? juce::Colours::black : colour.withAlpha (0.75f), font (10.0f, true));
 }
 
 /** SectionHeader: "INSERT", "SEND", "POST". */
 void paintSectionHeader (juce::Graphics& g, juce::Rectangle<int> area, const juce::String& title)
 {
     g.setColour (white (0.55));
-    g.setFont (font (8.0f, true));
+    g.setFont (font (9.0f, true));
     g.drawText (title, area.reduced (4, 0), juce::Justification::centredLeft, false);
 }
 
@@ -63,7 +63,7 @@ void paintFooter (juce::Graphics& g, juce::Rectangle<int> area, const juce::Stri
     if (drawName)
     {
         g.setColour (isCurrent ? juce::Colours::black : white (0.9));
-        g.setFont (font (9.0f, true));
+        g.setFont (font (10.0f, true));
         g.drawFittedText (name, area.reduced (3, 0), juce::Justification::centred, 1, 1.0f);
     }
 }
@@ -111,7 +111,7 @@ void layoutMuteSolo (juce::Rectangle<int> row, juce::Component& mute, juce::Comp
 
 void setUpPanText (EditableValueText& text)
 {
-    text.textFont = monoFont (9.0f, true);
+    text.textFont = monoFont (10.0f, true);
 }
 } // namespace
 
@@ -216,7 +216,7 @@ public:
             g.setColour (plugin.enabled ? green : juce::Colours::grey);
             g.fillEllipse (dotArea (row).toFloat().withSizeKeepingCentre (7.0f, 7.0f));
             g.setColour (state.isPluginUnavailable (plugin.id) ? red : white (0.85));
-            g.setFont (font (8.0f));
+            g.setFont (font (9.0f));
             g.drawText (shortPluginName (plugin.name), nameArea (row), juce::Justification::centredLeft, true);
             // xmark
             const auto x = closeArea (row).toFloat().withSizeKeepingCentre (5.0f, 5.0f);
@@ -282,7 +282,7 @@ public:
                 g.setColour (white (0.25));
                 g.fillRoundedRectangle (image.getBounds().toFloat(), 2.0f);
                 g.setColour (juce::Colours::white);
-                g.setFont (font (8.0f));
+                g.setFont (font (9.0f));
                 g.drawText (shortPluginName (plugin.name), image.getBounds().reduced (6, 0), juce::Justification::centredLeft, true);
             }
             container->startDragging (pluginDragPrefix + plugin.id, this, juce::ScaledImage (image), false,
@@ -635,7 +635,7 @@ private:
         {
             const auto& channels = strip.state.document().fxChannels;
             g.setColour (white (0.85));
-            g.setFont (font (8.0f));
+            g.setFont (font (9.0f));
             for (size_t i = 0; i < strip.sends.size() && i < channels.size(); ++i)
             {
                 const auto value = strip.sends[i]->value.getBounds();
@@ -706,7 +706,7 @@ private:
             for (int i = 1; i < 3; ++i)
                 g.fillRect (glyph.getX() + glyph.getWidth() * (float) i / 3.0f, glyph.getY(), 0.8f, glyph.getHeight());
             inner.removeFromLeft (3.0f);
-            g.setFont (font (9.0f, true));
+            g.setFont (font (10.0f, true));
             g.drawText (none ? tr ("No Instrument") : ProjectState::trackName (*t->instrument), inner,
                         juce::Justification::centredLeft, true);
         };
@@ -751,7 +751,7 @@ private:
             g.setColour (black (0.35));
             g.fillRoundedRectangle (r, 3.0f);
             g.setColour (white (outputButton.isEnabled() ? 0.85 : 0.4));
-            g.setFont (font (8.0f, true));
+            g.setFont (font (9.0f, true));
             g.drawFittedText (destinationName(), r.toNearestInt().reduced (3, 0), juce::Justification::centred, 1, 0.7f);
         };
         outputButton.setTooltip (tr ("Output Destination"));
@@ -763,7 +763,7 @@ private:
             if (text.trim().isNotEmpty())
                 state.renameTrack (id, text.trim());
         };
-        busName.textFont = font (9.0f, true);
+        busName.textFont = font (10.0f, true);
         busName.setTooltip (tr ("Double-click to rename"));
 
         addChildComponent (instrumentButton);
@@ -860,7 +860,7 @@ private:
             auto send = std::make_unique<SendRow>();
             send->fxChannelID = channel.id;
             const auto fxID = channel.id;
-            send->value.textFont = monoFont (8.0f);
+            send->value.textFont = monoFont (9.0f);
             send->value.justification = juce::Justification::centredRight;
             send->value.getText = [this, fxID]
             {
@@ -952,7 +952,7 @@ private:
             g.drawArrow ({ glyph.getRight() - 3.0f, glyph.getCentreY() + 1.0f, glyph.getRight(), glyph.getCentreY() + 1.0f }, 0.0f, 5.0f, 4.0f);
             row.removeFromLeft (3);
             auto* parent = t->parentTrackID.has_value() ? state.track (*t->parentTrackID) : nullptr;
-            g.setFont (font (9.0f));
+            g.setFont (font (10.0f));
             g.drawText (parent != nullptr ? parent->name : juce::String(), row, juce::Justification::centredLeft, true);
         }
 
@@ -1003,7 +1003,7 @@ public:
 
         nameText.getText = [this] { auto* c = channel(); return c != nullptr ? c->name : juce::String(); };
         nameText.onCommit = [this] (const juce::String& text) { state.renameFXChannel (id, text); };
-        nameText.textFont = font (9.0f, true);
+        nameText.textFont = font (10.0f, true);
         nameText.setTooltip (tr ("Double-click to rename"));
 
         for (auto* c : std::initializer_list<juce::Component*> { &pan, &panText, &muteButton, &soloButton, &volumeText, &scale, &fader, &meter, &nameText })
@@ -1091,7 +1091,7 @@ public:
             const bool on = state.document().isMasterVolumeAutomationEnabled;
             g.setColour (on ? blueAutomation : white (0.08));
             g.fillRoundedRectangle (r, 3.0f);
-            centredText (g, "A", r, on ? juce::Colours::black : blueAutomation.withAlpha (0.7f), font (11.0f, true));
+            centredText (g, "A", r, on ? juce::Colours::black : blueAutomation.withAlpha (0.7f), font (12.0f, true));
         };
         automationButton.onClick = [this] { state.toggleVolumeAutomation (ProjectState::masterAutomationID); };
         automationButton.setTooltip (tr ("Volume Automation"));
@@ -1174,11 +1174,11 @@ private:
     void paintSections (juce::Graphics& g) override
     {
         const auto& d = state.document();
-        centredText (g, tr ("STEREO OUT"), stereoOutArea.toFloat(), white (0.45), font (8.0f, true));
+        centredText (g, tr ("STEREO OUT"), stereoOutArea.toFloat(), white (0.45), font (9.0f, true));
         g.setColour (black (0.3));
         g.fillRoundedRectangle (readoutArea.toFloat(), 3.0f);
         // Segoe UI has the infinity glyph; the monospaced face may not.
-        centredText (g, readoutText, readoutArea.toFloat(), d.isMasterVolumeAutomationEnabled ? blueAutomation : white (0.3), font (9.0f, true));
+        centredText (g, readoutText, readoutArea.toFloat(), d.isMasterVolumeAutomationEnabled ? blueAutomation : white (0.3), font (10.0f, true));
 
         paintFooter (g, footerArea, "MASTER", juce::Colours::white, false, true);
     }
@@ -1277,7 +1277,7 @@ MixerView::MixerView (ProjectState& state) : projectState (state)
             g.fillRoundedRectangle (x - 1.5f, glyph.getY() + (i == 1 ? 6.5f : 2.0f), 4.0f, 2.5f, 1.0f);
         }
         inner.removeFromLeft (4.0f);
-        g.setFont (font (11.0f, true));
+        g.setFont (font (12.0f, true));
         g.drawText (tr ("Mixer"), inner, juce::Justification::centredLeft, false);
     };
     mixerTab.onClick = [this]
@@ -1304,7 +1304,7 @@ MixerView::MixerView (ProjectState& state) : projectState (state)
         for (int i = 0; i < 2; ++i)
             g.fillRect (glyph.getX() + glyph.getWidth() * ((float) i + 0.7f) / 3.0f, glyph.getY(), 2.5f, glyph.getHeight() * 0.6f);
         inner.removeFromLeft (4.0f);
-        g.setFont (font (11.0f, true));
+        g.setFont (font (12.0f, true));
         g.drawText (tr ("Piano Roll"), inner, juce::Justification::centredLeft, false);
     };
     pianoRollTab.onClick = [this]
@@ -1318,7 +1318,7 @@ MixerView::MixerView (ProjectState& state) : projectState (state)
         paintPlusCircle (g, r.removeFromLeft (12.0f), cyan);
         r.removeFromLeft (3.0f);
         g.setColour (cyan);
-        g.setFont (font (9.0f, true));
+        g.setFont (font (10.0f, true));
         g.drawText (tr ("Add FX"), r, juce::Justification::centredLeft, false);
     };
     addFXButton.onClick = [this] { projectState.addFXChannel(); };
@@ -1328,7 +1328,7 @@ MixerView::MixerView (ProjectState& state) : projectState (state)
         paintPlusCircle (g, r.removeFromLeft (12.0f), c);
         r.removeFromLeft (3.0f);
         g.setColour (c);
-        g.setFont (font (9.0f, true));
+        g.setFont (font (10.0f, true));
         g.drawText (tr ("Add Bus"), r, juce::Justification::centredLeft, false);
     };
     addBusButton.onClick = [this] { projectState.addBus(); };
@@ -1474,15 +1474,15 @@ void MixerView::resized()
     foldButton.setBounds (title.removeFromLeft (16).withSizeKeepingCentre (16, 16));
     foldButton.setTooltip (collapsed ? tr ("Show Mixer") : tr ("Hide Mixer"));
     title.removeFromLeft (8);
-    const int tabWidth = 6 + 12 + 4 + juce::roundToInt (juce::GlyphArrangement::getStringWidth (font (11.0f, true), tr ("Mixer"))) + 6 + 2;
+    const int tabWidth = 6 + 12 + 4 + juce::roundToInt (juce::GlyphArrangement::getStringWidth (font (12.0f, true), tr ("Mixer"))) + 6 + 2;
     mixerTab.setBounds (title.removeFromLeft (tabWidth).withSizeKeepingCentre (tabWidth, 18));
     title.removeFromLeft (8);
-    const int pianoTabWidth = 6 + 12 + 4 + juce::roundToInt (juce::GlyphArrangement::getStringWidth (font (11.0f, true), tr ("Piano Roll"))) + 6 + 2;
+    const int pianoTabWidth = 6 + 12 + 4 + juce::roundToInt (juce::GlyphArrangement::getStringWidth (font (12.0f, true), tr ("Piano Roll"))) + 6 + 2;
     pianoRollTab.setBounds (title.removeFromLeft (pianoTabWidth).withSizeKeepingCentre (pianoTabWidth, 18));
-    const int addWidth = 12 + 3 + juce::roundToInt (juce::GlyphArrangement::getStringWidth (font (9.0f, true), tr ("Add FX"))) + 2;
+    const int addWidth = 12 + 3 + juce::roundToInt (juce::GlyphArrangement::getStringWidth (font (10.0f, true), tr ("Add FX"))) + 2;
     addFXButton.setBounds (title.removeFromRight (addWidth).withSizeKeepingCentre (addWidth, 18));
     title.removeFromRight (12);
-    const int busWidth = 12 + 3 + juce::roundToInt (juce::GlyphArrangement::getStringWidth (font (9.0f, true), tr ("Add Bus"))) + 2;
+    const int busWidth = 12 + 3 + juce::roundToInt (juce::GlyphArrangement::getStringWidth (font (10.0f, true), tr ("Add Bus"))) + 2;
     addBusButton.setBounds (title.removeFromRight (busWidth).withSizeKeepingCentre (busWidth, 18));
 
     if (collapsed)

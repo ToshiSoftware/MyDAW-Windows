@@ -64,7 +64,7 @@ FolderHeader::FolderHeader (ProjectState& state, const juce::String& folderID) :
     for (auto* b : { &openButton, &muteButton, &soloButton, &deleteButton })
         addAndMakeVisible (*b);
 
-    nameEditor.setFont (font (12.0f, true));
+    nameEditor.setFont (font (13.0f, true));
     nameEditor.setColour (juce::TextEditor::backgroundColourId, black (0.3));
     nameEditor.setColour (juce::TextEditor::textColourId, juce::Colours::white);
     nameEditor.setColour (juce::TextEditor::outlineColourId, juce::Colours::transparentBlack);
@@ -115,7 +115,7 @@ void FolderHeader::paint (juce::Graphics& g)
     if (! nameEditor.isVisible())
     {
         g.setColour (juce::Colours::white);
-        g.setFont (font (12.0f, true));
+        g.setFont (font (13.0f, true));
         g.drawText (f->name, nameBounds, juce::Justification::centredLeft, true);
     }
 }
