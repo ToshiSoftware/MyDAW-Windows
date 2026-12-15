@@ -37,7 +37,9 @@ Sample song projects are on the Releases page of the Mac version: https://github
 - Master export to WAV (16/24-bit) and MP3, recording-file optimization, moving unused recordings
 - English and Japanese user interface
 
-See the [Mac version](https://github.com/ToshiSoftware/MyDAW) for the user manual; the operation is the same.
+## Manual
+
+The operation manual for the Windows version is in [docs/manual](docs/manual): [English PDF](docs/manual/OperationManual_en.pdf), [Japanese PDF](docs/manual/OperationManual_jp.pdf). The installer installs it too; in MyDAW, choose Help → MyDAW Help (F1).
 
 ## Building
 
@@ -47,6 +49,7 @@ You need Visual Studio 2019/2022 with "Desktop development with C++", a Windows 
 ./scripts/build.ps1               # Release build (downloads JUCE on the first run)
 ./scripts/build.ps1 -Run          # build and launch
 ./scripts/build.ps1 -Test         # build and run the tests
+./scripts/make-manual.ps1         # manual PDFs from docs/manual/*.html (uses Microsoft Edge)
 ./scripts/make-installer.ps1      # installer and source zip (needs Inno Setup 6)
 ```
 

@@ -64,6 +64,9 @@ Source: "{#StageDir}\LAME-COPYING.txt"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#StageDir}\LICENSE"; DestDir: "{app}"; DestName: "LICENSE.txt"; Flags: ignoreversion
 Source: "{#StageDir}\THIRD_PARTY_NOTICES.md"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#StageDir}\licenses\*"; DestDir: "{app}\licenses"; Flags: ignoreversion
+; The operation manual, opened by Help → MyDAW Help (F1).
+Source: "{#StageDir}\OperationManual_jp.pdf"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#StageDir}\OperationManual_en.pdf"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
 Name: "{autoprograms}\MyDAW"; Filename: "{app}\MyDAW.exe"

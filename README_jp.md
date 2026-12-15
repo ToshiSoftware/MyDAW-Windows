@@ -21,6 +21,10 @@ ASIO is a registered trademark of Steinberg Media Technologies GmbH.
 
 インストーラーにはコード署名がないため、実行時に Windows SmartScreen の警告が出ることがあります。「詳細情報」→「実行」で進めてください。動作環境は 64 ビットの Windows 10／11 です。
 
+### 操作マニュアル
+
+Windows 版の操作マニュアルは [docs/manual](docs/manual) にあります（[日本語 PDF](docs/manual/OperationManual_jp.pdf)、[英語 PDF](docs/manual/OperationManual_en.pdf)）。インストーラーでも一緒にインストールされ、MyDAW の「ヘルプ」→「MyDAW ヘルプ」（F1）で開きます。
+
 ### サンプルのプロジェクト
 
 サンプル曲のプロジェクトは、Mac 版の Releases ページ https://github.com/ToshiSoftware/MyDAW/releases から入手できます（`MyDAW.zip` 以外の `.zip`）。プロジェクトの形式は共通なので、Windows 版でもそのまま開けます。好きな場所に展開し、中の `.mydaw` を「ファイル」→「プロジェクトを開く…」で開いてください（ダブルクリックでも開けます）。`Recordings` フォルダーは `.mydaw` と同じ場所に置いたままにしてください。
@@ -67,8 +71,9 @@ MP3 の書き出しに使う `libmp3lame.dll`（LAME 3.100、LGPL）は、`scrip
 ### 配布物を作る
 
 ```powershell
+./scripts/make-manual.ps1         # 操作マニュアルの PDF を docs/manual の HTML から作る（Microsoft Edge を使う）
 ./scripts/make-installer.ps1      # ビルドとテスト → 検査 → インストーラー → 完全なソースの zip
-./scripts/make-release.ps1        # 上を実行して、GitHub の Releases に v<バージョン> として公開（gh が必要）
+./scripts/make-release.ps1        # 上を実行して、GitHub の Releases に v<バージョン> として公開（gh が必要。マニュアルの PDF も添付）
 ./scripts/check-public.ps1        # 公開するものに非公開の名前がないか（単独で）
 ./scripts/check-strings.ps1       # GUI の文字列に日本語訳の抜けがないか（単独で）
 ```
@@ -118,14 +123,14 @@ MyDAW-Windows/
 ├── scripts/           ビルド、LAME のビルド、配布物の作成と検査、訳の同期、関連付け
 ├── installer/         インストーラーの定義（Inno Setup）
 ├── tests/             .mydaw 互換テストとテスト用ファイル
-├── docs/              移植計画など
+├── docs/              移植計画、操作マニュアル（manual/：HTML と PDF、画面の画像）
 ├── licenses/          同梱するライセンス文（GPL-3.0.txt：ASIO SDK 用）
 ├── ThirdParty/        ASIOSDK（リポジトリに含める）、JUCE（任意。なければ CMake が取得）
 ├── LICENSE            AGPLv3
 └── THIRD_PARTY_NOTICES.md
 ```
 
-Mac 版の仕様書・解析書・マニュアルは [Mac 版のリポジトリ](https://github.com/ToshiSoftware/MyDAW)（`docs/`、`OperationManual_jp.pdf`）を参照します（コピーはしません）。
+Mac 版の仕様書・解析書は [Mac 版のリポジトリ](https://github.com/ToshiSoftware/MyDAW)（`docs/`）を参照します（コピーはしません）。操作マニュアルは、Mac 版の `docs/manual` の HTML をもとに Windows 版に書き直し、画面を Windows で撮り直したものを `docs/manual` に置いています（模式図の SVG は Mac 版と同じもの）。Mac 版のマニュアルを直したときは、同じ変更をこちらにも入れて `scripts/make-manual.ps1` で PDF を作り直します。
 
 ---
 

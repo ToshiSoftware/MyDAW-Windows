@@ -5,7 +5,8 @@
 .DESCRIPTION
     1. scripts/build.ps1 -Test で Release をビルドしてテストする（-NoBuild で省略）
     2. 配布するファイルを stage フォルダーに集める:
-       MyDAW.exe、libmp3lame.dll、LAME-COPYING.txt、LICENSE、THIRD_PARTY_NOTICES.md、licenses\
+       MyDAW.exe、libmp3lame.dll、LAME-COPYING.txt、LICENSE、THIRD_PARTY_NOTICES.md、licenses\、
+       操作マニュアルの PDF（docs\manual。scripts/make-manual.ps1 で作っておく）
     3. scripts/check-public.ps1 で、リポジトリと配布するファイルに非公開の名前がないか調べ、
        scripts/check-strings.ps1 で日本語訳の抜けを調べる（どちらも、あれば止まる）
     4. Inno Setup 6（ISCC.exe）で installer/MyDAW.iss をコンパイルする
@@ -48,6 +49,16 @@ New-Item -ItemType Directory -Force $stage, (Join-Path $stage 'licenses') | Out-
 Copy-Item (Join-Path $artefacts 'MyDAW.exe'), (Join-Path $artefacts 'libmp3lame.dll'), (Join-Path $artefacts 'LAME-COPYING.txt') $stage
 Copy-Item (Join-Path $ProjectDir 'LICENSE'), (Join-Path $ProjectDir 'THIRD_PARTY_NOTICES.md') $stage
 Copy-Item (Join-Path $ProjectDir 'licenses\*') (Join-Path $stage 'licenses')
+# The manual PDFs that F1 opens. They are made from the HTML beside them; warn when one looks older.
+foreach ($lang in 'jp', 'en') {
+    $pdf = Join-Path $ProjectDir "docs\manual\OperationManual_$lang.pdf"
+    $html = Join-Path $ProjectDir "docs\manual\OperationManual_$lang.html"
+    if (-not (Test-Path $pdf)) { throw "見つかりません: $pdf（scripts/make-manual.ps1 を実行してください）" }
+    if ((Get-Item $html).LastWriteTime -gt (Get-Item $pdf).LastWriteTime) {
+        Write-Warning "$pdf が HTML より古いようです。scripts/make-manual.ps1 で作り直してください。"
+    }
+    Copy-Item $pdf $stage
+}
 
 # 3. Nothing private goes out, and every GUI string has its Japanese translation.
 & (Join-Path $PSScriptRoot 'check-public.ps1') -Stage $stage

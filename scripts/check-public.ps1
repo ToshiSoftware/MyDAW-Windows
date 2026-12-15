@@ -65,7 +65,8 @@ function Get-BinaryStrings([string]$path) {
     }
 }
 
-$textExtensions = '.cpp', '.h', '.md', '.txt', '.strings', '.ps1', '.iss', '.cmake', '.json', '.mydaw', '.gitignore', ''
+$textExtensions = '.cpp', '.h', '.md', '.txt', '.strings', '.ps1', '.iss', '.cmake', '.json', '.mydaw', '.gitignore',
+                  '.gitattributes', '.html', '.svg', '.css', ''
 
 # 1. The repository (what is committed; ThirdParty is checked by its own licenses).
 $repoFiles = Get-ChildItem $ProjectDir -Recurse -File -Force | Where-Object {
@@ -89,6 +90,9 @@ if ($Stage) {
         }
         foreach ($file in Get-ChildItem $Stage -Recurse -File) {
             $name = $file.FullName.Substring($Stage.Length + 1)
+            # The manual PDFs are printed from docs\manual\*.html, checked in 1; their compressed
+            # streams only give chance matches.
+            if ($file.Extension -ieq '.pdf') { continue }
             if ($textExtensions -contains $file.Extension.ToLowerInvariant()) {
                 $found = Find-InLines (Get-Content $file.FullName -Encoding UTF8)
                 if ($found) { Report $name $found }

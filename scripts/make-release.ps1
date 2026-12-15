@@ -8,7 +8,8 @@
     2. scripts/make-installer.ps1 でビルド、テスト、検査、インストーラー、完全なソースの zip を作る
        （-NoBuild でビルドとテストを省く）
     3. gh release create で、タグ v<バージョン> をいまのコミットに付け、
-       MyDAW-<バージョン>-Setup.exe と MyDAW-<バージョン>-source.zip を添付する
+       MyDAW-<バージョン>-Setup.exe、MyDAW-<バージョン>-source.zip と、操作マニュアルの PDF
+       （docs/manual/OperationManual_jp.pdf・_en.pdf。scripts/make-manual.ps1 で作ってコミットしておく）を添付する
     リリースノートは英語で、ASIO のロゴと商標の表記を入れる（Steinberg ASIO Usage Guidelines）。
     GitHub CLI（gh）でログインしておくこと。-Draft で下書きとして作る（下書きにはまだタグがないので、
     公開は GitHub の画面か、gh api の PATCH repos/<repo>/releases/<id> で draft=false にする）。
@@ -42,7 +43,9 @@ $Tag = "v$Version"
 
 # 2. Installer and complete source.
 & (Join-Path $PSScriptRoot 'make-installer.ps1') -NoBuild:$NoBuild -OutputDir $OutputDir
-$assets = @((Join-Path $OutputDir "MyDAW-$Version-Setup.exe"), (Join-Path $OutputDir "MyDAW-$Version-source.zip"))
+$manualDir = Join-Path $ProjectDir 'docs\manual'
+$assets = @((Join-Path $OutputDir "MyDAW-$Version-Setup.exe"), (Join-Path $OutputDir "MyDAW-$Version-source.zip"),
+            (Join-Path $manualDir 'OperationManual_en.pdf'), (Join-Path $manualDir 'OperationManual_jp.pdf'))
 foreach ($asset in $assets) { if (-not (Test-Path $asset)) { throw "見つかりません: $asset" } }
 
 # 3. The release.
@@ -52,6 +55,7 @@ MyDAW $Version for Windows (64-bit Windows 10 or 11).
 
 - ``MyDAW-$Version-Setup.exe``: the installer. It can install for all users or for the current user only, and can associate ``.mydaw`` files with MyDAW.
 - ``MyDAW-$Version-source.zip``: the complete corresponding source, including JUCE, the ASIO SDK files and LAME (AGPLv3 / GPLv3 / LGPL).
+- ``OperationManual_en.pdf`` / ``OperationManual_jp.pdf``: the operation manual in English / Japanese. The installer also installs it: in MyDAW, choose Help → MyDAW Help (F1).
 
 The installer is not code-signed, so Windows SmartScreen may warn when you run it: choose "More info" → "Run anyway".
 

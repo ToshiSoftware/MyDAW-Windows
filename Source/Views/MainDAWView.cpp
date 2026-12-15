@@ -447,10 +447,14 @@ bool MainDAWView::perform (const InvocationInfo& invocation)
             juce::JUCEApplication::getInstance()->systemRequestedQuit();
             return true;
         case help:
-            juce::URL (Localization::current() == AppLanguage::japanese ? AppInfo::manualUrlJapanese
-                                                                        : AppInfo::manualUrlEnglish)
-                .launchInDefaultBrowser();
+        {
+            const bool japanese = Localization::current() == AppLanguage::japanese;
+            const auto installed = juce::File::getSpecialLocation (juce::File::currentExecutableFile)
+                                       .getSiblingFile (japanese ? AppInfo::manualFileJapanese : AppInfo::manualFileEnglish);
+            if (! (installed.existsAsFile() && installed.startAsProcess()))
+                juce::URL (japanese ? AppInfo::manualUrlJapanese : AppInfo::manualUrlEnglish).launchInDefaultBrowser();
             return true;
+        }
         case about:
             AboutDialog::show (this);
             return true;
