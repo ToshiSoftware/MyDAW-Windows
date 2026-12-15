@@ -39,6 +39,8 @@ $allowedAsio = @(
     'ThirdParty\ASIOSDK\common\iasiodrv.h'
 )
 function Test-Published([string]$relative) {
+    # .git: a folder, or a file with the path of the git dir on this PC.
+    if ($relative -match '^\.git(\\|$)') { return $false }
     if ($relative -match '^(build|out|\.vs|\.vscode)\\') { return $false }
     if ($relative -eq '.claude\settings.local.json' -or $relative -match '\.user$' -or $relative -match '(^|\\)desktop\.ini$') { return $false }
     if ($relative -match '^ThirdParty\\') {
