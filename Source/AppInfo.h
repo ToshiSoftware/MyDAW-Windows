@@ -5,8 +5,10 @@
 
 namespace mydaw::AppInfo
 {
-/** Shown on the start screen and in About (the Mac version's CFBundleShortVersionString). */
-constexpr const char* version = "4.0";
+/** Shown on the start screen and in About (the Mac version's CFBundleShortVersionString):
+    CMakeLists.txt's project() version and the build time, e.g. 4.0.2.20261218.2108.
+    Defined in the file cmake/WriteBuildStamp.cmake writes on every build. */
+extern const char* const version;
 constexpr const char* copyright = "Copyright (C) 2026 ToshiSoftware";
 /** Where the complete source of this program is published (AGPLv3). */
 constexpr const char* sourceUrl = "https://github.com/ToshiSoftware/MyDAW-Windows";

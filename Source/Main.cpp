@@ -15,6 +15,7 @@
 #include "Audio/AudioDeviceService.h"
 #include "Audio/PluginCatalog.h"
 #include "Audio/TrackRenderer.h"
+#include "Views/StartupSplash.h"
 #include "Views/WaveformCache.h"
 #include "Models/AppSettings.h"
 #include "Models/Localization.h"
@@ -80,10 +81,15 @@ public:
         // A font with Japanese glyphs that is on every Windows 10 / 11.
         juce::LookAndFeel::getDefaultLookAndFeel().setDefaultSansSerifTypefaceName ("Yu Gothic UI");
 
+        // Something on screen at once: opening the audio device can take many
+        // seconds with some ASIO drivers. (The plug-in scan runs in the background.)
+        auto splash = std::make_unique<mydaw::StartupSplash>();
+
         audio = std::make_unique<mydaw::AudioDeviceService>();
         recentProjects = std::make_unique<mydaw::RecentProjects>();
         projectState = std::make_unique<mydaw::ProjectState> (*audio, *recentProjects);
         mainWindow = std::make_unique<mydaw::MainWindow> (*audio, *projectState, *recentProjects);
+        splash = nullptr;
 
         if (audio->startupError().isNotEmpty())
             mydaw::ProjectState::presentError (mydaw::trFormat ("The audio settings could not be applied: %@", { audio->startupError() }));

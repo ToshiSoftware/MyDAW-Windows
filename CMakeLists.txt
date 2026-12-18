@@ -238,6 +238,8 @@ target_sources(MyDAW PRIVATE
     Source/Views/ProjectSelectionView.h
     Source/Views/SettingsDialog.cpp
     Source/Views/SettingsDialog.h
+    Source/Views/StartupSplash.cpp
+    Source/Views/StartupSplash.h
     Source/Views/Theme.h
     Source/Views/TrackHeader.cpp
     Source/Views/TrackHeader.h
@@ -250,6 +252,20 @@ target_sources(MyDAW PRIVATE
     Source/Views/WaveformCache.cpp
     Source/Views/WaveformCache.h
 )
+
+# The version shown in the GUI with the build time (AppInfo::version), written
+# on every build, as the Mac version's scripts/build.sh does.
+set(_mydaw_build_stamp "${CMAKE_CURRENT_BINARY_DIR}/generated/BuildStamp.cpp")
+set(_mydaw_build_stamp_command "${CMAKE_COMMAND}" -DVERSION=${PROJECT_VERSION}
+    "-DOUTPUT=${_mydaw_build_stamp}" -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/WriteBuildStamp.cmake")
+execute_process(COMMAND ${_mydaw_build_stamp_command})
+add_custom_target(MyDAWBuildStamp
+    COMMAND ${_mydaw_build_stamp_command}
+    BYPRODUCTS "${_mydaw_build_stamp}"
+    COMMENT "Writing the build time")
+add_dependencies(MyDAW MyDAWBuildStamp)
+target_sources(MyDAW PRIVATE "${_mydaw_build_stamp}")
+target_include_directories(MyDAW PRIVATE Source)
 
 target_compile_definitions(MyDAW PRIVATE
     JUCE_APPLICATION_NAME_STRING="$<TARGET_PROPERTY:MyDAW,JUCE_PRODUCT_NAME>"
