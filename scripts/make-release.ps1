@@ -50,7 +50,7 @@ foreach ($asset in $assets) { if (-not (Test-Path $asset)) { throw "見つかり
 # 3. The release.
 $logo = "https://raw.githubusercontent.com/$Repository/$Tag/ThirdParty/ASIOSDK/Steinberg%20ASIO%20Logo%20Artwork/ASIO-compatible-logo-Steinberg-TM-BW.png"
 $notes = @"
-MyDAW $Version for Windows (64-bit Windows 10 or 11).
+MyDAW $Version for Windows (64-bit Windows 10 or 11):
 
 - ``MyDAW-$Version-Setup.exe``: the installer. It can install for all users or for the current user only, and can associate ``.mydaw`` files with MyDAW.
 - ``MyDAW-$Version-source.zip``: the complete corresponding source, including JUCE, the ASIO SDK files and LAME (AGPLv3 / GPLv3 / LGPL).
@@ -58,12 +58,26 @@ MyDAW $Version for Windows (64-bit Windows 10 or 11).
 
 The installer is not code-signed, so Windows SmartScreen may warn when you run it: choose "More info" → "Run anyway".
 
+Operation Manuals:
+
+- English: OperationManual_en.pdf
+- Japanese: OperationManual_jp.pdf
+
+Sample projects:
+
 The sample projects can be found in the [Release folder for the Mac version](https://github.com/ToshiSoftware/MyDAW/releases).
 
-- BalloonAdventure_SHORT.zip: "Balloon Adventure"
-- FuwariYurari_SHORT.zip: "Fuwari-Yurari"
-- MyFirstFunk_FULL.zip: "My First Funk"
-- PracticalLife_SHORT.zip: "Practical Life"
+- BlueNightGlass.zip: (15 tracks, Contemporary Jazz)
+- MyFirstFunk_FULL.zip: (22 tracks, Funk Instrumental)
+- PracticalLife_SHORT.zip: (10 tracks, Piano Instrumental)
+- FuwariYurari_SHORT.zip: (17 tracks, Vocal Song)
+- BalloonAdventure_SHORT.zip: (13 tracks, Guitar Instrumental)
+
+Link:
+
+- [Mac Version](https://github.com/ToshiSoftware/MyDAW/releases)
+
+Note:
 
 Supports ASIO® and WASAPI audio devices and VST3 plug-ins.
 
