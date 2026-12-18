@@ -1,6 +1,6 @@
 ﻿<#
 .SYNOPSIS
-    いまのコミットを GitHub の Release（タグ v<バージョン>.<ビルド日時>。例 v4.0.2.20261218.2110）として公開する。
+    いまのコミットを GitHub の Release（タグ v<バージョン>.<ビルド日時>。例 v4.1.20261218.2110）として公開する。
 
 .DESCRIPTION
     Mac 版の scripts/make-release.sh と同じ役目。
@@ -38,7 +38,7 @@ if (-not (Invoke-Git branch -r --contains $head)) { throw 'いまのコミット
 
 # 2. Installer and complete source.
 & (Join-Path $PSScriptRoot 'make-installer.ps1') -NoBuild:$NoBuild -OutputDir $OutputDir
-# The version with the build time, as MyDAW shows it (e.g. 4.0.2.20261218.2110), as the Mac
+# The version with the build time, as MyDAW shows it (e.g. 4.1.20261218.2110), as the Mac
 # version's releases carry theirs: the tag, the title and the file names.
 $Version = & (Join-Path $PSScriptRoot 'get-build-version.ps1')
 $Tag = "v$Version"

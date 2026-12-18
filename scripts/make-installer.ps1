@@ -12,7 +12,7 @@
     4. Inno Setup 6（ISCC.exe）で installer/MyDAW.iss をコンパイルする
     5. scripts/make-source-zip.ps1 で完全なソースの zip を作る
     出力は %LOCALAPPDATA%\MyDAW-Windows\release（Google ドライブの外）。バージョンは CMakeLists.txt の
-    project(MyDAW VERSION …) と、ビルドした日時（exe が表示するもの。例 4.0.2.20261218.2110）から取る。GitHub への公開（タグと Releases）は scripts/make-release.ps1 で行う。
+    project(MyDAW VERSION …) と、ビルドした日時（exe が表示するもの。例 4.1.20261218.2110）から取る。GitHub への公開（タグと Releases）は scripts/make-release.ps1 で行う。
 
 .EXAMPLE
     ./scripts/make-installer.ps1
@@ -28,7 +28,7 @@ $ErrorActionPreference = 'Stop'
 $ProjectDir = Split-Path -Parent $PSScriptRoot
 
 $cmakeLists = Get-Content (Join-Path $ProjectDir 'CMakeLists.txt') -Raw
-if ($cmakeLists -notmatch 'project\(MyDAW VERSION (\d+\.\d+\.\d+)') { throw 'CMakeLists.txt からバージョンを読めません。' }
+if ($cmakeLists -notmatch 'project\(MyDAW VERSION (\d+\.\d+(?:\.\d+)?)') { throw 'CMakeLists.txt からバージョンを読めません。' }
 $Version = $Matches[1]
 Write-Host "MyDAW $Version"
 
@@ -37,7 +37,7 @@ if (-not $NoBuild) {
     & (Join-Path $PSScriptRoot 'build.ps1') -Config Release -BuildDir $BuildDir -Test
 }
 # The version with the build time that the exe shows (cmake/WriteBuildStamp.cmake), e.g.
-# 4.0.2.20261218.2110: the names of the installer and the zip.
+# 4.1.20261218.2110: the names of the installer and the zip.
 $FullVersion = & (Join-Path $PSScriptRoot 'get-build-version.ps1') -BuildDir $BuildDir
 if (-not $FullVersion.StartsWith("$Version.")) { throw "ビルドのバージョン（$FullVersion）が CMakeLists.txt（$Version）と合いません。ビルドし直してください。" }
 Write-Host "MyDAW $FullVersion"

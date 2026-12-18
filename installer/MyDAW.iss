@@ -13,7 +13,7 @@
 #ifndef AppVersion
   #error AppVersion is not defined
 #endif
-; The version with the build time shown in MyDAW (e.g. 4.0.2.20261218.2110):
+; The version with the build time shown in MyDAW (e.g. 4.1.20261218.2110):
 ; the installer's name and the version Windows lists. The file's version
 ; information keeps AppVersion (each of its parts must be at most 65535).
 #ifndef DisplayVersion

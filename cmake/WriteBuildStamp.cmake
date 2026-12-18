@@ -3,7 +3,7 @@
 #
 # Writes the version shown in the GUI (Source/AppInfo.h): the project version
 # followed by the build time, as the Mac version's scripts/build.sh does
-# (4.0.YYYYMMDD.HHMM there, 4.0.2.YYYYMMDD.HHMM here). Run on every build of
+# (4.0.YYYYMMDD.HHMM there, 4.1.YYYYMMDD.HHMM here). Run on every build of
 # MyDAW; the file only changes when the minute does.
 #
 #   cmake -DVERSION=<project version> -DOUTPUT=<file.cpp> -P WriteBuildStamp.cmake

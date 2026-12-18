@@ -1,6 +1,6 @@
 ﻿<#
 .SYNOPSIS
-    ビルドしたバージョン（ビルド日時付き。例 4.0.2.20261218.2110）を返す。
+    ビルドしたバージョン（ビルド日時付き。例 4.1.20261218.2110）を返す。
 
 .DESCRIPTION
     cmake/WriteBuildStamp.cmake がビルドのたびに書く <BuildDir>\generated\BuildStamp.cpp から読む。
@@ -17,5 +17,5 @@ param(
 $ErrorActionPreference = 'Stop'
 $stamp = Join-Path $BuildDir 'generated\BuildStamp.cpp'
 if (-not (Test-Path $stamp)) { throw "見つかりません: $stamp（scripts/build.ps1 を実行してください）" }
-if ((Get-Content $stamp -Raw) -notmatch 'version = "(\d+\.\d+\.\d+\.\d{8}\.\d{4})"') { throw "$stamp からバージョンを読めません。" }
+if ((Get-Content $stamp -Raw) -notmatch 'version = "(\d+\.\d+(?:\.\d+)?\.\d{8}\.\d{4})"') { throw "$stamp からバージョンを読めません。" }
 $Matches[1]
