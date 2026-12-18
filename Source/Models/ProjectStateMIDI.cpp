@@ -593,6 +593,44 @@ void ProjectState::toggleMuteMIDIClips (const juce::String& trackID, const juce:
     endClipEdit();
 }
 
+void ProjectState::createMIDIClip (const juce::String& trackID, double time)
+{
+    createMIDIClipAtTick (trackID, MIDITiming::ticks (std::max (0.0, time), doc.bpm));
+}
+
+void ProjectState::openOrCreateMIDIClip (const juce::String& trackID, juce::int64 tick)
+{
+    auto* t = track (trackID);
+    if (isEditLocked() || t == nullptr)
+        return;
+    // The topmost clip there (later clips lie on top).
+    for (auto it = t->midiClips.rbegin(); it != t->midiClips.rend(); ++it)
+        if (tick >= it->startTick && tick < endTick (*it))
+        {
+            selectClip (trackID, it->id);
+            openPianoRoll (trackID, it->id);
+            return;
+        }
+    createMIDIClipAtTick (trackID, tick);
+}
+
+void ProjectState::createMIDIClipAtTick (const juce::String& trackID, juce::int64 tick)
+{
+    auto* t = track (trackID);
+    if (isEditLocked() || t == nullptr || t->kind != "instrument")
+        return;
+    const auto bar = std::max<juce::int64> (1, MIDITiming::ticksPerBar (doc.meter));
+    MIDIClipDocument clip;
+    clip.id = ClipEdit::newID();
+    clip.startTick = std::max<juce::int64> (0, tick) / bar * bar;
+    clip.lengthTicks = bar;
+    beginClipEdit();
+    t->midiClips.push_back (clip);
+    endClipEdit();
+    selectClip (trackID, clip.id);
+    openPianoRoll (trackID, clip.id);
+}
+
 void ProjectState::duplicateMIDIClips (const juce::String& trackID, const juce::String& clipID)
 {
     if (isEditLocked())

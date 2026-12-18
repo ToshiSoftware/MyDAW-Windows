@@ -798,7 +798,18 @@ public:
         auto& state = owner.projectState;
         const auto hit = hitTest (e.position);
         if (hit.target != Target::curveIn && hit.target != Target::curveOut)
+        {
+            // On empty space of an instrument lane (not on the [A] line): a new MIDI clip.
+            if (! hit.onTrack || hit.midi || hit.clipID.isNotEmpty() || e.mods.isPopupMenu())
+                return;
+            const auto* row = rowAt (toContent (e.position).y);
+            const auto* t = state.track (hit.trackID);
+            if (row == nullptr || t == nullptr || t->kind != "instrument"
+                || automation.hits (e.position, t->id, automationGeometry (*row)))
+                return;
+            state.createMIDIClip (t->id, toContent (e.position).x / owner.pixelsPerSecond());
             return;
+        }
         if (auto* c = state.clip (hit.trackID, hit.clipID))
         {
             state.beginClipEdit();
@@ -1391,7 +1402,8 @@ private:
     void paintClipWaveform (juce::Graphics& g, const ClipDocument& c, juce::Rectangle<float> box, bool stereo,
                             const ClipLayering::Envelope* envelope, juce::Colour trackColour)
     {
-        auto peaks = peaksFor (clipFile (c));
+        const auto file = clipFile (c);
+        auto peaks = peaksFor (file);
         if (peaks == nullptr)
             return;
         const double scale = owner.projectState.document().waveformVerticalScale * ClipEdit::linearGain (c.gainDB);
@@ -1399,11 +1411,11 @@ private:
         if (stereo)
         {
             const float half = (box.getHeight() - 1.0f) / 2.0f;
-            paintWaveform (g, *peaks, 0, box.withHeight (half), clipStart, c.sourceStartTime, c.duration, scale, envelope, trackColour, box.getX());
-            paintWaveform (g, *peaks, 1, box.withTrimmedTop (half + 1.0f), clipStart, c.sourceStartTime, c.duration, scale, envelope, trackColour, box.getX());
+            paintWaveform (g, file, *peaks, 0, box.withHeight (half), clipStart, c.sourceStartTime, c.duration, scale, envelope, trackColour, box.getX());
+            paintWaveform (g, file, *peaks, 1, box.withTrimmedTop (half + 1.0f), clipStart, c.sourceStartTime, c.duration, scale, envelope, trackColour, box.getX());
         }
         else
-            paintWaveform (g, *peaks, -1, box, clipStart, c.sourceStartTime, c.duration, scale, envelope, trackColour, box.getX());
+            paintWaveform (g, file, *peaks, -1, box, clipStart, c.sourceStartTime, c.duration, scale, envelope, trackColour, box.getX());
     }
 
     void paintClips (juce::Graphics& g, const TrackDocument& track, juce::Rectangle<float> lane, const juce::File& folder)
@@ -1523,7 +1535,7 @@ private:
     }
 
     /** One rectangle per pixel column, from its lowest to its highest sample, at the level it is heard. */
-    void paintWaveform (juce::Graphics& g, const WaveformPeaks& peaks, int channel, juce::Rectangle<float> r,
+    void paintWaveform (juce::Graphics& g, const juce::File& file, const WaveformPeaks& peaks, int channel, juce::Rectangle<float> r,
                         double clipStart, double sourceStart, double duration, double verticalScale,
                         const ClipLayering::Envelope* envelope, juce::Colour c, float clipX)
     {
@@ -1549,24 +1561,62 @@ private:
 
         juce::RectangleList<float> bars;
         const double startSample = sourceStart * rate;
+
+        // Zoomed in past the fine level, the raw samples of the visible part
+        // (read in the background; the fine level until then).
+        std::shared_ptr<const WaveformSampleWindow> window;
+        const std::vector<float>* samples = nullptr;
+        juce::int64 samplesStart = 0;
+        if (useFine && samplesPerColumn < WaveformPeaks::fineSamplesPerPeak && firstColumn < lastColumn)
+        {
+            const auto neededStart = (juce::int64) (startSample + firstColumn * samplesPerColumn);
+            const auto neededEnd = (juce::int64) std::ceil (startSample + lastColumn * samplesPerColumn);
+            window = WaveformCache::instance().samples (file, std::max<juce::int64> (0, neededStart - 1), neededEnd);
+            if (window != nullptr)
+            {
+                samples = &window->samples (channel);
+                samplesStart = window->startFrame;
+            }
+        }
+
         for (int column = firstColumn; column < lastColumn; ++column)
         {
             const double columnStart = startSample + column * samplesPerColumn;
-            const int first = (int) (columnStart / samplesPerPeak);
-            if (first >= count)
-                break;
-            const int last = std::min (count, std::max (first + 1, (int) std::ceil ((columnStart + samplesPerColumn) / samplesPerPeak)));
-            int low = 32767, high = -32767;
-            for (int i = first; i < last; ++i)
+            float lowValue = 1.0f, highValue = -1.0f;
+            // Frames of this column in the sample window; the previous sample
+            // is included so neighbouring columns join.
+            const auto sampleFirst = (juce::int64) columnStart - 1 - samplesStart;
+            const auto sampleLast = (juce::int64) std::ceil (columnStart + samplesPerColumn) - samplesStart;
+            if (samples != nullptr && ! samples->empty() && sampleFirst >= 0 && sampleLast <= (juce::int64) samples->size())
             {
-                low = std::min (low, (int) data[(size_t) i * 2]);
-                high = std::max (high, (int) data[(size_t) i * 2 + 1]);
+                lowValue = std::numeric_limits<float>::infinity();
+                highValue = -std::numeric_limits<float>::infinity();
+                for (auto i = sampleFirst; i < std::max (sampleFirst + 1, sampleLast); ++i)
+                {
+                    lowValue = std::min (lowValue, (*samples)[(size_t) i]);
+                    highValue = std::max (highValue, (*samples)[(size_t) i]);
+                }
+            }
+            else
+            {
+                const int first = (int) (columnStart / samplesPerPeak);
+                if (first >= count)
+                    break;
+                const int last = std::min (count, std::max (first + 1, (int) std::ceil ((columnStart + samplesPerColumn) / samplesPerPeak)));
+                int low = 32767, high = -32767;
+                for (int i = first; i < last; ++i)
+                {
+                    low = std::min (low, (int) data[(size_t) i * 2]);
+                    high = std::max (high, (int) data[(size_t) i * 2 + 1]);
+                }
+                lowValue = (float) (low / 32767.0);
+                highValue = (float) (high / 32767.0);
             }
             double gain = 1.0;
             if (shaped)
                 gain = envelope->gain (envelopeOrigin + (column + 0.5) / pps);
-            float top = centreY - (float) (high / 32767.0 * maxAmplitude * gain);
-            float bottom = centreY - (float) (low / 32767.0 * maxAmplitude * gain);
+            float top = centreY - (float) (highValue * maxAmplitude * gain);
+            float bottom = centreY - (float) (lowValue * maxAmplitude * gain);
             if (bottom - top < 1.0f)
             {
                 const float middle = (top + bottom) / 2.0f;

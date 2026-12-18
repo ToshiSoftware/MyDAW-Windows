@@ -887,7 +887,17 @@ public:
                     drag.lastPitchDelta = 0;
                 }
                 else if (e.getNumberOfClicks() == 2)
+                {
+                    // Outside the clip (shaded): the track's clip there, or a new
+                    // one, as a double-click on the arranger's lane.
+                    if (mouseTick < clip->startTick || mouseTick >= NoteEditing::endTick (*clip))
+                    {
+                        drag = {};
+                        projectState.openOrCreateMIDIClip (controller.trackID(), mouseTick);
+                        return;
+                    }
                     addNote (point, *clip);
+                }
                 else
                 {
                     drag = {};

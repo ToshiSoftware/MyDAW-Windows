@@ -491,6 +491,14 @@ public:
     void trimMIDIClipStart (const juce::String& trackID, const juce::String& clipID, juce::int64 tick);
     void trimMIDIClipEnd (const juce::String& trackID, const juce::String& clipID, juce::int64 tick);
     void toggleMuteMIDIClips (const juce::String& trackID, const juce::String& clipID);
+    /** Double-click on an empty part of an instrument lane: a new empty clip, one bar
+        long, from the start of the bar at time (as a MIDI recording starts one),
+        selected and opened in the piano roll. One undo step. */
+    void createMIDIClip (const juce::String& trackID, double time);
+    /** Double-click outside the open clip in the piano roll: the track's clip at tick
+        (timeline ticks) opens there; with none, a new one as createMIDIClip makes. */
+    void openOrCreateMIDIClip (const juce::String& trackID, juce::int64 tick);
+    void createMIDIClipAtTick (const juce::String& trackID, juce::int64 tick);
     void duplicateMIDIClips (const juce::String& trackID, const juce::String& clipID);
     void splitMIDIClips (const juce::String& trackID, const juce::String& clipID);
     void deleteMIDIClips (const juce::String& trackID, const juce::String& clipID);

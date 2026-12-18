@@ -168,6 +168,12 @@ std::shared_ptr<const WaveformPeaks> WaveformCache::peaks (const juce::File& fil
         return entry.peaks;
 
     entry.loading = true;
+    // A new or changed file: samples read before are not its own.
+    auto& sampleEntry = sampleEntries[file.getFullPathName()];
+    sampleEntry.window = nullptr;
+    sampleEntry.pending = false;
+    ++sampleEntry.generation;
+
     pool.addJob ([this, file, key]
     {
         auto computed = WaveformPeaks::compute (file);
@@ -181,5 +187,74 @@ std::shared_ptr<const WaveformPeaks> WaveformCache::peaks (const juce::File& fil
         });
     });
     return nullptr;
+}
+
+std::shared_ptr<const WaveformSampleWindow> WaveformCache::samples (const juce::File& file, juce::int64 start, juce::int64 end)
+{
+    auto& entry = sampleEntries[file.getFullPathName()];
+    const auto count = end - start;
+    if (count <= 0 || count > maximumSampleRequest)
+        return entry.window;
+    if (entry.window != nullptr && entry.window->startFrame <= start && entry.window->endFrame() >= end)
+        return entry.window;
+    if (entry.pending && entry.pendingStart <= start && entry.pendingEnd >= end)
+        return entry.window;
+
+    // A margin on each side for scrolling.
+    const auto loadStart = std::max<juce::int64> (0, start - count);
+    const auto loadEnd = end + count;
+    entry.pendingStart = loadStart;
+    entry.pendingEnd = loadEnd;
+    entry.pending = true;
+    const int generation = ++entry.generation;
+    const auto path = file.getFullPathName();
+    pool.addJob ([this, file, path, loadStart, loadEnd, generation]
+    {
+        auto window = readSamples (file, loadStart, loadEnd);
+        juce::MessageManager::callAsync ([this, path, generation, window]
+        {
+            // A newer request or a new file supersedes this one.
+            auto& e = sampleEntries[path];
+            if (e.generation != generation || window == nullptr)
+                return;
+            e.window = window;
+            e.pending = false;
+            sendChangeMessage();
+        });
+    });
+    return entry.window;
+}
+
+std::shared_ptr<const WaveformSampleWindow> WaveformCache::readSamples (const juce::File& file, juce::int64 start, juce::int64 end)
+{
+    std::unique_ptr<juce::AudioFormatReader> reader (formats().createReaderFor (file));
+    if (reader == nullptr || reader->numChannels == 0 || start >= reader->lengthInSamples)
+        return nullptr;
+    const int frames = (int) std::min (end - start, reader->lengthInSamples - start);
+    if (frames <= 0)
+        return nullptr;
+    const int channels = (int) reader->numChannels;
+    juce::AudioBuffer<float> buffer (channels, frames);
+    if (! reader->read (&buffer, 0, frames, start, true, true))
+        return nullptr;
+
+    auto window = std::make_shared<WaveformSampleWindow>();
+    window->startFrame = start;
+    window->channels.resize ((size_t) channels);
+    for (int ch = 0; ch < channels; ++ch)
+        window->channels[(size_t) ch].assign (buffer.getReadPointer (ch), buffer.getReadPointer (ch) + frames);
+    window->combined = window->channels[0];
+    if (channels > 1)
+    {
+        const float scale = 1.0f / (float) channels;
+        for (int i = 0; i < frames; ++i)
+        {
+            float sum = 0.0f;
+            for (int ch = 0; ch < channels; ++ch)
+                sum += buffer.getSample (ch, i);
+            window->combined[(size_t) i] = sum * scale;
+        }
+    }
+    return window;
 }
 } // namespace mydaw
