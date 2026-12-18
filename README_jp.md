@@ -73,12 +73,12 @@ MP3 の書き出しに使う `libmp3lame.dll`（LAME 3.100、LGPL）は、`scrip
 ```powershell
 ./scripts/make-manual.ps1         # 操作マニュアルの PDF を docs/manual の HTML から作る（Microsoft Edge を使う）
 ./scripts/make-installer.ps1      # ビルドとテスト → 検査 → インストーラー → 完全なソースの zip
-./scripts/make-release.ps1        # 上を実行して、GitHub の Releases に v<バージョン> として公開（gh が必要。マニュアルの PDF も添付）
+./scripts/make-release.ps1        # 上を実行して、GitHub の Releases に v<バージョン>.<ビルド日時>（例 v4.0.2.20261218.2110）として公開（gh が必要。マニュアルの PDF も添付）
 ./scripts/check-public.ps1        # 公開するものに非公開の名前がないか（単独で）
 ./scripts/check-strings.ps1       # GUI の文字列に日本語訳の抜けがないか（単独で）
 ```
 
-出力は `%LOCALAPPDATA%\MyDAW-Windows\release` の `MyDAW-<バージョン>-Setup.exe` と `MyDAW-<バージョン>-source.zip` です。インストーラーには [Inno Setup 6](https://jrsoftware.org/isinfo.php) が要ります。`check-public.ps1` の単語リストは非公開なのでリポジトリにはなく、場所を環境変数 `CHECK_PUBLIC_WORDS` などで渡します（スクリプトの説明を参照）。
+出力は `%LOCALAPPDATA%\MyDAW-Windows\release` の `MyDAW-<バージョン>.<ビルド日時>-Setup.exe` と `MyDAW-<バージョン>.<ビルド日時>-source.zip` です。インストーラーには [Inno Setup 6](https://jrsoftware.org/isinfo.php) が要ります。`check-public.ps1` の単語リストは非公開なのでリポジトリにはなく、場所を環境変数 `CHECK_PUBLIC_WORDS` などで渡します（スクリプトの説明を参照）。
 
 インストーラーは、すべてのユーザー（Program Files）か現在のユーザーだけかを選んでインストールし、スタートメニューへの登録と `.mydaw` の関連付け（選択可）を行います。アンインストールで関連付けも消えます。ユーザーの設定（`%APPDATA%\MyDAW`）とプロジェクトには触れません。
 

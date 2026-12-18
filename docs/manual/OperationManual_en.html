@@ -802,6 +802,7 @@ pre { background: #f3f5f7; padding: 8px 12px; border-radius: 4px; font-size: 9.5
 </table>
 
 <h3>The piano roll</h3>
+<p>Double-click an empty part of an instrument track's lane: an empty MIDI clip one bar long is made from that bar and opened in the piano roll, for entering notes without a MIDI keyboard.</p>
 <p>Double-click a selected MIDI clip: the bottom panel switches to the piano roll and shows the whole clip (on a clip that is not selected, a double-click only selects it). The <b>Mixer</b> / <b>Piano Roll</b> tabs on the panel's bar switch too.</p>
 <table>
 <tr><th>Part</th><th>What it shows</th></tr>
@@ -815,7 +816,7 @@ pre { background: #f3f5f7; padding: 8px 12px; border-radius: 4px; font-size: 9.5
 </table>
 <table>
 <tr><th>Tool / action</th><th>What it does</th></tr>
-<tr><td>Arrow tool</td><td>Click selects (<span class="key">Shift</span> adds), dragging empty space selects with a frame, dragging a note moves it, <span class="key">Alt</span>-drag copies, dragging a note's left or right edge changes its length, double-clicking empty space adds a note.</td></tr>
+<tr><td>Arrow tool</td><td>Click selects (<span class="key">Shift</span> adds), dragging empty space selects with a frame, dragging a note moves it, <span class="key">Alt</span>-drag copies, dragging a note's left or right edge changes its length, double-clicking empty space adds a note. Double-clicking outside the clip (the shaded part) opens the clip there, or, with none, makes an empty one-bar MIDI clip and opens it, as in the arranger.</td></tr>
 <tr><td>Pencil tool</td><td>Click adds a note; keep dragging to set its length. It also adds on top of a note (overlaps are fine).</td></tr>
 <tr><td>Eraser tool</td><td>Deletes the notes you click or drag across.</td></tr>
 <tr><td>Audition (speaker button)</td><td>While on (orange), clicking a note plays it, and moving it up or down plays the new pitch.</td></tr>
@@ -1081,6 +1082,7 @@ pre { background: #f3f5f7; padding: 8px 12px; border-radius: 4px; font-size: 9.5
 <tr><td><span class="key">Ctrl</span>-drag (mixer)</td><td>Fine adjustment</td></tr>
 <tr><td>Double-click (values, names)</td><td>Type a value / rename</td></tr>
 <tr><td>Double-click (selected MIDI clip)</td><td>Open it in the piano roll</td></tr>
+<tr><td>Double-click (empty part of an instrument track)</td><td>Make an empty one-bar MIDI clip and open it in the piano roll</td></tr>
 </table>
 <p>Menus and right-click menus also show these keys next to their items. Press and release <span class="key">Alt</span> to use the menu bar from the keyboard.</p>
 <p>After you click the piano roll, these keys work there (click elsewhere to go back to the tracks).</p>

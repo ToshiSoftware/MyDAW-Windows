@@ -1,6 +1,6 @@
 ﻿<#
 .SYNOPSIS
-    配布用のインストーラー（MyDAW-<バージョン>-Setup.exe）と、完全なソースの zip を作る。
+    配布用のインストーラー（MyDAW-<バージョン>.<ビルド日時>-Setup.exe）と、完全なソースの zip を作る。
 
 .DESCRIPTION
     1. scripts/build.ps1 -Test で Release をビルドしてテストする（-NoBuild で省略）
@@ -12,7 +12,7 @@
     4. Inno Setup 6（ISCC.exe）で installer/MyDAW.iss をコンパイルする
     5. scripts/make-source-zip.ps1 で完全なソースの zip を作る
     出力は %LOCALAPPDATA%\MyDAW-Windows\release（Google ドライブの外）。バージョンは CMakeLists.txt の
-    project(MyDAW VERSION …) から取る。GitHub への公開（タグと Releases）は scripts/make-release.ps1 で行う。
+    project(MyDAW VERSION …) と、ビルドした日時（exe が表示するもの。例 4.0.2.20261218.2110）から取る。GitHub への公開（タグと Releases）は scripts/make-release.ps1 で行う。
 
 .EXAMPLE
     ./scripts/make-installer.ps1
@@ -36,6 +36,11 @@ Write-Host "MyDAW $Version"
 if (-not $NoBuild) {
     & (Join-Path $PSScriptRoot 'build.ps1') -Config Release -BuildDir $BuildDir -Test
 }
+# The version with the build time that the exe shows (cmake/WriteBuildStamp.cmake), e.g.
+# 4.0.2.20261218.2110: the names of the installer and the zip.
+$FullVersion = & (Join-Path $PSScriptRoot 'get-build-version.ps1') -BuildDir $BuildDir
+if (-not $FullVersion.StartsWith("$Version.")) { throw "ビルドのバージョン（$FullVersion）が CMakeLists.txt（$Version）と合いません。ビルドし直してください。" }
+Write-Host "MyDAW $FullVersion"
 $artefacts = Join-Path $BuildDir 'MyDAW_artefacts\Release'
 $icon = Join-Path $BuildDir 'MyDAW_artefacts\JuceLibraryCode\icon.ico'
 foreach ($required in @('MyDAW.exe', 'libmp3lame.dll', 'LAME-COPYING.txt')) {
@@ -70,9 +75,9 @@ if ($LASTEXITCODE -ne 0) { throw '日本語訳のない文字列があります�
 $iscc = @("${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe", "$env:ProgramFiles\Inno Setup 6\ISCC.exe",
           "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe") | Where-Object { Test-Path $_ } | Select-Object -First 1
 if (-not $iscc) { throw 'Inno Setup 6 が見つかりません（https://jrsoftware.org/isinfo.php）。' }
-& $iscc /Q "/DAppVersion=$Version" "/DStageDir=$stage" "/DOutputDir=$OutputDir" "/DSetupIcon=$icon" (Join-Path $ProjectDir 'installer\MyDAW.iss')
+& $iscc /Q "/DAppVersion=$Version" "/DDisplayVersion=$FullVersion" "/DStageDir=$stage" "/DOutputDir=$OutputDir" "/DSetupIcon=$icon" (Join-Path $ProjectDir 'installer\MyDAW.iss')
 if ($LASTEXITCODE -ne 0) { throw 'インストーラーのコンパイルに失敗しました。' }
-Write-Host "Installer: $(Join-Path $OutputDir "MyDAW-$Version-Setup.exe")"
+Write-Host "Installer: $(Join-Path $OutputDir "MyDAW-$FullVersion-Setup.exe")"
 
 # 5. The complete source.
-& (Join-Path $PSScriptRoot 'make-source-zip.ps1') -Version $Version -OutputDir $OutputDir -BuildDir $BuildDir
+& (Join-Path $PSScriptRoot 'make-source-zip.ps1') -Version $FullVersion -OutputDir $OutputDir -BuildDir $BuildDir

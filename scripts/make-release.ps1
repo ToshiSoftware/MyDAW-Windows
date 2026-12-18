@@ -1,14 +1,14 @@
 ﻿<#
 .SYNOPSIS
-    いまのコミットを GitHub の Release（タグ v<バージョン>）として公開する。
+    いまのコミットを GitHub の Release（タグ v<バージョン>.<ビルド日時>。例 v4.0.2.20261218.2110）として公開する。
 
 .DESCRIPTION
     Mac 版の scripts/make-release.sh と同じ役目。
     1. 作業フォルダーにコミットしていない変更がなく、いまのコミットが GitHub（origin）に push 済みかを確かめる
     2. scripts/make-installer.ps1 でビルド、テスト、検査、インストーラー、完全なソースの zip を作る
        （-NoBuild でビルドとテストを省く）
-    3. gh release create で、タグ v<バージョン> をいまのコミットに付け、
-       MyDAW-<バージョン>-Setup.exe、MyDAW-<バージョン>-source.zip と、操作マニュアルの PDF
+    3. gh release create で、タグ v<バージョン>.<ビルド日時>（MyDAW の画面に出るもの。scripts/get-build-version.ps1）をいまのコミットに付け、
+       MyDAW-<バージョン>.<ビルド日時>-Setup.exe、MyDAW-<バージョン>.<ビルド日時>-source.zip と、操作マニュアルの PDF
        （docs/manual/OperationManual_jp.pdf・_en.pdf。scripts/make-manual.ps1 で作ってコミットしておく）を添付する
     リリースノートは英語で、ASIO のロゴと商標の表記を入れる（Steinberg ASIO Usage Guidelines）。
     GitHub CLI（gh）でログインしておくこと。-Draft で下書きとして作る（下書きにはまだタグがないので、
@@ -36,13 +36,12 @@ Invoke-Git fetch -q origin | Out-Null
 $head = Invoke-Git rev-parse HEAD
 if (-not (Invoke-Git branch -r --contains $head)) { throw 'いまのコミットが GitHub にありません。先に git push してください。' }
 
-$cmakeLists = Get-Content (Join-Path $ProjectDir 'CMakeLists.txt') -Raw
-if ($cmakeLists -notmatch 'project\(MyDAW VERSION (\d+\.\d+\.\d+)') { throw 'CMakeLists.txt からバージョンを読めません。' }
-$Version = $Matches[1]
-$Tag = "v$Version"
-
 # 2. Installer and complete source.
 & (Join-Path $PSScriptRoot 'make-installer.ps1') -NoBuild:$NoBuild -OutputDir $OutputDir
+# The version with the build time, as MyDAW shows it (e.g. 4.0.2.20261218.2110), as the Mac
+# version's releases carry theirs: the tag, the title and the file names.
+$Version = & (Join-Path $PSScriptRoot 'get-build-version.ps1')
+$Tag = "v$Version"
 $manualDir = Join-Path $ProjectDir 'docs\manual'
 $assets = @((Join-Path $OutputDir "MyDAW-$Version-Setup.exe"), (Join-Path $OutputDir "MyDAW-$Version-source.zip"),
             (Join-Path $manualDir 'OperationManual_en.pdf'), (Join-Path $manualDir 'OperationManual_jp.pdf'))
