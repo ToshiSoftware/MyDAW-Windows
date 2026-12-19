@@ -249,6 +249,8 @@ target_sources(MyDAW PRIVATE
     Source/Views/TransportBar.h
     Source/Views/TunerWindow.cpp
     Source/Views/TunerWindow.h
+    Source/Views/UpdateNotice.cpp
+    Source/Views/UpdateNotice.h
     Source/Views/VolumeAutomationLane.cpp
     Source/Views/VolumeAutomationLane.h
     Source/Views/WaveformCache.cpp

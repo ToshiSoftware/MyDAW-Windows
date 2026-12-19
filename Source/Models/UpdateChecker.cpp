@@ -5,6 +5,7 @@
 #include "../AppInfo.h"
 #include "AppSettings.h"
 #include "Localization.h"
+#include "../Views/UpdateNotice.h"
 
 #include <atomic>
 #include <thread>
@@ -20,7 +21,7 @@ constexpr const char* releaseNotesEnglish = "https://github.com/ToshiSoftware/My
 constexpr const char* testVersionArgument = "-UpdateCheckTestVersion";
 constexpr juce::int64 checkIntervalMs = 24 * 60 * 60 * 1000;
 constexpr int launchDelayMs = 5000;      // lets the start screen and the plug-in scan come up first
-constexpr int modalRetryMs = 2000;
+constexpr int retryMs = 2000;
 
 std::atomic<bool> checking { false };
 
@@ -113,12 +114,22 @@ juce::MessageBoxOptions baseOptions (juce::Component* parent)
     return options;
 }
 
+juce::String releaseNotesUrl()
+{
+    return Localization::current() == AppLanguage::japanese ? releaseNotesJapanese : releaseNotesEnglish;
+}
+
+juce::String newVersionMessage (const Release& release)
+{
+    return trFormat ("Latest version: %@\nYour version: %@", { withoutV (release.tag), currentVersion() })
+         + "\n\n"
+         + tr ("Download the installer (Setup.exe) from the release page and run it. It replaces your MyDAW with the new version; your projects and settings are kept.");
+}
+
+/** The menu command's notice: an alert, as the user has just asked. */
 void showNewVersion (juce::Component::SafePointer<juce::Component> parent, Release release)
 {
-    const auto latest = withoutV (release.tag);
-    const auto message = trFormat ("Latest version: %@\nYour version: %@", { latest, currentVersion() })
-                       + "\n\n"
-                       + tr ("Download the installer (Setup.exe) from the release page and run it. It replaces your MyDAW with the new version; your projects and settings are kept.");
+    const auto message = newVersionMessage (release);
     const auto options = baseOptions (parent.getComponent())
                              .withIconType (juce::MessageBoxIconType::InfoIcon)
                              .withTitle (tr ("A new version of MyDAW is available."))
@@ -136,21 +147,19 @@ void showNewVersion (juce::Component::SafePointer<juce::Component> parent, Relea
         else if (result == 2)
         {
             // Keep the notice up, so the download page can still be opened after reading.
-            openUrl (Localization::current() == AppLanguage::japanese ? releaseNotesJapanese : releaseNotesEnglish);
+            openUrl (releaseNotesUrl());
             showNewVersion (parent, release);
         }
     });
 }
 
-void showResult (juce::Component::SafePointer<juce::Component> parent, const Release& release, bool quietIfLatest)
+void showResult (juce::Component::SafePointer<juce::Component> parent, const Release& release)
 {
     if (isNewer (release.tag, currentVersion()))
     {
         showNewVersion (parent, release);
         return;
     }
-    if (quietIfLatest)
-        return;
     const auto options = baseOptions (parent.getComponent())
                              .withIconType (juce::MessageBoxIconType::InfoIcon)
                              .withTitle (tr ("You are using the latest version."))
@@ -180,15 +189,20 @@ void recordCheck()
     AppSettings::get().properties().setValue (AppSettings::updateCheckLastDateKey, juce::Time::currentTimeMillis());
 }
 
-/** Shows the launch notice once no other dialog is up. */
-void showWhenNoModal (juce::Component::SafePointer<juce::Component> parent, Release release)
+/** The launch notice, once MyDAW is the foreground app and no dialog is up,
+    so it is seen and does not land on top of something else. */
+void showLaunchNoticeWhenReady (juce::Component::SafePointer<juce::Component> parent, Release release)
 {
-    if (juce::Component::getCurrentlyModalComponent() != nullptr)
+    if (parent == nullptr)
+        return;
+    if (! juce::Process::isForegroundProcess() || juce::Component::getCurrentlyModalComponent() != nullptr)
     {
-        juce::Timer::callAfterDelay (modalRetryMs, [parent, release] { showWhenNoModal (parent, release); });
+        juce::Timer::callAfterDelay (retryMs, [parent, release] { showLaunchNoticeWhenReady (parent, release); });
         return;
     }
-    showResult (parent, release, true);
+    UpdateNotice::show (*parent, tr ("A new version of MyDAW is available."), newVersionMessage (release),
+                        [release] { openUrl (release.pageUrl); },
+                        [] { openUrl (releaseNotesUrl()); });
 }
 
 /** "4.1.20261218.2156" → release {4, 1} and build "20261218.2156". */
@@ -241,7 +255,7 @@ void checkForUpdates (juce::Component* parentComponent)
             return;
         }
         recordCheck();
-        showResult (parent, release, false);
+        showResult (parent, release);
     });
 }
 
@@ -262,7 +276,8 @@ void checkAtLaunchIfDue (juce::Component* parentComponent)
             if (! release.ok)
                 return;
             recordCheck();
-            showWhenNoModal (parent, release);
+            if (isNewer (release.tag, currentVersion()))
+                showLaunchNoticeWhenReady (parent, release);
         });
     });
 }

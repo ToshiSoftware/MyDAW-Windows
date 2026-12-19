@@ -12,7 +12,7 @@ Released: 2026-12-18
 - The version is shown with the build date and time (e.g. 4.1.20261218.2156) on the start screen and in About, as in the Mac version. Release tags and file names carry the same version.
 - Waveforms zoomed in to the maximum are drawn from the audio samples themselves instead of stretched peaks, as in the Mac version.
 - MIDI clips can be made without recording: double-click an empty part of an instrument track to make an empty one-bar clip at that bar and open it in the piano roll. In the piano roll, double-clicking outside the clip (the shaded part) opens the clip there, or makes a new one.
-- Help > Check for Updates… looks for a newer version on GitHub. MyDAW also checks once a day at launch and speaks up only when a new version is out. The notice opens these release notes and the download page.
+- Help > Check for Updates… looks for a newer version on GitHub. MyDAW also checks once a day at launch and speaks up only when a new version is out. The notice opens these release notes and the download page. At launch it appears at the top of the main window and does not block MyDAW: you can keep working or quit while it is shown.
 
 ## Changes in 4.0.1 and 4.0.2
 

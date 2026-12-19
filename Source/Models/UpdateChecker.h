@@ -10,7 +10,11 @@
 // user runs the new Setup.exe from the page.
 //
 // MyDAW also checks by itself once a day at launch and speaks up only when
-// there is a newer version (no "latest" or error messages then).
+// there is a newer version (no "latest" or error messages then). That notice
+// is UpdateNotice, a panel inside the main window that is not modal, shown
+// only while MyDAW is the foreground app: a modal alert raised behind another
+// app sat unseen and blocked everything, quitting included (seen on the Mac,
+// 2026-12-19).
 //
 // Testing: a stand-in for the app's own version, with which the launch check
 // runs at every launch:
