@@ -209,6 +209,8 @@ target_sources(MyDAW PRIVATE
     Source/Models/RecentProjects.h
     Source/Models/Resources.cpp
     Source/Models/Resources.h
+    Source/Models/UpdateChecker.cpp
+    Source/Models/UpdateChecker.h
     Source/Platform/ProcessUtils.cpp
     Source/Platform/ProcessUtils.h
     Source/Views/AboutDialog.cpp

@@ -6,6 +6,7 @@
 #include "../AppInfo.h"
 #include "../Models/Localization.h"
 #include "../Models/PianoRollController.h"
+#include "../Models/UpdateChecker.h"
 #include "../Platform/ProcessUtils.h"
 #include "AboutDialog.h"
 #include "MasterExportDialog.h"
@@ -230,7 +231,7 @@ void MainDAWView::getAllCommands (juce::Array<juce::CommandID>& ids)
 {
     ids.addArray ({ newProject, openProject, saveProject, saveProjectAs, importMidi, exportMix,
                     optimizeRecordings, moveUnusedRecordings, settings, exitApp,
-                    undoClipEdit, redoClipEdit, help, about, playStop, recordStart, rewind,
+                    undoClipEdit, redoClipEdit, help, checkForUpdates, about, playStop, recordStart, rewind,
                     cutClips, copyClips, pasteClips, selectAllClips, splitClips, duplicateClips, muteClips,
                     deleteClips, clearSelection, mergeClips });
 }
@@ -350,6 +351,9 @@ void MainDAWView::getCommandInfo (juce::CommandID id, juce::ApplicationCommandIn
             info.setInfo (tr ("MyDAW Help"), {}, "Help", 0);
             info.addDefaultKeypress (juce::KeyPress::F1Key, ModifierKeys::noModifiers);
             break;
+        case checkForUpdates:
+            info.setInfo (tr ("Check for Updates…"), {}, "Help", 0);
+            break;
         case about:
             info.setInfo (tr ("About MyDAW"), {}, "Help", 0);
             break;
@@ -455,6 +459,9 @@ bool MainDAWView::perform (const InvocationInfo& invocation)
                 juce::URL (japanese ? AppInfo::manualUrlJapanese : AppInfo::manualUrlEnglish).launchInDefaultBrowser();
             return true;
         }
+        case checkForUpdates:
+            UpdateChecker::checkForUpdates (this);
+            return true;
         case about:
             AboutDialog::show (this);
             return true;
@@ -497,6 +504,7 @@ juce::PopupMenu MainDAWView::getMenuForIndex (int index, const juce::String&)
             break;
         case 2:
             menu.addCommandItem (&commands, help);
+            menu.addCommandItem (&commands, checkForUpdates);
             menu.addSeparator();
             menu.addCommandItem (&commands, about);
             break;

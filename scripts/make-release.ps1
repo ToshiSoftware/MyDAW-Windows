@@ -11,6 +11,8 @@
        MyDAW-<バージョン>.<ビルド日時>-Setup.exe、MyDAW-<バージョン>.<ビルド日時>-source.zip と、操作マニュアルの PDF
        （docs/manual/OperationManual_jp.pdf・_en.pdf。scripts/make-manual.ps1 で作ってコミットしておく）を添付する
     リリースノートは英語で、ASIO のロゴと商標の表記を入れる（Steinberg ASIO Usage Guidelines）。
+    変更点は書かず、ReleaseNotes_en.md・ReleaseNotes_jp.md（全バージョンの変更点。ヘルプ → アップデートを確認… からも開く）
+    へのリンクだけを付ける。ReleaseNotes_en.md の最初の見出し「## Changes in X.Y (Latest)」の X.Y がバージョンと合わないときは止まる。
     GitHub CLI（gh）でログインしておくこと。-Draft で下書きとして作る（下書きにはまだタグがないので、
     公開は GitHub の画面か、gh api の PATCH repos/<repo>/releases/<id> で draft=false にする）。
 
@@ -47,6 +49,15 @@ $assets = @((Join-Path $OutputDir "MyDAW-$Version-Setup.exe"), (Join-Path $Outpu
             (Join-Path $manualDir 'OperationManual_en.pdf'), (Join-Path $manualDir 'OperationManual_jp.pdf'))
 foreach ($asset in $assets) { if (-not (Test-Path $asset)) { throw "見つかりません: $asset" } }
 
+# ReleaseNotes_en.md must have the latest version on top.
+$releaseVersion = $Version -replace '\.\d{8}\.\d{4}$', ''
+$latestHeading = $null
+foreach ($line in [IO.File]::ReadAllLines((Join-Path $ProjectDir 'ReleaseNotes_en.md'), [Text.Encoding]::UTF8)) {
+    if ($line -match '^## (Changes in .+?)(?: \(Latest\))?$') { $latestHeading = $Matches[1]; break }
+}
+if ($latestHeading -ne "Changes in $releaseVersion") { throw "ReleaseNotes_en.md の最初の見出し「$latestHeading」がバージョン $Version と合いません。" }
+$releaseNotesLinks = "Release notes: [English](https://github.com/$Repository/blob/main/ReleaseNotes_en.md) / [日本語](https://github.com/$Repository/blob/main/ReleaseNotes_jp.md)"
+
 # 3. The release.
 $logo = "https://raw.githubusercontent.com/$Repository/$Tag/ThirdParty/ASIOSDK/Steinberg%20ASIO%20Logo%20Artwork/ASIO-compatible-logo-Steinberg-TM-BW.png"
 $notes = @"
@@ -57,6 +68,8 @@ MyDAW $Version for Windows (64-bit Windows 10 or 11):
 - ``OperationManual_en.pdf`` / ``OperationManual_jp.pdf``: the operation manual in English / Japanese. The installer also installs it: in MyDAW, choose Help → MyDAW Help (F1).
 
 The installer is not code-signed, so Windows SmartScreen may warn when you run it: choose "More info" → "Run anyway".
+
+$releaseNotesLinks
 
 Operation Manuals:
 

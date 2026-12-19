@@ -52,3 +52,6 @@
 /* Recording files (phase 8): the Mac strings name ⌘Z */
 "The project will be saved before proceeding.\nThe last recording clip move cannot be undone (Ctrl+Z)." = "実行前にプロジェクトを保存します。\n直前の録音クリップの移動は、取り消せません（Ctrl+Z）。";
 "%lld bytes" = "%lld バイト";
+
+/* Check for Updates (Help menu) */
+"Download the installer (Setup.exe) from the release page and run it. It replaces your MyDAW with the new version; your projects and settings are kept." = "リリースのページからインストーラー（Setup.exe）をダウンロードして実行してください。今の MyDAW が新しいバージョンに置き換わります。プロジェクトや設定はそのまま残ります。";

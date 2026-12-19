@@ -21,6 +21,7 @@
 #include "Models/Localization.h"
 #include "Models/ProjectState.h"
 #include "Models/RecentProjects.h"
+#include "Models/UpdateChecker.h"
 #include "Platform/ProcessUtils.h"
 
 #include <juce_gui_extra/juce_gui_extra.h>
@@ -97,6 +98,8 @@ public:
         const auto file = projectFileIn (parseCommandLine (commandLine));
         if (file != juce::File())
             projectState->loadProject (file);
+
+        mydaw::UpdateChecker::checkAtLaunchIfDue (mainWindow->getContentComponent());
     }
 
     void shutdown() override

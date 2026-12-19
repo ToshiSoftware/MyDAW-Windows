@@ -45,6 +45,7 @@ public:
         undoClipEdit,
         redoClipEdit,
         help,
+        checkForUpdates,
         about,
         playStop,
         recordStart,
