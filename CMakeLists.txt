@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.22)
 
-project(MyDAW VERSION 4.1 LANGUAGES C CXX)
+project(MyDAW VERSION 5.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -132,6 +132,8 @@ set(MYDAW_MODEL_SOURCES
     Source/Models/ExportEncoder.h
     Source/Models/RecordingOptimizer.cpp
     Source/Models/RecordingOptimizer.h
+    Source/Models/ChordTrack.cpp
+    Source/Models/ChordTrack.h
 )
 
 # The built-in effects' DSP (juce_core only): shared by the app and the tests.
@@ -169,6 +171,39 @@ target_sources(MyDAW PRIVATE
     Source/BuiltIn/Editor/MaximizerEditor.cpp
     Source/BuiltIn/Editor/MyFXEditor.cpp
     Source/BuiltIn/Editor/MyFXEditor.h
+    Source/Chat/ChatCenter.cpp
+    Source/Chat/ChatCenter.h
+    Source/Chat/ChatHistory.cpp
+    Source/Chat/ChatHistory.h
+    Source/Chat/ChatItem.h
+    Source/Chat/ChatPanel.cpp
+    Source/Chat/ChatPanel.h
+    Source/Chat/ClaudeLocator.cpp
+    Source/Chat/ClaudeLocator.h
+    Source/Chat/ClaudeProcess.cpp
+    Source/Chat/ClaudeProcess.h
+    Source/Control/AnalyzeViewCommands.cpp
+    Source/Control/AudioAnalysis.cpp
+    Source/Control/AudioAnalysis.h
+    Source/Control/AutomationCommands.cpp
+    Source/Control/ChordCommands.cpp
+    Source/Control/ClipCommands.cpp
+    Source/Control/CommandHelpers.h
+    Source/Control/CommandRegistry.cpp
+    Source/Control/CommandRegistry.h
+    Source/Control/ControlCenter.cpp
+    Source/Control/ControlCenter.h
+    Source/Control/ControlProtocol.cpp
+    Source/Control/ControlProtocol.h
+    Source/Control/ControlReferences.cpp
+    Source/Control/ControlReferences.h
+    Source/Control/ControlServer.cpp
+    Source/Control/ControlServer.h
+    Source/Control/ExportCommands.cpp
+    Source/Control/MIDICommands.cpp
+    Source/Control/PluginCommands.cpp
+    Source/Control/TrackCommands.cpp
+    Source/Control/TransportCommands.cpp
     Source/Main.cpp
     Source/MainWindow.cpp
     Source/MainWindow.h
@@ -195,6 +230,8 @@ target_sources(MyDAW PRIVATE
     Source/Models/Localization.h
     Source/Models/ProjectState.cpp
     Source/Models/ProjectState.h
+    Source/Models/ProjectStateChordTrack.cpp
+    Source/Models/ProjectStateControl.cpp
     Source/Models/ProjectStateEditing.cpp
     Source/Models/ProjectStateExport.cpp
     Source/Models/ProjectStateFiles.cpp
@@ -219,6 +256,8 @@ target_sources(MyDAW PRIVATE
     Source/Views/ArrangerView.h
     Source/Views/AudioLoadIndicator.cpp
     Source/Views/AudioLoadIndicator.h
+    Source/Views/ChordLane.cpp
+    Source/Views/ChordLane.h
     Source/Views/MIDIInputIndicator.h
     Source/Views/ColourPalette.cpp
     Source/Views/ColourPalette.h
@@ -285,6 +324,23 @@ target_compile_definitions(MyDAW PRIVATE
     JUCE_PLUGINHOST_AU=0
     JUCE_PLUGINHOST_LADSPA=0
 )
+
+# The relay between AI clients and MyDAW (Tools/mydaw-mcp; external control):
+# a console program next to MyDAW.exe, juce_core only.
+juce_add_console_app(MyDAWRelay PRODUCT_NAME "mydaw-mcp" VERSION ${PROJECT_VERSION})
+target_sources(MyDAWRelay PRIVATE Tools/mydaw-mcp/Main.cpp)
+# PRODUCT_NAME does not name a console app's file: set it here.
+set_target_properties(MyDAWRelay PROPERTIES OUTPUT_NAME "mydaw-mcp")
+target_compile_definitions(MyDAWRelay PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0)
+if(MSVC)
+    target_compile_options(MyDAWRelay PRIVATE /utf-8)
+endif()
+target_link_libraries(MyDAWRelay PRIVATE juce::juce_core
+    PUBLIC juce::juce_recommended_config_flags juce::juce_recommended_warning_flags)
+add_dependencies(MyDAW MyDAWRelay)
+add_custom_command(TARGET MyDAW POST_BUILD
+    COMMAND "${CMAKE_COMMAND}" -E copy_if_different "$<TARGET_FILE:MyDAWRelay>" "$<TARGET_FILE_DIR:MyDAW>"
+    COMMENT "Copying mydaw-mcp.exe next to MyDAW.exe")
 
 if(MYDAW_ENABLE_ASIO)
     if(NOT EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/ThirdParty/ASIOSDK/common/asio.h")

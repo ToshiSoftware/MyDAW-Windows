@@ -21,6 +21,9 @@
 // rubber band (Shift adds); Ctrl-drag selects a time range. Right-click opens
 // the clip or range menu. A WAV file dropped on a lane is imported.
 //
+// Chord track (V5.0): its row (ChordLane) sits under the ruler, outside the
+// vertical scroll; the "+" menu adds it (one per project).
+//
 // Volume automation: a track's [A] line lies over its lane; the master's has a
 // lane of its own under the tracks while the master's [A] is on.
 //
@@ -34,6 +37,7 @@
 
 #include "../Audio/AudioEngine.h"
 #include "../Models/ProjectState.h"
+#include "ChordLane.h"
 #include "FolderHeader.h"
 #include "Theme.h"
 #include "TrackHeader.h"
@@ -102,6 +106,8 @@ private:
     std::unique_ptr<DropOverlay> dropOverlay;
     std::unique_ptr<MasterLane> masterLane;
     bool masterLaneShown = false;
+    std::unique_ptr<ChordLane> chordLane;
+    bool chordLaneShown = false;
     bool masterLaneCollapsed = false;   // folded to a track's smallest height; an app setting
     void setMasterLaneCollapsed (bool shouldCollapse);
     std::vector<std::unique_ptr<juce::Component>> headers;   // TrackHeader or FolderHeader, one per row

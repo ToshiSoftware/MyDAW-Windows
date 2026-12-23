@@ -55,3 +55,15 @@
 
 /* Check for Updates (Help menu) */
 "Download the installer (Setup.exe) from the release page and run it. It replaces your MyDAW with the new version; your projects and settings are kept." = "リリースのページからインストーラー（Setup.exe）をダウンロードして実行してください。今の MyDAW が新しいバージョンに置き換わります。プロジェクトや設定はそのまま残ります。";
+
+/* External control (AI) and the chat (V5.0): the Mac strings name this Mac, Terminal and ⌘ keys */
+"Lets AI assistants such as Claude operate MyDAW. Commands come only from programs on this PC. The AI lamp in the transport bar lights while commands arrive." = "Claude などの AI アシスタントから MyDAW を操作できるようにします。操作を受け付けるのはこの PC のプログラムからだけです。操作を受けている間、トランスポートバーの AI ランプが点灯します。";
+"The built-in chat also runs commands (Bash, PowerShell) and reads, writes and edits files without asking. Claude can then delete or overwrite files on this PC on its own: turn this on only if you accept that." = "内蔵チャットが、コマンド（Bash、PowerShell）の実行や、ファイルの読み書き・編集も確認せずに行います。Claude が自分の判断でこの PC のファイルを削除したり上書きしたりできるようになるため、それを承知のうえでオンにしてください。";
+"Only needed to use MyDAW from Claude Code outside MyDAW (a terminal, VS Code and so on); the built-in chat does not need it. Copies the command that registers MyDAW with Claude Code: paste it in PowerShell and run it once." = "MyDAW の外の Claude Code（ターミナルや VS Code など）から MyDAW を操作するときだけ使います。内蔵チャットには不要です。MyDAW を Claude Code に登録するコマンドをコピーするので、PowerShell に貼り付けて一度だけ実行してください。";
+"Copied. Paste it in PowerShell." = "コピーしました。PowerShell に貼り付けてください。";
+"Chat with Claude (Ctrl+Shift+C)" = "Claude とチャット（Ctrl+Shift+C）";
+"Chat with Claude" = "Claude とチャット";
+"Smaller Text" = "文字を小さく";
+"Larger Text" = "文字を大きく";
+"In PowerShell:" = "PowerShell で：";
+"Open PowerShell" = "PowerShell を開く";

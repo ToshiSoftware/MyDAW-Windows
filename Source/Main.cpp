@@ -22,6 +22,8 @@
 #include "Models/ProjectState.h"
 #include "Models/RecentProjects.h"
 #include "Models/UpdateChecker.h"
+#include "Chat/ChatCenter.h"
+#include "Control/ControlCenter.h"
 #include "Platform/ProcessUtils.h"
 
 #include <juce_gui_extra/juce_gui_extra.h>
@@ -89,6 +91,11 @@ public:
         audio = std::make_unique<mydaw::AudioDeviceService>();
         recentProjects = std::make_unique<mydaw::RecentProjects>();
         projectState = std::make_unique<mydaw::ProjectState> (*audio, *recentProjects);
+        // External control (AI): listens only when turned on in Settings. Before
+        // the main window, whose transport bar shows its lamp.
+        controlCenter = std::make_unique<mydaw::control::ControlCenter> (*projectState);
+        // The built-in chat (runs the user's Claude Code when a message is sent).
+        chatCenter = std::make_unique<mydaw::ChatCenter> (*projectState);
         mainWindow = std::make_unique<mydaw::MainWindow> (*audio, *projectState, *recentProjects);
         splash = nullptr;
 
@@ -106,7 +113,14 @@ public:
     {
         if (scanChild)
             return;
+        // No more commands and no Claude Code, then the views, then the rest.
+        if (controlCenter != nullptr)
+            controlCenter->shutdown();
+        if (chatCenter != nullptr)
+            chatCenter->shutdown();
         mainWindow = nullptr;
+        chatCenter = nullptr;
+        controlCenter = nullptr;
         projectState = nullptr;   // stops the engine
         mydaw::TrackStreamer::instance().shutdown();
         mydaw::WaveformCache::instance().shutdown();
@@ -151,6 +165,8 @@ private:
     std::unique_ptr<mydaw::RecentProjects> recentProjects;
     std::unique_ptr<mydaw::ProjectState> projectState;
     std::unique_ptr<mydaw::MainWindow> mainWindow;
+    std::unique_ptr<mydaw::control::ControlCenter> controlCenter;
+    std::unique_ptr<mydaw::ChatCenter> chatCenter;
     bool quitQuestionShown = false;
     bool scanChild = false;
 };

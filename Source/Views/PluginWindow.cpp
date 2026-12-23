@@ -59,11 +59,24 @@ PluginWindows::PluginWindows (ProjectState& s, juce::ApplicationCommandManager& 
 {
     state.addChangeListener (this);
     state.onOpenPluginUI = [this] (const juce::String& id) { open (id); };
+    state.onClosePluginUI = [this] (const juce::String& id)
+    {
+        auto found = windows.find (id);
+        if (found != windows.end() && found->second != nullptr && found->second->isVisible())
+            found->second->closeButtonPressed();
+    };
+    state.isPluginUIOpen = [this] (const juce::String& id)
+    {
+        auto found = windows.find (id);
+        return found != windows.end() && found->second != nullptr && found->second->isVisible();
+    };
 }
 
 PluginWindows::~PluginWindows()
 {
     state.onOpenPluginUI = nullptr;
+    state.onClosePluginUI = nullptr;
+    state.isPluginUIOpen = nullptr;
     state.removeChangeListener (this);
     windows.clear();
 }

@@ -4,7 +4,21 @@
 
 Download: [Releases](https://github.com/ToshiSoftware/MyDAW-Windows/releases) (`MyDAW-<version>-Setup.exe`) · Mac version: [MyDAW](https://github.com/ToshiSoftware/MyDAW)
 
-## Changes in 4.1 (Latest)
+## Changes in 5.0 (Latest)
+
+Released: 2026-12-23
+
+- New: a chat with Claude, the AI, built into MyDAW. Click the chat button at the right end of the transport bar (Ctrl+Shift+C) and ask in plain words, for example "Put test.wav on Audio 1 at bar 9" or "Set the tempo to 100", and Claude operates MyDAW. It uses Claude Code with your own Claude plan (Pro, Max, Team or Enterprise); MyDAW charges nothing. The chat can be shown over the window, as a panel at its right or as a separate window. Past conversations are kept, and the text size can be changed.
+- New: external control. With **Accept commands from AI and other programs** turned on in Settings (off at first), Claude and other programs on this PC can operate almost every MyDAW function: tracks, the mixer, audio and MIDI clips, notes, tempo and time signature, plug-ins and their settings, volume automation, export, and loudness measurement. An **AI** lamp in the transport bar lights while commands arrive. MyDAW shows no dialogs for these commands; Claude asks you in the chat before anything hard to undo. Clip, MIDI and automation edits can be undone with Ctrl+Z.
+- Claude Code in PowerShell or VS Code can also operate MyDAW: copy the registration command in Settings and run it once in PowerShell. Commands go through mydaw-mcp.exe, which is installed with MyDAW.
+- Settings now has two columns (Environment, Audio and Compensation on the left; Other and External Control on the right): with the new External Control items it is still shorter than before.
+- New: a chord track. **+** > **Add Chord Track** adds a row under the ruler for chord names (C, Am7 …), one per project, always in view while the tracks scroll. Double-click to write a one-bar chord; move and resize it like a clip. The AI can write chords too. Chord tracks made in the Mac version open as they are.
+- The ruler's beat numbers (2, 3, 4 …) now sit right above their beat lines, so they stay in place when zoomed out; at a zoom of 25 or less they are left out.
+- Volume automation lines (tracks and MASTER) can now be curved: hold Alt and drag the line between two dots up or down. Right-click a curved line and choose Straighten Curve to make it straight again. The AI can set curves too. Curves drawn in the Mac version open as they are.
+- The AI picks plug-in sounds faster: when a plug-in provides a description of its sounds in `Documents\MyDAW\AIGuides` (what each preset sounds like; for drums, which key plays what), the AI reads it with the preset list.
+- The operation manual has a new chapter, "Operating MyDAW with AI (Claude chat)", and a "Chord track" section.
+
+## Changes in 4.1
 
 Released: 2026-12-18
 

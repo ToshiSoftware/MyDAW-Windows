@@ -5,7 +5,7 @@
 .DESCRIPTION
     1. scripts/build.ps1 -Test で Release をビルドしてテストする（-NoBuild で省略）
     2. 配布するファイルを stage フォルダーに集める:
-       MyDAW.exe、libmp3lame.dll、LAME-COPYING.txt、LICENSE、THIRD_PARTY_NOTICES.md、licenses\、
+       MyDAW.exe、mydaw-mcp.exe、libmp3lame.dll、LAME-COPYING.txt、LICENSE、THIRD_PARTY_NOTICES.md、licenses\、
        操作マニュアルの PDF（docs\manual。scripts/make-manual.ps1 で作っておく）
     3. scripts/check-public.ps1 で、リポジトリと配布するファイルに非公開の名前がないか調べ、
        scripts/check-strings.ps1 で日本語訳の抜けを調べる（どちらも、あれば止まる）
@@ -43,7 +43,7 @@ if (-not $FullVersion.StartsWith("$Version.")) { throw "ビルドのバージョ
 Write-Host "MyDAW $FullVersion"
 $artefacts = Join-Path $BuildDir 'MyDAW_artefacts\Release'
 $icon = Join-Path $BuildDir 'MyDAW_artefacts\JuceLibraryCode\icon.ico'
-foreach ($required in @('MyDAW.exe', 'libmp3lame.dll', 'LAME-COPYING.txt')) {
+foreach ($required in @('MyDAW.exe', 'mydaw-mcp.exe', 'libmp3lame.dll', 'LAME-COPYING.txt')) {
     if (-not (Test-Path (Join-Path $artefacts $required))) { throw "見つかりません: $required（scripts/build.ps1 を実行してください）" }
 }
 
@@ -51,7 +51,7 @@ foreach ($required in @('MyDAW.exe', 'libmp3lame.dll', 'LAME-COPYING.txt')) {
 $stage = Join-Path $OutputDir 'stage'
 if (Test-Path $stage) { Remove-Item -Recurse -Force $stage -Confirm:$false }
 New-Item -ItemType Directory -Force $stage, (Join-Path $stage 'licenses') | Out-Null
-Copy-Item (Join-Path $artefacts 'MyDAW.exe'), (Join-Path $artefacts 'libmp3lame.dll'), (Join-Path $artefacts 'LAME-COPYING.txt') $stage
+Copy-Item (Join-Path $artefacts 'MyDAW.exe'), (Join-Path $artefacts 'mydaw-mcp.exe'), (Join-Path $artefacts 'libmp3lame.dll'), (Join-Path $artefacts 'LAME-COPYING.txt') $stage
 Copy-Item (Join-Path $ProjectDir 'LICENSE'), (Join-Path $ProjectDir 'THIRD_PARTY_NOTICES.md') $stage
 Copy-Item (Join-Path $ProjectDir 'licenses\*') (Join-Path $stage 'licenses')
 # The manual PDFs that F1 opens. They are made from the HTML beside them; warn when one looks older.

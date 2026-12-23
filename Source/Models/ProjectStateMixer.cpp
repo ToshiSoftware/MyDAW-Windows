@@ -426,9 +426,44 @@ std::optional<juce::String> ProjectState::addVolumeAutomationPoint (const juce::
     point.time = time;
     point.level = VolumeAutomationScale::levelAt (time, *points);
     auto at = std::find_if (points->begin(), points->end(), [&] (const VolumeAutomationPoint& p) { return p.time > time; });
-    points->insert (at, point);
+    const auto index = (size_t) (at - points->begin());
+    // Inside a curved segment: both halves keep the curve's shape.
+    if (index > 0 && index < points->size() && (*points)[index - 1].curve != 0.0)
+    {
+        auto& before = (*points)[index - 1];
+        const double span = (*points)[index].time - before.time;
+        if (span > 0.0)
+        {
+            const auto [first, second] = VolumeAutomationScale::splitCurve (before.curve, (time - before.time) / span);
+            before.curve = first;
+            point.curve = second;
+        }
+    }
+    points->insert (points->begin() + (std::ptrdiff_t) index, point);
     automationChanged();
     return point.id;
+}
+
+void ProjectState::setVolumeAutomationCurve (const juce::String& ownerID, const juce::String& pointID, double curve)
+{
+    auto* points = volumeAutomationPoints (ownerID);
+    if (points == nullptr)
+        return;
+    auto it = std::find_if (points->begin(), points->end(), [&] (const VolumeAutomationPoint& p) { return p.id == pointID; });
+    if (it == points->end())
+        return;
+    curve = VolumeAutomationScale::clampedCurve (curve);
+    if (it->curve == curve)
+        return;
+    it->curve = curve;
+    automationChanged();
+}
+
+void ProjectState::straightenVolumeAutomationCurve (const juce::String& ownerID, const juce::String& pointID)
+{
+    beginClipEdit();
+    setVolumeAutomationCurve (ownerID, pointID, 0.0);
+    endClipEdit();
 }
 
 void ProjectState::moveVolumeAutomationPoint (const juce::String& ownerID, const juce::String& pointID, double time, double level)

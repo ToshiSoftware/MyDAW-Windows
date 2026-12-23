@@ -331,7 +331,7 @@ bool sameAutomation (const std::vector<VolumeAutomationPoint>& a, const std::vec
 {
     return a.size() == b.size()
         && std::equal (a.begin(), a.end(), b.begin(), [] (const VolumeAutomationPoint& x, const VolumeAutomationPoint& y)
-                       { return x.id == y.id && x.time == y.time && x.level == y.level; });
+                       { return x.id == y.id && x.time == y.time && x.level == y.level && x.curve == y.curve; });
 }
 } // namespace ClipEdit
 } // namespace mydaw

@@ -29,11 +29,13 @@ Sample song projects are on the Releases page of the Mac version: https://github
 - Recording to 24-bit WAV with latency compensation, punch in/out, rollback recording, metronome and input monitoring
 - Arranger: clip move, trim, gain, fades, split, duplicate, normalize, reverse, silence trimming, range editing, undo/redo
 - Tracks and folders, track colours, drag-and-drop import of WAV/AIFF
-- Mixer with track, FX and master strips, sends, inserts, meters and volume automation
+- Mixer with track, FX and master strips, sends, inserts, meters and volume automation (with curves)
 - VST3 effects and instruments with latency compensation; plug-in state is saved in the project
 - Built-in effects: MyReverb, MyDelay, MyChorusPan, MyChannelStrip, MyDeEsser, MyMaximizer with its CLASSIC and MODERN modes (same editors and settings as the Mac version)
 - MIDI: instrument tracks, recording from a MIDI keyboard, SMF import, piano roll, drum map, buses and multi-output instruments
 - Tuner (chromatic/guitar, strobe display, calibration)
+- Chord track under the ruler; beat numbers on the ruler
+- AI control: a built-in chat with Claude (through the user's own Claude Code) and external control for AI and other programs on this PC (named pipe, `mydaw-mcp.exe` MCP relay), off by default
 - Master export to WAV (16/24-bit) and MP3, recording-file optimization, moving unused recordings
 - English and Japanese user interface
 

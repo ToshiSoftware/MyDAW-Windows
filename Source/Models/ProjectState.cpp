@@ -270,11 +270,25 @@ bool ProjectState::saveProject()
         createNewProject();
         return false;
     }
+    juce::String error;
+    if (saveProject (error))
+        return true;
+    presentError (error);
+    return false;
+}
+
+bool ProjectState::saveProject (juce::String& error)
+{
+    if (! projectOpen)
+    {
+        error = "This project has no file yet.";
+        return false;
+    }
 
     const auto recordings = recordingsFolder();
     if (! recordings.createDirectory())
     {
-        presentError (trFormat ("Could not prepare project folder: %@", { recordings.getFullPathName() }));
+        error = trFormat ("Could not prepare project folder: %@", { recordings.getFullPathName() });
         return false;
     }
 
@@ -287,7 +301,7 @@ bool ProjectState::saveProject()
     // replaceWithText writes a temporary file and then swaps it in (atomic).
     if (! currentProjectFile.replaceWithText (doc.toJSON(), false, false, nullptr))
     {
-        presentError (trFormat ("Could not save project: %@", { currentProjectFile.getFullPathName() }));
+        error = trFormat ("Could not save project: %@", { currentProjectFile.getFullPathName() });
         return false;
     }
     recentProjects.noteSaved (currentProjectFile);

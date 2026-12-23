@@ -73,7 +73,7 @@ bool sameLine (const std::vector<VolumeAutomationPoint>& a, const std::vector<Vo
     if (a.size() != b.size())
         return false;
     for (size_t i = 0; i < a.size(); ++i)
-        if (a[i].time != b[i].time || a[i].level != b[i].level)
+        if (a[i].time != b[i].time || a[i].level != b[i].level || a[i].curve != b[i].curve)
             return false;
     return true;
 }

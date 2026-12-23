@@ -9,6 +9,7 @@
 #pragma once
 
 #include "../Audio/AudioDeviceService.h"
+#include "../Chat/ChatPanel.h"
 #include "../Models/ProjectState.h"
 #include "../Models/RecentProjects.h"
 #include "ArrangerView.h"
@@ -60,7 +61,8 @@ public:
         muteClips,
         deleteClips,
         clearSelection,
-        mergeClips
+        mergeClips,
+        toggleChat   // Ctrl+Shift+C
     };
 
     MainDAWView (AudioDeviceService& audio, ProjectState& state, RecentProjects& recent);
@@ -102,6 +104,11 @@ private:
     std::unique_ptr<PluginWindows> pluginWindows;
     std::unique_ptr<TunerHost> tuner;
     void toggleTuner();
+    // The chat: over or beside the arranger, or in its own window.
+    std::unique_ptr<ChatPanel> chatPanel;
+    std::unique_ptr<ChatWindow> chatWindow;
+    bool chatDocked = false;
+    void updateChat();
     juce::Rectangle<int> statusBounds;
     int statusDividerX = -1;   // between the device and the MIDI inputs
     int midiDividerX = -1;     // between the MIDI inputs and the CPU indicator

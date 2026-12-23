@@ -1,6 +1,6 @@
 # MyDAW for Windows
 
-Windows port of the Mac DAW in `../MyDAW` (Swift/SwiftUI/AVAudioEngine, v4.0). Goal: the same features and behaviour on Windows.
+Windows port of the Mac DAW in `../MyDAW` (Swift/SwiftUI/AVAudioEngine, v5.0). Goal: the same features and behaviour on Windows.
 
 - Stack: C++20, JUCE 8, CMake, MSVC x64. Audio: ASIO (on when `ThirdParty/ASIOSDK` is present) and WASAPI. Plug-ins: VST3 only.
 - ASIO trademark: wherever "ASIO" appears in UI, docs or web pages, follow the Steinberg ASIO Usage Guidelines (official logo, ® on first use, "ASIO is a registered trademark of Steinberg Media Technologies GmbH."). Details in `docs/PORTING_PLAN_jp.md` §4.
@@ -15,4 +15,5 @@ Windows port of the Mac DAW in `../MyDAW` (Swift/SwiftUI/AVAudioEngine, v4.0). G
 - Release: `./scripts/make-installer.ps1` (build + test, `check-public.ps1`, `check-strings.ps1`, Inno Setup installer from `installer/MyDAW.iss`, full source zip) into `%LOCALAPPDATA%\MyDAW-Windows\release`; `./scripts/make-release.ps1` runs it on the committed, pushed state and publishes both files (plus the manual PDFs) as GitHub Release `v<version>.<build time>` (e.g. `v4.1.20261218.2110`, the version MyDAW shows; `scripts/get-build-version.ps1`) of `ToshiSoftware/MyDAW-Windows` with `gh` (git dir: `C:\Users\<user>\GitRepos\MyDAW-Windows.git`, outside Google Drive). `libmp3lame.dll` is built from the official LAME source by `scripts/build-lame.ps1` (called by `build.ps1`). The C runtime is linked statically. The private word list for `check-public.ps1` is never named or copied in this repository.
 - Source files are UTF-8; PowerShell scripts need a UTF-8 BOM (Windows PowerShell 5.1). Never pass a non-ASCII literal to `juce::String` directly: use `tr("…")` (UTF-8 overload) or `juce::String::fromUTF8`.
 - GUI strings: English keys through `tr()` / `trFormat()`; Japanese from the Mac `Localizable.strings` (copy with `scripts/sync-mac-strings.ps1`, do not edit) plus `Resources/ja.lproj/Windows.strings` for Windows-only strings.
+- External control (V5.0): `Source/Control` (JSON-RPC 2.0 lines over the per-user named pipe `\\.\pipe\MyDAW-control`, commands as in `../MyDAW/docs/AI_CONTROL_PLAN_jp.md`, handlers run on the message thread, no dialogs, selection untouched) and the relay `Tools/mydaw-mcp` (`mydaw-mcp.exe`, MCP stdio server and CLI, installed next to `MyDAW.exe`). Built-in chat: `Source/Chat` (runs the user's Claude Code CLI with stream-json; `ClaudeLocator` finds it).
 - The user writes in Japanese; docs are Japanese first.

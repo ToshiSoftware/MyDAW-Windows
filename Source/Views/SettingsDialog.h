@@ -46,6 +46,10 @@ private:
     juce::Slider clickVolume;
     juce::Label clickVolumeValue;
     juce::TextButton cancelButton, applyButton;
+    // External control (AI) and the chat's permissions
+    juce::ToggleButton externalControlToggle, chatAllowMyDAWToggle, chatAllowAllToggle;
+    juce::TextButton copyCommandButton;
+    juce::Label copiedLabel, serverErrorLabel;
 
     juce::StringArray inputNames, outputNames;
     bool separateInputs = true;

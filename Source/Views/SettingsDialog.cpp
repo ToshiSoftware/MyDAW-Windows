@@ -3,6 +3,8 @@
 
 #include "SettingsDialog.h"
 #include "Theme.h"
+#include "../Chat/ChatCenter.h"
+#include "../Control/ControlCenter.h"
 #include "../Models/Localization.h"
 #include "../Models/Resources.h"
 
@@ -10,8 +12,12 @@ namespace mydaw
 {
 namespace
 {
-constexpr int dialogWidth = 500;
+// Two columns: environment, audio and compensation on the left; other and
+// external control on the right (one column was taller than many screens).
 constexpr int margin = 24;
+constexpr int columnWidth = 452;
+constexpr int columnGap = 40;
+constexpr int dialogWidth = margin + columnWidth + columnGap + columnWidth + margin;
 constexpr int labelWidth = 190;
 constexpr int rowHeight = 26;
 constexpr int asioDeviceTypeIndexNone = 0;
@@ -104,6 +110,34 @@ SettingsDialog::SettingsDialog (AudioDeviceService& audioService, ProjectState& 
 
     setUpNumberEditor (rollbackEditor, juce::String (projectState.recordRollbackBars()), "0123456789");
     addAndMakeVisible (rollbackEditor);
+
+    // External control (AI)
+    auto toggle = [this] (juce::ToggleButton& button, const juce::String& text, bool on)
+    {
+        button.setButtonText (text);
+        button.setToggleState (on, juce::dontSendNotification);
+        button.setColour (juce::ToggleButton::textColourId, juce::Colours::white.withAlpha (0.9f));
+        addAndMakeVisible (button);
+    };
+    auto* control = control::ControlCenter::instance();
+    toggle (externalControlToggle, tr ("Accept commands from AI and other programs"), control != nullptr && control->isEnabled());
+    toggle (chatAllowMyDAWToggle, tr ("Chat: operate MyDAW without asking"), ChatCenter::autoAllowsMyDAW());
+    toggle (chatAllowAllToggle, tr ("Chat: run commands and edit files without asking"), ChatCenter::autoAllowsAll());
+    copyCommandButton.setButtonText (tr ("Copy Command for Claude Code"));
+    copyCommandButton.onClick = [this]
+    {
+        juce::SystemClipboard::copyTextToClipboard (control::ControlCenter::claudeCodeRegistrationCommand());
+        copiedLabel.setText (tr ("Copied. Paste it in PowerShell."), juce::dontSendNotification);
+    };
+    addAndMakeVisible (copyCommandButton);
+    copiedLabel.setFont (Theme::font (11.5f));
+    copiedLabel.setColour (juce::Label::textColourId, juce::Colours::white.withAlpha (0.6f));
+    addAndMakeVisible (copiedLabel);
+    serverErrorLabel.setFont (Theme::font (11.5f));
+    serverErrorLabel.setColour (juce::Label::textColourId, juce::Colour (0xffff453a));
+    serverErrorLabel.setText (control != nullptr ? control->serverError() : juce::String(), juce::dontSendNotification);
+    addChildComponent (serverErrorLabel);
+    serverErrorLabel.setVisible (serverErrorLabel.getText().isNotEmpty());
 
     cancelButton.setButtonText (tr ("Cancel"));
     cancelButton.onClick = [this] { close(); };
@@ -240,40 +274,44 @@ void SettingsDialog::resized()
 {
     captions.clear();
     int y = margin;
-    const auto fullWidth = getWidth() - margin * 2;
+    // The column being laid out: its left edge and width.
+    int left = margin;
+    const int fullWidth = columnWidth;
     auto caption = [&] (const juce::String& text, juce::Rectangle<int> bounds, bool header = false, bool note = false)
     {
         captions.push_back ({ text, bounds, header, note });
     };
     auto header = [&] (const juce::String& text)
     {
-        caption (text, { margin, y, fullWidth, 20 }, true);
+        caption (text, { left, y, fullWidth, 20 }, true);
         y += 24;
     };
     auto field = [&] (const juce::String& label, juce::Component& component, int width = -1)
     {
-        caption (label, { margin, y, labelWidth, rowHeight });
+        caption (label, { left, y, labelWidth, rowHeight });
         const auto w = width > 0 ? width : fullWidth - labelWidth;
-        component.setBounds (margin + labelWidth, y, w, rowHeight);
+        component.setBounds (left + labelWidth, y, w, rowHeight);
         y += rowHeight + 6;
     };
     auto note = [&] (const juce::String& text, int lines = 2)
     {
-        caption (text, { margin, y - 2, fullWidth, 16 * lines }, false, true);
+        caption (text, { left, y - 2, fullWidth, 16 * lines }, false, true);
         y += 16 * lines + 4;
     };
-    auto divider = [&] { y += 8; caption ({}, { margin, y, fullWidth, 1 }); y += 10; };
+    auto divider = [&] { y += 8; caption ({}, { left, y, fullWidth, 1 }); y += 10; };
 
-    caption (tr ("Settings"), { margin, y, fullWidth, 22 }, true);
+    caption (tr ("Settings"), { margin, y, getWidth() - margin * 2, 22 }, true);
     y += 34;
+    const int columnTop = y;
 
+    // Left column ------------------------------------------------------------------------
     header (tr ("Environment"));
     field (tr ("Language"), languageBox, 200);
     divider();
 
     header (tr ("Audio"));
-    caption (tr ("Recordings folder"), { margin, y, labelWidth, rowHeight });
-    recordingsPath.setBounds (margin + labelWidth, y, fullWidth - labelWidth, rowHeight);
+    caption (tr ("Recordings folder"), { left, y, labelWidth, rowHeight });
+    recordingsPath.setBounds (left + labelWidth, y, fullWidth - labelWidth, rowHeight);
     y += rowHeight + 6;
     field (tr ("Audio driver"), driverBox);
     field (tr ("Input device"), inputBox);
@@ -282,16 +320,16 @@ void SettingsDialog::resized()
     field (tr ("Buffer size"), bufferBox, 220);
     if (asioPanelButton.isVisible())
     {
-        asioPanelButton.setBounds (margin + labelWidth, y, 220, rowHeight);
+        asioPanelButton.setBounds (left + labelWidth, y, 220, rowHeight);
         y += rowHeight + 6;
     }
     note (separateInputs ? tr ("Changes to the audio device, sample rate and buffer size take effect at once.")
                          : tr ("Input and output use the same device and buffer size with ASIO."));
     if (asioLogo.isValid())
     {
-        logoBounds = { margin, y, 140, 70 };
+        logoBounds = { left, y, 140, 70 };
         caption ("ASIO is a registered trademark of Steinberg Media Technologies GmbH.",
-                 { margin + 152, y + 18, fullWidth - 152, 36 }, false, true);
+                 { left + 152, y + 18, fullWidth - 152, 36 }, false, true);
         y += 78;
     }
     else
@@ -301,22 +339,53 @@ void SettingsDialog::resized()
     divider();
 
     header (tr ("Compensation"));
-    caption (tr ("ms"), { margin + labelWidth + 80, y, 40, rowHeight });
+    caption (tr ("ms"), { left + labelWidth + 80, y, 40, rowHeight });
     field (tr ("Recording latency (optional)"), latencyEditor, 72);
     note (tr ("Corrects the position of recorded clips. Positive values move them earlier."));
-    caption (tr ("ms"), { margin + labelWidth + 80, y, 40, rowHeight });
+    caption (tr ("ms"), { left + labelWidth + 80, y, 40, rowHeight });
     field (tr ("Click timing"), clickTimingEditor, 72);
     note (tr ("Corrects when the click sounds. Positive values make it sound later."));
-    divider();
+    const int leftBottom = y;
 
+    // Right column -----------------------------------------------------------------------
+    y = columnTop;
+    left = margin + columnWidth + columnGap;
     header (tr ("Other"));
-    clickVolumeValue.setBounds (margin + labelWidth + 160, y, 50, rowHeight);
+    clickVolumeValue.setBounds (left + labelWidth + 160, y, 50, rowHeight);
     field (tr ("Click volume"), clickVolume, 150);
-    caption (tr ("bars"), { margin + labelWidth + 56, y, 60, rowHeight });
+    caption (tr ("bars"), { left + labelWidth + 56, y, 60, rowHeight });
     field (tr ("Rollback when recording"), rollbackEditor, 48);
     note (tr ("In normal recording, the playhead rolls back by this many bars. Recording starts at the current playhead position."));
+    divider();
 
-    y += 8;
+    header (tr ("External Control (AI)"));
+    auto checkbox = [&] (juce::ToggleButton& button)
+    {
+        button.setBounds (left, y, fullWidth, rowHeight);
+        y += rowHeight + 2;
+    };
+    checkbox (externalControlToggle);
+    note (tr ("Lets AI assistants such as Claude operate MyDAW. Commands come only from programs on this PC. The AI lamp in the transport bar lights while commands arrive."), 3);
+    checkbox (chatAllowMyDAWToggle);
+    note (tr ("The built-in chat runs MyDAW commands without the Allow prompt. Other operations, such as editing files or running commands, still ask."), 2);
+    checkbox (chatAllowAllToggle);
+    note (tr ("The built-in chat also runs commands (Bash, PowerShell) and reads, writes and edits files without asking. Claude can then delete or overwrite files on this PC on its own: turn this on only if you accept that."), 3);
+    divider();
+    note (tr ("Only needed to use MyDAW from Claude Code outside MyDAW (a terminal, VS Code and so on); the built-in chat does not need it. Copies the command that registers MyDAW with Claude Code: paste it in PowerShell and run it once."), 3);
+    copyCommandButton.setBounds (left, y, 240, rowHeight);
+    copiedLabel.setBounds (left + 248, y, fullWidth - 248, rowHeight);
+    y += rowHeight + 6;
+    if (serverErrorLabel.isVisible())
+    {
+        serverErrorLabel.setBounds (left, y, fullWidth, 32);
+        y += 36;
+    }
+
+    // A line between the columns.
+    y = juce::jmax (y, leftBottom);
+    caption ({}, { margin + columnWidth + columnGap / 2, columnTop, 1, y - columnTop });
+
+    y += 16;
     applyButton.setBounds (getWidth() - margin - 96, y, 96, 28);
     cancelButton.setBounds (getWidth() - margin - 96 - 8 - 96, y, 96, 28);
     y += 28 + margin;
@@ -385,6 +454,14 @@ void SettingsDialog::apply()
         projectState.setRecordRollbackBars (rollbackEditor.getText().getIntValue());
     projectState.syncEngine();
 
+    if (auto* control = control::ControlCenter::instance())
+        control->setEnabled (externalControlToggle.getToggleState());
+    if (auto* chat = ChatCenter::instance())
+    {
+        chat->setAutoAllowMyDAW (chatAllowMyDAWToggle.getToggleState());
+        chat->setAutoAllowAll (chatAllowAllToggle.getToggleState());
+    }
+
     // Audio device: applied at once.
     if (auto* type = selectedType())
     {
@@ -435,7 +512,22 @@ void SettingsDialog::show (juce::Component* parent, AudioDeviceService& audio, P
                            std::function<void (bool)> onApplied)
 {
     juce::DialogWindow::LaunchOptions options;
-    options.content.setOwned (new SettingsDialog (audio, state, std::move (onApplied)));
+    auto* dialog = new SettingsDialog (audio, state, std::move (onApplied));
+    // Taller than the screen (a small screen): scroll.
+    const auto screen = juce::Desktop::getInstance().getDisplays().getPrimaryDisplay();
+    const int available = screen != nullptr ? screen->userArea.getHeight() - 80 : 800;
+    if (dialog->getHeight() > available)
+    {
+        auto* viewport = new juce::Viewport();
+        viewport->setViewedComponent (dialog, true);
+        viewport->setScrollBarsShown (true, false);
+        viewport->setSize (dialog->getWidth() + viewport->getScrollBarThickness(), available);
+        options.content.setOwned (viewport);
+    }
+    else
+    {
+        options.content.setOwned (dialog);
+    }
     options.dialogTitle = tr ("Settings");
     options.dialogBackgroundColour = juce::Colour (0xff2a2a2d);
     options.componentToCentreAround = parent;

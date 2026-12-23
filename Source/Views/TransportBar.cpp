@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 #include "TransportBar.h"
+#include "../Control/ControlCenter.h"
 #include "../Models/Localization.h"
 
 namespace mydaw
@@ -67,6 +68,72 @@ public:
 private:
     ProjectState& state;
     juce::Slider slider;
+};
+
+/** The recent external commands, popped up from the AI lamp (ControlLogView in the Mac version). */
+class RecentCommandsView : public juce::Component
+{
+public:
+    explicit RecentCommandsView (control::ControlActivity& activity)
+    {
+        for (auto it = activity.entries().rbegin(); it != activity.entries().rend(); ++it)
+            entries.push_back (*it);
+        list.setModel (&model);
+        list.setRowHeight (18);
+        list.setColour (juce::ListBox::backgroundColourId, juce::Colours::transparentBlack);
+        model.entries = &entries;
+        addAndMakeVisible (list);
+        setSize (460, entries.empty() ? 60 : std::min (360, 34 + (int) entries.size() * 18 + 8));
+    }
+
+    void paint (juce::Graphics& g) override
+    {
+        g.setColour (juce::Colours::white);
+        g.setFont (font (13.0f, true));
+        g.drawText (tr ("Recent External Commands"), 10, 6, getWidth() - 20, 20, juce::Justification::centredLeft);
+        if (entries.empty())
+        {
+            g.setColour (white (0.5));
+            g.setFont (font (11.0f));
+            g.drawText (tr ("No commands yet."), 10, 30, getWidth() - 20, 18, juce::Justification::centredLeft);
+        }
+    }
+
+    void resized() override { list.setBounds (getLocalBounds().withTrimmedTop (32).reduced (4, 0).withTrimmedBottom (4)); }
+
+private:
+    struct Model : public juce::ListBoxModel
+    {
+        const std::vector<control::ControlActivity::Entry>* entries = nullptr;
+        int getNumRows() override { return entries != nullptr ? (int) entries->size() : 0; }
+        void paintListBoxItem (int row, juce::Graphics& g, int width, int height, bool) override
+        {
+            if (entries == nullptr || ! juce::isPositiveAndBelow (row, (int) entries->size()))
+                return;
+            const auto& e = (*entries)[(size_t) row];
+            const auto mono = monoFont (11.0f);
+            int x = 4;
+            g.setFont (mono);
+            g.setColour (white (0.5));
+            g.drawText (e.date.formatted ("%H:%M:%S"), x, 0, 60, height, juce::Justification::centredLeft);
+            x += 62;
+            g.setColour (e.ok ? juce::Colour (0xff34c759) : juce::Colour (0xffff3b30));
+            g.fillEllipse ((float) x, (float) height / 2.0f - 4.0f, 8.0f, 8.0f);
+            x += 14;
+            g.setColour (juce::Colours::white);
+            g.setFont (monoFont (11.0f, true));
+            const int methodWidth = std::min (180, juce::roundToInt (juce::GlyphArrangement::getStringWidth (monoFont (11.0f, true), e.method)) + 8);
+            g.drawText (e.method, x, 0, methodWidth, height, juce::Justification::centredLeft, true);
+            x += methodWidth;
+            g.setFont (mono);
+            g.setColour (white (0.5));
+            g.drawText (e.detail, x, 0, width - x - 4, height, juce::Justification::centredLeft, true);
+        }
+    };
+
+    std::vector<control::ControlActivity::Entry> entries;
+    Model model;
+    juce::ListBox list;
 };
 } // namespace
 
@@ -356,6 +423,47 @@ TransportBar::TransportBar (ProjectState& state, AudioDeviceService& audioServic
     };
     showsBeatsButton.onClick = [this] { projectState.setShowsBeats (! projectState.document().showsBeats); };
 
+    // AI lamp: only while external control is on (ControlLampView).
+    aiLampButton.drawFace = [] (juce::Graphics& g, juce::Rectangle<float> r, bool, bool)
+    {
+        auto* center = control::ControlCenter::instance();
+        const bool lit = center != nullptr && center->activity().isLit();
+        const bool failed = center != nullptr && center->serverError().isNotEmpty();
+        roundedFill (g, r, lit ? cyan : white (0.08), 4.0f);
+        centredText (g, "AI", r, lit ? juce::Colours::black : (failed ? juce::Colour (0xffff3b30) : cyan), font (10.5f, true));
+    };
+    aiLampButton.onClick = [this] { showRecentCommands(); };
+    aiLampButton.setTooltip (tr ("External control is on. Click to see recent commands."));
+    addChildComponent (aiLampButton);
+
+    // Chat (ChatButtonView): orange speech bubbles, a dot while Claude replies.
+    chatButton.drawFace = [this] (juce::Graphics& g, juce::Rectangle<float> r, bool, bool)
+    {
+        const bool shown = isChatShown && isChatShown();
+        roundedFill (g, r, shown ? orange : white (0.08), 4.0f);
+        icon (g, 0xE8F2, r, shown ? juce::Colours::black : orange, 13.0f);
+        if (isChatResponding && isChatResponding())
+        {
+            g.setColour (juce::Colour (0xff34c759));
+            g.fillEllipse (r.getRight() - 9.0f, r.getY() + 3.0f, 6.0f, 6.0f);
+        }
+    };
+    chatButton.onClick = [this]
+    {
+        if (onToggleChat)
+            onToggleChat();
+        chatButton.repaint();
+    };
+    chatButton.setTooltip (tr ("Chat with Claude (Ctrl+Shift+C)"));
+    addAndMakeVisible (chatButton);
+
+    if (auto* center = control::ControlCenter::instance())
+    {
+        center->addChangeListener (this);
+        center->activity().addChangeListener (this);
+        aiLampButton.setVisible (center->isEnabled());
+    }
+
     for (juce::Component* c : { (juce::Component*) &zoomOutButton, (juce::Component*) &zoomInButton, (juce::Component*) &zoomSlider,
                                 (juce::Component*) &heightSlider, (juce::Component*) &waveformSlider, (juce::Component*) &showsBeatsButton })
         addAndMakeVisible (*c);
@@ -368,8 +476,39 @@ TransportBar::TransportBar (ProjectState& state, AudioDeviceService& audioServic
 
 TransportBar::~TransportBar()
 {
+    if (auto* center = control::ControlCenter::instance())
+    {
+        center->activity().removeChangeListener (this);
+        center->removeChangeListener (this);
+    }
     projectState.engine().removeListener (this);
     projectState.removeChangeListener (this);
+}
+
+void TransportBar::changeListenerCallback (juce::ChangeBroadcaster* source)
+{
+    if (auto* center = control::ControlCenter::instance())
+        if (source == center || source == &center->activity())
+        {
+            // Only the lamp (a command redraws nothing else).
+            if (aiLampButton.isVisible() != center->isEnabled())
+            {
+                aiLampButton.setVisible (center->isEnabled());
+                resized();
+            }
+            aiLampButton.repaint();
+            return;
+        }
+    refresh();
+}
+
+void TransportBar::showRecentCommands()
+{
+    auto* center = control::ControlCenter::instance();
+    if (center == nullptr)
+        return;
+    juce::CallOutBox::launchAsynchronously (std::make_unique<RecentCommandsView> (center->activity()),
+                                            aiLampButton.getScreenBounds(), nullptr);
 }
 
 bool TransportBar::blinkLit()
@@ -596,7 +735,8 @@ void TransportBar::resized()
 
     // Right side, pinned to the right edge unless that would overlap the LCD
     // (then cut off at the right, so the transport buttons stay visible).
-    const int rightWidth = (24 + 2 + 24) + 12 + (14 + 5 + 90 + 5 + 28) + 12 + (14 + 4 + 70 + 4 + 28 + 4 + 14 + 4 + 70 + 4 + 30) + 12 + 34;
+    const int rightWidth = (24 + 2 + 24) + 12 + (14 + 5 + 90 + 5 + 28) + 12 + (14 + 4 + 70 + 4 + 28 + 4 + 14 + 4 + 70 + 4 + 30) + 12 + 34 + 12 + 34
+                         + (aiLampButton.isVisible() ? 28 + 12 : 0);
     int rx = std::max (x, getWidth() - 14 - rightWidth);
     auto placeRight = [&] (juce::Component& c, int width, int height)
     {
@@ -625,6 +765,13 @@ void TransportBar::resized()
     rx += 4;
     waveformValueBounds = { rx, y, 30, buttonHeight };
     rx += 30 + 12;
+    if (aiLampButton.isVisible())
+    {
+        placeRight (aiLampButton, 28, 24);
+        rx += 12;
+    }
     placeRight (showsBeatsButton, 34, 24);
+    rx += 12;
+    placeRight (chatButton, 34, 24);
 }
 } // namespace mydaw

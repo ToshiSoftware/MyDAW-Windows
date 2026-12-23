@@ -6,7 +6,9 @@
 // dots. Pressing on the line adds a dot there (with the grid snap) and drags
 // it; a dot can be dragged (kept between its neighbours); the bottom two
 // pixels mean silence; the value is shown while dragging. Right-click on a dot:
-// "Enter Value…" and "Delete". A drag is one undo step with the clips.
+// "Enter Value…" and "Delete". Alt-dragging the line up or down bends the
+// segment under the mouse (V5.0); right-click on a curved segment: "Straighten
+// Curve". A drag is one undo step with the clips.
 //
 // Used by the track lanes and the master lane: this class draws and handles the
 // mouse for one lane rectangle at a time; the component owns the events.
@@ -58,10 +60,13 @@ private:
     Geometry dragGeometry;
     double startTime = 0.0, startLevel = 0.0;
     bool started = false, waitingForMove = false;
+    std::optional<std::pair<juce::String, double>> bendStart;   // Alt-drag: the segment's first dot and its curve
     std::optional<std::pair<juce::Point<float>, juce::String>> label;
 
     const VolumeAutomationPoint* pointAt (juce::Point<float> p, const std::vector<VolumeAutomationPoint>& points,
                                           const Geometry& geometry) const;
     bool onLine (juce::Point<float> p, const std::vector<VolumeAutomationPoint>& points, const Geometry& geometry) const;
+    /** The line through the dots as screen points (curved segments in short straight pieces), from far left to far right. */
+    static std::vector<juce::Point<float>> linePoints (const std::vector<VolumeAutomationPoint>& points, const Geometry& geometry);
 };
 } // namespace mydaw

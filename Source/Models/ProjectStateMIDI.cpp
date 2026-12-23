@@ -141,7 +141,7 @@ void ProjectState::addInstrumentTrack (const TrackPluginDescriptor& instrument, 
     openPluginUI (plugin.id);
 }
 
-void ProjectState::setInstrument (const juce::String& trackID, const std::optional<TrackPluginDescriptor>& instrument)
+void ProjectState::setInstrument (const juce::String& trackID, const std::optional<TrackPluginDescriptor>& instrument, bool openWindow)
 {
     auto* t = track (trackID);
     if (! canChangeInstrument() || t == nullptr || t->kind != "instrument")
@@ -175,7 +175,7 @@ void ProjectState::setInstrument (const juce::String& trackID, const std::option
     }
     syncEngine();
     sendChangeMessage();
-    if (plugin.has_value())
+    if (plugin.has_value() && openWindow)
         openPluginUI (plugin->id);
 }
 

@@ -80,9 +80,10 @@ pre { background: #f3f5f7; padding: 8px 12px; border-radius: 4px; font-size: 9.5
 <li><a href="#ch15">プロジェクトの保存・読み込み・移行</a></li>
 <li><a href="#ch16">WAV の取り込みと書き出し</a></li>
 <li><a href="#ch17">設定（オーディオと言語）</a></li>
-<li><a href="#ch18">キーボードショートカット</a></li>
-<li><a href="#ch19">困ったときは</a></li>
-<li><a href="#ch20">用語集</a></li>
+<li><a href="#ch18">AI で操作する（Claude チャット）</a></li>
+<li><a href="#ch19">キーボードショートカット</a></li>
+<li><a href="#ch20">困ったときは</a></li>
+<li><a href="#ch21">用語集</a></li>
 </ol>
 </div>
 
@@ -98,6 +99,7 @@ pre { background: #f3f5f7; padding: 8px 12px; border-radius: 4px; font-size: 9.5
 <li><b>MIDI</b>: MIDI 鍵盤での演奏・録音や MIDI ファイルの読み込みで、ソフトウェア音源（VST3 インストゥルメント）を鳴らせます。ピアノロールでノートを編集し、クォンタイズやベロシティの調整もできます（第 12 章）。</li>
 <li><b>エフェクト</b>: VST3 のプラグインを使えます。コンプレッサー、EQ、リバーブ、アンプシミュレーターなどです。リバーブやディレイなど 6 種類のエフェクトとチューナーは MyDAW に内蔵されています（第 11 章）。</li>
 <li><b>書き出し</b>: 完成したミックスを 1 つの WAV または MP3 ファイルにできます。</li>
+<li><b>AI で操作</b>: 内蔵のチャットで Claude に頼むと、トラックやクリップの編集、テンポの変更、書き出しなどを MyDAW で行います（第 18 章）。</li>
 <li><b>オーディオドライバー</b>: ASIO と Windows Audio（WASAPI）に対応しています。オーディオインターフェースに ASIO ドライバーがあれば、ASIO を使うと遅れ（レイテンシー）の少ない録音ができます（第 17 章）。</li>
 <li><b>Mac 版との互換性</b>: プロジェクト（<code>.mydaw</code> ファイルと <code>Recordings</code> フォルダー）は Mac 版と同じ形式です。Mac 版で作ったプロジェクトを Windows 版で開いたり、その逆をしたりできます（第 15 章）。</li>
 </ul>
@@ -166,7 +168,7 @@ pre { background: #f3f5f7; padding: 8px 12px; border-radius: 4px; font-size: 9.5
 <div class="tip"><b>タスクマネージャーの値と違う理由</b>タスクマネージャーは PC 全体の計算量を示します。CPU 表示は、決められた時間内に音を作り終えられるかを示すので、PC 全体には余裕があっても高くなることがあります。音飛びに関係するのはこちらの値です。</div>
 
 <h3>トランスポートバー</h3>
-<figure class="shot"><img src="images/transport_jp.png" alt="トランスポートバー（左側）"><img src="images/transport2_jp.png" alt="トランスポートバー（右側）" style="width:50%; margin-top:6px"><figcaption>図 3-2　トランスポートバー（上が左側、下が右側。ボタンにポインターを置くと名前が表示されます）</figcaption></figure>
+<figure class="shot"><img src="images/transport_jp.png" alt="トランスポートバー（左側）"><img src="images/transport2_jp.png" alt="トランスポートバー（右側）" style="width:58%; margin-top:6px"><figcaption>図 3-2　トランスポートバー（上が左側、下が右側。ボタンにポインターを置くと名前が表示されます）</figcaption></figure>
 <table>
 <tr><th>番号</th><th>ボタン</th><th>働き</th></tr>
 <tr><td class="n">1</td><td>設定</td><td>設定（オーディオ機器・言語など）を開きます（第 17 章）。</td></tr>
@@ -187,6 +189,8 @@ pre { background: #f3f5f7; padding: 8px 12px; border-radius: 4px; font-size: 9.5
 <tr><td class="n">16</td><td>表示部</td><td>時間（現在位置）、テンポ（BPM を入力）、拍子（第 13 章）、形式（録音形式とサンプルレート）。</td></tr>
 <tr><td class="n">17</td><td>表示倍率</td><td>時間方向の拡大、トラックの高さ、波形の縦の大きさ（第 14 章）。</td></tr>
 <tr><td class="n">18</td><td>ルーラー切替</td><td>ルーラーを「時間」と「小節・拍」で切り替えます。</td></tr>
+<tr><td class="n">19</td><td>AI ランプ</td><td>外部操作が ON のときだけ、ルーラー切替の左に表示され、AI からの操作が届くと光ります。クリックすると最近の操作を表示します（第 18 章）。</td></tr>
+<tr><td class="n">20</td><td>チャット</td><td>右端のボタン。Claude とのチャットを開く／閉じる（<span class="key">Ctrl+Shift+C</span>。第 18 章）。Claude が返事をしている間は小さな緑の点が付きます。</td></tr>
 </table>
 
 <h3>トラックヘッダー</h3>
@@ -201,7 +205,7 @@ pre { background: #f3f5f7; padding: 8px 12px; border-radius: 4px; font-size: 9.5
 <tr><td class="n">7</td><td><b>メーター</b>: 録音待機中は入力の大きさ、それ以外は出力の大きさ。</td></tr>
 <tr><td class="n">8</td><td><b>高さの調整</b>: 下端をドラッグするとトラックの高さが変わります。低くするとメーターから隠れ、さらに低くするとボタンも隠れて、トラック名だけが見える高さまで縮められます。</td></tr>
 </table>
-<p>トラックを追加するには、トラックヘッダーの上にある <span class="btn">＋</span> ボタンを押し、<b>オーディオトラックを追加</b>を選びます。トラックは選択中のトラック（カレントトラック）の下に追加されます。同じメニューの<b>フォルダを追加</b>については、下の「トラックをフォルダにまとめる」を参照してください。</p>
+<p>トラックを追加するには、トラックヘッダーの上にある <span class="btn">＋</span> ボタンを押し、<b>オーディオトラックを追加</b>を選びます。トラックは選択中のトラック（カレントトラック）の下に追加されます。同じメニューの<b>フォルダを追加</b>については、下の「トラックをフォルダにまとめる」を、<b>コードトラックを追加</b>については第 13 章の「コードトラック」を参照してください。</p>
 <h3>トラックの順番を入れ替える</h3>
 <p>トラックヘッダーの空いている所（トラック名やメーターのあたり）をつまんで、上下にドラッグします。ドラッグ中はトラックがマウスについてきて、落とす位置に白い線が表示されます。マウスを離すと、その位置に入ります。</p>
 <p>ミキサーのチャンネルも、同じ順番に並び替わります（ミキサーの中では入れ替えられません）。ボタンやメニュー、下端（高さの調整）からはドラッグを始められません。トラックの並べ替えは <span class="key">Ctrl+Z</span> で取り消せません。</p>
@@ -448,6 +452,7 @@ pre { background: #f3f5f7; padding: 8px 12px; border-radius: 4px; font-size: 9.5
 </ol>
 <ul>
 <li>点を右クリックすると、<b>数値で入力…</b>（+12 dB から -∞ まで）と<b>削除</b>を選べます。</li>
+<li>点と点のあいだの線は曲線にできます。<span class="key">Alt</span> キーを押しながら線を上下にドラッグすると、線がふくらむように曲がります（ドラッグ中は「カーブ +35 %」のように曲がり具合が表示されます）。フェードインを素早く立ち上げたいときは上へ、フェードアウトを素早く下げたいときは下へドラッグします。曲がった線を右クリックして<b>直線に戻す</b>を選ぶと、まっすぐに戻ります。曲線の途中に点を足しても、線の形は変わりません。</li>
 <li><b>A</b> の横の表示は、再生位置での音量です。</li>
 <li>MASTER の行は、名前の左の <b>▼</b> でたためます。たたむとトラックの一番低い高さの 1 行になり、トラックを広く表示できます。<b>▲</b> を押すと元の高さに戻ります。たたんだ状態は、ほかのプロジェクトを開いても、MyDAW を終了しても変わりません。</li>
 <li><b>A</b> を OFF にすると、線が隠れて音量の変化も止まります。点は残っているので、ON に戻せば元どおりです。</li>
@@ -890,7 +895,7 @@ pre { background: #f3f5f7; padding: 8px 12px; border-radius: 4px; font-size: 9.5
 <li><b>テンポ（BPM）</b>: テンポ欄に数字を入力します（20〜400、初期値 120）。拍子にかかわらず、4 分音符の速さです。</li>
 <li><b>拍子</b>: テンポ欄の右の拍子欄で、分子（1〜16）と分母（4 または 8）を選びます（初期値 4/4）。拍子はプロジェクトに 1 つで、曲の途中では変えられません。変えてもクリップやノートは動かず、小節線の位置だけが変わります。</li>
 <li><b>メトロノーム</b>: メトロノームボタンを ON にして再生・録音すると、クリック音が鳴ります。小節の頭は高い音です。分母が 8 の拍子では、8 分音符ごとに鳴ります。再生中・録音中に ON にすると、次の拍から鳴り始めます。</li>
-<li><b>ルーラー表示</b>: 図 3-2 の 18 のボタンで、「時間」と「小節・拍」を切り替えます。</li>
+<li><b>ルーラー表示</b>: 図 3-2 の 18 のボタンで、「時間」と「小節・拍」を切り替えます。「小節・拍」のときは、小節番号のほかに、拍の線の上に拍の番号（2、3、4…）を表示します。表示倍率が 25 以下のときは拍の番号を省きます。</li>
 <li><b>プラグインのテンポ</b>: テンポと拍子は、MyDelay・MyChorusPan の SYNC や、テンポに合わせられる他社のプラグインにも伝わります。プラグインによっては、プラグインの中の設定でテンポを合わせる必要があります。</li>
 <li><b>クリックのタイミングと音量</b>: 設定画面の<b>クリックタイミング</b>（ms）と<b>クリックの音量</b>で調整します。</li>
 </ul>
@@ -910,6 +915,18 @@ pre { background: #f3f5f7; padding: 8px 12px; border-radius: 4px; font-size: 9.5
 <li><b>書き出し</b>: マスター書き出しの開始・終了の初期値が、旗の位置になります（P が ON のときはパンチ範囲が優先されます。第 16 章）。</li>
 </ul>
 <p>旗の位置は拍単位で保存されるので、テンポを変えると一緒に動きます。</p>
+
+<h3>コードトラック</h3>
+<p>曲のコード進行（C、Am7、G/B など）を書いておけるトラックです。1 つのプロジェクトに 1 つ作れます。音は出ません。</p>
+<ul>
+<li><b>作る</b>: <span class="btn">＋</span> → <b>コードトラックを追加</b>。ルーラーのすぐ下に表示され、トラックを縦にスクロールしても常に見えています。高さは一定で、トラックの高さを変えても変わりません。</li>
+<li><b>コードを書く</b>: 空いている所をダブルクリックすると、その小節に 1 小節分のボックスができ、名前の入力欄が開きます。コード名を入れて <span class="key">Enter</span> で確定します（<span class="key">Esc</span> で取りやめ）。名前を入れずに確定すると、ボックスは作られません。</li>
+<li><b>名前を変える</b>: ボックスをダブルクリックします。</li>
+<li><b>動かす・長さを変える</b>: クリップと同じように、ボックスの中ほどをドラッグすると移動、左右の端をドラッグすると長さが変わります。スナップが ON なら拍に合わせます。ほかのコードに重なる所へは動かせません。</li>
+<li><b>選ぶ・消す</b>: クリックで選び、<span class="key">Shift</span> か <span class="key">Ctrl</span> を押しながらクリックで追加します。<span class="key">Delete</span> か右クリックメニューの<b>コードを削除</b>で消します。</li>
+<li><b>トラックを消す</b>: コードトラックの名前の部分か、レーンを右クリックして<b>コードトラックを削除</b>を選びます。</li>
+</ul>
+<p>コードの編集は <span class="key">Ctrl+Z</span> で取り消せます（コードトラックの追加・削除は取り消せません）。コードの位置は拍単位で保存されるので、テンポを変えると一緒に動きます。Mac 版で書いたコードトラックも、そのまま開けます。AI のチャットで「1 小節目から C、Am、F、G を書いて」のように頼むこともできます（第 18 章）。</p>
 
 <h2 class="chapter" id="ch14">14. 表示の調整</h2>
 <table>
@@ -1017,7 +1034,7 @@ pre { background: #f3f5f7; padding: 8px 12px; border-radius: 4px; font-size: 9.5
 
 <h2 class="chapter" id="ch17">17. 設定（オーディオと言語）</h2>
 <p>トランスポートバーの歯車ボタン、またはメニューの <b>ファイル → 設定…</b>（<span class="key">Ctrl+,</span>）で<b>設定</b>を開きます（再生・録音中は変更できません）。変更後は<b>適用</b>を押します。</p>
-<figure class="shot"><img src="images/settings-dialog_jp.png" alt="設定" style="width:62%"><figcaption>図 17-1　設定（オーディオドライバーに ASIO を選んだところ）</figcaption></figure>
+<figure class="shot"><img src="images/settings-dialog_jp.png" alt="設定" style="width:100%"><figcaption>図 17-1　設定（オーディオドライバーに ASIO を選んだところ）</figcaption></figure>
 <table>
 <tr><th colspan="2">環境</th></tr>
 <tr><td class="n">1</td><td><b>言語</b>: 画面の表示言語（日本語／English）。最初は Windows の表示言語に合わせて選ばれています。</td></tr>
@@ -1035,7 +1052,13 @@ pre { background: #f3f5f7; padding: 8px 12px; border-radius: 4px; font-size: 9.5
 <tr><th colspan="2">その他</th></tr>
 <tr><td class="n">11</td><td><b>クリックの音量</b>: クリック音の大きさ。</td></tr>
 <tr><td class="n">12</td><td><b>録音時のロールバック</b>: 録音時のロールバックが ON のとき、再生位置から戻る小節数（1〜16）。録音は元の再生位置から始まります（第 4 章）。</td></tr>
+<tr><th colspan="2">外部操作（AI）</th></tr>
+<tr><td class="n">13</td><td><b>AI などのプログラムからの操作を受け付ける</b>: ON にすると、内蔵チャットの Claude や、この PC のほかのプログラムが MyDAW を操作できます。最初は OFF です（第 18 章）。</td></tr>
+<tr><td class="n">14</td><td><b>チャット：MyDAW の操作を確認せずに行う</b>: 内蔵チャットからの MyDAW の操作で、許可の確認を出しません。</td></tr>
+<tr><td class="n">15</td><td><b>チャット：コマンドの実行とファイルの編集も確認せずに行う</b>: PowerShell などのコマンドやファイルの読み書きも確認しません。Claude がファイルを削除・上書きできるようになるので、承知のうえで ON にしてください。</td></tr>
+<tr><td class="n">16</td><td><b>Claude Code 用の登録コマンドをコピー</b>: MyDAW の外の Claude Code（PowerShell や VS Code）から操作するときだけ使います。コピーしたコマンドを PowerShell で一度だけ実行します。内蔵チャットには不要です。</td></tr>
 </table>
+<p>設定の画面は 2 列で、左に「環境」「オーディオ」「補正」、右に「その他」「外部操作（AI）」があります。PC の画面に入りきらないときは、スクロールして表示します。</p>
 <h3>オーディオドライバーの選び方</h3>
 <table>
 <tr><th>ドライバー</th><th>特徴</th></tr>
@@ -1049,7 +1072,76 @@ pre { background: #f3f5f7; padding: 8px 12px; border-radius: 4px; font-size: 9.5
 <div class="note"><b>Windows のサウンド設定は変わりません</b>MyDAW は選んだ機器を直接使います。Windows の既定の入力・出力は変更しないので、MyDAW を終了したあとに設定を戻す必要はありません。</div>
 <div class="trademark"><img src="images/asio-logo.png" alt="ASIO Compatible"><span class="small">ASIO is a registered trademark of Steinberg Media Technologies GmbH.</span></div>
 
-<h2 class="chapter" id="ch18">18. キーボードショートカット</h2>
+<h2 class="chapter" id="ch18">18. AI で操作する（Claude チャット）</h2>
+<p>MyDAW には、AI の Claude と会話しながら MyDAW を操作できる<b>チャット</b>があります。「Audio 1 の 9 小節目に test.wav を貼って」「テンポを 100 にして」「曲を書き出してラウドネスを測って」のように頼むと、Claude が MyDAW を操作して結果を答えます。</p>
+
+<h3>必要なもの</h3>
+<ul>
+<li><b>Claude Code</b>（Anthropic の AI ツール）が、この PC に入っていて、ログイン済みであること。</li>
+<li>Claude の有料プラン（Pro、Max、Team、Enterprise のいずれか）。チャットの利用は、ご自分のプランの使用量として数えられます。MyDAW に別の料金はかかりません。</li>
+</ul>
+<p>Claude Code が見つからないときは、チャットを開くと入れ方が表示されます。<span class="btn">PowerShell を開く</span>で PowerShell を開き、表示されたコマンド（<code>irm https://claude.ai/install.ps1 | iex</code>）を実行します。続けて <code>claude</code> を起動して一度ログインしてから、<span class="btn">もう一度確認</span>を押します。VS Code の Claude Code 拡張機能が入っていれば、それも使えます。</p>
+
+<h3>最初に一度だけ行う設定</h3>
+<ol class="steps">
+<li>歯車ボタンで設定を開き、<b>外部操作（AI）</b>の <b>AI などのプログラムからの操作を受け付ける</b>を ON にして<b>適用</b>を押します（最初は OFF です。第 17 章）。</li>
+<li>トランスポートバーに <b>AI</b> ランプが表示されます。これで Claude が MyDAW を操作できます。</li>
+</ol>
+<p>OFF のままでもチャットで会話はできますが、MyDAW の操作はできません。そのときはチャットの上に案内が出るので、<span class="btn">外部操作を ON にする</span>でも ON にできます。操作を受け付けるのは、この PC の中の、同じ Windows ユーザーのプログラムからだけです。</p>
+
+<h3>チャットを開いて頼む</h3>
+<ol class="steps">
+<li>トランスポートバーの右端のチャットボタン（吹き出し）を押します（<span class="key">Ctrl+Shift+C</span>）。もう一度押すと閉じます。</li>
+<li>下の欄に頼みたいことを書き、<span class="key">Enter</span> で送ります。改行は <span class="key">Shift</span>＋<span class="key">Enter</span> です。</li>
+<li>Claude の返事は届いた分から順に表示されます。MyDAW の操作は 1 行の要約で表示され、クリックすると詳しい内容が開きます。返事の途中で止めるときは、送信ボタンの代わりに出る停止ボタン（■）を押します。</li>
+</ol>
+<p>頼み方の例：</p>
+<ul>
+<li>「Audio 1 というオーディオトラックを作って、デスクトップの test.wav を 9 小節目に貼って」</li>
+<li>「テンポを 100、拍子を 3/4 にして」</li>
+<li>「コードトラックに、1 小節目から C、Am、F、G を 1 小節ずつ書いて」</li>
+<li>「MIDI 1 に C メジャーのコードを 4 小節分入れて」「選んでいる MIDI クリップを 16 分音符でクォンタイズして」</li>
+<li>「Vocal に MyChannelStrip を挿して、パラメーターを見せて」</li>
+<li>「Audio 2 の音量を 17 小節目から 2 小節かけてフェードアウトさせて」</li>
+<li>「曲を WAV で書き出して、ラウドネス（LUFS）とピークを測って」</li>
+</ul>
+<p>トラックやクリップを、名前や番号、小節の位置で伝えれば、Claude が MyDAW の状態を確かめてから操作します。「選んでいるクリップ」のように、画面で選んでいるものも伝えられます。Claude が操作しても、画面の選択は変わりません。</p>
+
+<h3>操作の許可</h3>
+<p>Claude が MyDAW を操作したり、ファイルを読み書きしたりする前に、チャットに確認が表示されます。<span class="btn">許可</span>、<span class="btn">この会話では常に許可</span>、<span class="btn">拒否</span>から選びます。毎回の確認を省きたいときは、設定の<b>外部操作（AI）</b>で次を ON にします。</p>
+<ul>
+<li><b>チャット：MyDAW の操作を確認せずに行う</b>: MyDAW の操作は確認しません。ファイルの編集やコマンドの実行は、これまでどおり確認します。</li>
+<li><b>チャット：コマンドの実行とファイルの編集も確認せずに行う</b>: PowerShell などのコマンドやファイルの読み書きも確認しません。Claude が自分の判断でファイルを削除・上書きできるようになるので、それを承知のうえで ON にしてください。</li>
+</ul>
+<div class="note"><b>MyDAW は確認の画面を出しません</b>AI からの操作では、MyDAW はダイアログを出しません。トラックの削除や録音の開始など、取り返しのつきにくい操作は、Claude がチャットであなたに確かめてから行います。</div>
+<div class="tip"><b>元に戻すには</b>Claude が行ったクリップ・MIDI・オートメーションの編集は、<span class="key">Ctrl+Z</span>（取り消し）で戻せます。いくつもの操作をまとめて頼んだときは、まとめて 1 回で戻ります。トラックの追加・削除、ミキサー、プラグインの変更は、手で操作したときと同じく取り消せません。</div>
+
+<h3>チャットの画面</h3>
+<p>チャットの上の部分のボタンで、次のことができます（ボタンにポインターを置くと名前が表示されます）。</p>
+<table>
+<tr><th>ボタン</th><th>働き</th></tr>
+<tr><td>小さい A ／ 大きい A</td><td>文字を小さく／大きくします。</td></tr>
+<tr><td>過去の会話（時計）</td><td>前の会話の一覧を開きます。選ぶと、その会話を読み戻して続けられます。別のプロジェクトで行った会話を開いたときは、続きから Claude が新しく始めます。</td></tr>
+<tr><td>表示方法</td><td><b>オーバーレイ</b>（画面の右側に重ねる）、<b>固定幅（右側）</b>（画面の右に並べ、アレンジャーとミキサーを狭くする）、<b>フローティングウインドウ</b>（別のウインドウ。別のモニターにも置けます）から選びます。オーバーレイと固定幅では、左端をドラッグして幅を変えられます。</td></tr>
+<tr><td>新しい会話</td><td>新しい会話を始めます。前の会話は履歴に残ります。</td></tr>
+<tr><td>×</td><td>チャットを閉じます。</td></tr>
+</table>
+<p>下の部分には、MyDAW への接続の状態と、Claude のプランの使用量が表示されます。</p>
+
+<h3>AI ランプ</h3>
+<p><b>外部操作</b>が ON のとき、トランスポートバーに <b>AI</b> ランプが表示され、操作が届くたびに光ります。クリックすると、最近届いた操作の一覧が開きます。赤い文字のときは、操作を受け付ける準備に失敗しています（設定画面に理由が表示されます）。</p>
+
+<h3>できないこと・注意</h3>
+<ul>
+<li>プロジェクトの新規作成・開く・閉じる、オーディオ機器の変更は、ご自分で行ってください。</li>
+<li>マウスでクリップなどをドラッグしている間や、AI が頼まれた書き出しの最中は、ほかの操作が少し待たされます。</li>
+<li>AI は間違えることがあります。大事なプロジェクトは、頼む前に保存しておくと安心です。</li>
+</ul>
+
+<h3>MyDAW の外の Claude Code から操作する</h3>
+<p>PowerShell や VS Code の Claude Code からも MyDAW を操作できます。設定の<b>外部操作（AI）</b>で <span class="btn">Claude Code 用の登録コマンドをコピー</span>を押し、PowerShell に貼り付けて一度だけ実行します（MyDAW と一緒にインストールされる <code>mydaw-mcp.exe</code> を Claude Code に登録します）。そのあとは、MyDAW を起動して<b>外部操作</b>を ON にしておけば、Claude Code に「MyDAW で〜して」と頼めます。内蔵チャットだけを使うときは、この登録は必要ありません。</p>
+
+<h2 class="chapter" id="ch19">19. キーボードショートカット</h2>
 <table>
 <tr><th>キー</th><th>働き</th></tr>
 <tr><td><span class="key">Space</span></td><td>再生／停止</td></tr>
@@ -1058,6 +1150,7 @@ pre { background: #f3f5f7; padding: 8px 12px; border-radius: 4px; font-size: 9.5
 <tr><td><span class="key">Delete</span></td><td>選択中のクリップ（範囲選択中は範囲内の音）を削除</td></tr>
 <tr><td><span class="key">Ctrl+T</span></td><td>選択中のクリップを再生位置で分割（範囲選択中は範囲の両端で分割）</td></tr>
 <tr><td><span class="key">Ctrl+D</span></td><td>選択中のクリップを再生位置へ複製</td></tr>
+<tr><td><span class="key">Ctrl+Shift+C</span></td><td>Claude とのチャットを開く／閉じる</td></tr>
 <tr><td><span class="key">Ctrl+J</span></td><td>選択中の MIDI クリップを結合</td></tr>
 <tr><td><span class="key">Ctrl+M</span></td><td>選択中のクリップをミュート／ミュート解除</td></tr>
 <tr><td><span class="key">Ctrl+X</span> ／ <span class="key">Ctrl+C</span> ／ <span class="key">Ctrl+V</span></td><td>カット／コピー／再生位置へペースト</td></tr>
@@ -1101,7 +1194,7 @@ pre { background: #f3f5f7; padding: 8px 12px; border-radius: 4px; font-size: 9.5
 </table>
 <p><span class="key">Space</span>・<span class="key">R</span>・<span class="key">←</span> は、プラグインの画面を操作している最中でも使えます（数値を入力している間は除きます）。</p>
 
-<h2 class="chapter" id="ch19">19. 困ったときは</h2>
+<h2 class="chapter" id="ch20">20. 困ったときは</h2>
 <table>
 <tr><th>こんなとき</th><th>確認すること</th></tr>
 <tr><td>録音できない／メーターが動かない</td><td>設定の入力機器、トラックの R、入力チャンネルの選択。Windows Audio のときは、マイクの許可（Windows の<b>設定</b> → <b>プライバシーとセキュリティ</b> → <b>マイク</b>で、「マイクへのアクセス」と「デスクトップ アプリがマイクにアクセスできるようにする」が オン）も確認します。</td></tr>
@@ -1121,9 +1214,11 @@ pre { background: #f3f5f7; padding: 8px 12px; border-radius: 4px; font-size: 9.5
 <tr><td>「Windows によって PC が保護されました」と表示されてインストールできない</td><td><b>詳細情報</b>を押してから <span class="btn">実行</span> を押します（第 2 章）。</td></tr>
 <tr><td>クリップが「ファイルが見つからない」と表示される</td><td>右クリック → 録音ファイルを選択… で WAV を選び直します。</td></tr>
 <tr><td>画面を英語（日本語）で表示したい</td><td>設定の言語で選び、適用して再起動します。</td></tr>
+<tr><td>チャットで「操作を受け付けない」と言われる</td><td>設定の<b>外部操作（AI）</b>で <b>AI などのプログラムからの操作を受け付ける</b>が ON かを確かめます。トランスポートバーの AI ランプが赤いときは、MyDAW を再起動してください（MyDAW を 2 つ同時に起動しているときは、あとから起動したほうは操作を受け付けません）。</td></tr>
+<tr><td>チャットに「Claude Code が必要です」と表示される</td><td>Claude Code を入れ、PowerShell で <code>claude</code> を起動して一度ログインしてから、<b>もう一度確認</b>を押します。</td></tr>
 </table>
 
-<h2 class="chapter" id="ch20">20. 用語集</h2>
+<h2 class="chapter" id="ch21">21. 用語集</h2>
 <table>
 <tr><th>用語</th><th>意味</th></tr>
 <tr><td>DAW</td><td>Digital Audio Workstation。録音・編集・ミックスを行うソフト。</td></tr>
@@ -1157,6 +1252,8 @@ pre { background: #f3f5f7; padding: 8px 12px; border-radius: 4px; font-size: 9.5
 <tr><td>ピッチベンド／モジュレーション／アフタータッチ</td><td>演奏中の音の高さを揺らすホイール／ビブラートなどをかけるホイール／押した鍵盤をさらに押し込む強さ。ノートとは別の MIDI の情報です。</td></tr>
 <tr><td>ピアノロール</td><td>鍵盤を縦に、時間を横にとって、ノートを編集する画面。</td></tr>
 <tr><td>クォンタイズ</td><td>ノートの位置をグリッド（音符の区切り）に合わせること。</td></tr>
+<tr><td>Claude（クロード）／Claude Code</td><td>Anthropic 社の AI／その AI をパソコンで使うためのツール。MyDAW のチャットは Claude Code を通して Claude と会話します。</td></tr>
+<tr><td>外部操作</td><td>AI などのプログラムが MyDAW を操作すること。設定で ON にしたときだけ受け付けます。</td></tr>
 </table>
 <p class="small">MyDAW for Windows 操作マニュアル v4.0 ／ Windows 10・11（64 ビット）用 ／ <code>https://github.com/ToshiSoftware/MyDAW-Windows</code></p>
 </body>

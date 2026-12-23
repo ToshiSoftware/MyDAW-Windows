@@ -16,12 +16,61 @@ constexpr double scaleMarks[] = { 12, 6, 0, -6, -12, -24, -48 };
 constexpr double shortScaleMarks[] = { 12, 0, -24 };   // lanes under 110 high
 constexpr float dotDiameter = 11.0f, dotHitRadius = 8.5f, lineHitDistance = 5.0f;
 
+constexpr float bendPixels = 80.0f;                  // Alt-dragging this far bends a segment from straight to fully curved
+
 float distanceToSegment (juce::Point<float> p, juce::Point<float> a, juce::Point<float> b)
 {
     juce::Point<float> nearest;
     return juce::Line<float> (a, b).getDistanceFromPoint (p, nearest);
 }
+
+/** The dot that starts the segment under time (between two dots); nullptr before the first dot and after the last. */
+const VolumeAutomationPoint* segmentStart (double time, const std::vector<VolumeAutomationPoint>& points)
+{
+    for (size_t i = points.size(); i-- > 0;)
+        if (points[i].time <= time)
+            return i + 1 < points.size() ? &points[i] : nullptr;
+    return nullptr;
+}
+
+/** "Curve +35 %" while bending; "Straight Line" at 0. */
+juce::String curveText (double curve)
+{
+    const int percent = (int) std::round (curve * 100.0);
+    if (percent == 0)
+        return tr ("Straight Line");
+    return trFormat ("Curve %+d %%", { (percent > 0 ? "+" : "") + juce::String (percent) });
+}
 } // namespace
+
+std::vector<juce::Point<float>> VolumeAutomationLane::linePoints (const std::vector<VolumeAutomationPoint>& points, const Geometry& geo)
+{
+    const double unity = VolumeAutomationScale::unityLevel();
+    std::vector<juce::Point<float>> line;
+    line.emplace_back (std::min (geo.lane.getX(), geo.x (0.0)) - 1000.0f, geo.y (points.empty() ? unity : points.front().level));
+    for (size_t i = 0; i < points.size(); ++i)
+    {
+        const float x = geo.x (points[i].time);
+        if (i > 0)
+        {
+            const auto& previous = points[i - 1];
+            if (previous.curve != 0.0 && previous.level != points[i].level)
+            {
+                const float startX = geo.x (previous.time);
+                const int pieces = (int) std::min (96.0f, std::max (8.0f, (x - startX) / 3.0f));
+                for (int piece = 1; piece < pieces; ++piece)
+                {
+                    const double fraction = (double) piece / pieces;
+                    line.emplace_back (startX + (x - startX) * (float) fraction,
+                                       geo.y (VolumeAutomationScale::segmentLevel (previous, points[i], fraction)));
+                }
+            }
+        }
+        line.emplace_back (x, geo.y (points[i].level));
+    }
+    line.emplace_back (std::max (geo.lane.getRight(), line.back().x) + 1000.0f, line.back().y);
+    return line;
+}
 
 float VolumeAutomationLane::Geometry::y (double level) const
 {
@@ -53,14 +102,13 @@ void VolumeAutomationLane::paint (juce::Graphics& g, const juce::String& ownerID
     g.setColour (blueAutomation.withAlpha (0.28f));
     g.fillRect (left, geo.y (VolumeAutomationScale::unityLevel()) - 0.5f, right - left, 1.0f);
 
-    // The line: flat before the first dot and after the last.
-    const double firstLevel = points->empty() ? VolumeAutomationScale::unityLevel() : points->front().level;
-    const double endLevel = points->empty() ? VolumeAutomationScale::unityLevel() : points->back().level;
+    // The line: flat before the first dot and after the last; a curved segment
+    // in short straight pieces of its own shape.
+    const auto line = linePoints (*points, geo);
     juce::Path path;
-    path.startNewSubPath (std::min (left, geo.x (0.0)), geo.y (firstLevel));
-    for (const auto& p : *points)
-        path.lineTo (geo.x (p.time), geo.y (p.level));
-    path.lineTo (std::max (right, points->empty() ? right : geo.x (points->back().time)), geo.y (endLevel));
+    path.startNewSubPath (line.front());
+    for (size_t i = 1; i < line.size(); ++i)
+        path.lineTo (line[i]);
     g.setColour (blueAutomation);
     g.strokePath (path, juce::PathStrokeType (1.5f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
 
@@ -130,17 +178,11 @@ bool VolumeAutomationLane::onLine (juce::Point<float> p, const std::vector<Volum
 {
     if (! geo.lane.contains (p))
         return false;
-    const double unity = VolumeAutomationScale::unityLevel();
-    juce::Point<float> previous (geo.lane.getX() - 1000.0f, geo.y (points.empty() ? unity : points.front().level));
-    for (const auto& point : points)
-    {
-        const juce::Point<float> next (geo.x (point.time), geo.y (point.level));
-        if (distanceToSegment (p, previous, next) <= lineHitDistance)
+    const auto line = linePoints (points, geo);
+    for (size_t i = 1; i < line.size(); ++i)
+        if (distanceToSegment (p, line[i - 1], line[i]) <= lineHitDistance)
             return true;
-        previous = next;
-    }
-    const juce::Point<float> end (std::max (geo.lane.getRight(), previous.x) + 1000.0f, previous.y);
-    return distanceToSegment (p, previous, end) <= lineHitDistance;
+    return false;
 }
 
 bool VolumeAutomationLane::hits (juce::Point<float> p, const juce::String& ownerID, const Geometry& geo) const
@@ -172,6 +214,19 @@ bool VolumeAutomationLane::mouseDown (const juce::MouseEvent& e, const juce::Str
     }
     if (! onLine (e.position, *points, geo))
         return false;
+    if (e.mods.isAltDown())
+    {
+        // Alt-drag on the line bends the segment under the mouse (none before the first dot or after the last).
+        activeOwner = ownerID;
+        dragGeometry = geo;
+        if (auto* segment = segmentStart (geo.time (e.position.x), *points))
+        {
+            projectState.beginClipEdit();
+            started = true;
+            bendStart = std::make_pair (segment->id, segment->curve);
+        }
+        return true;
+    }
     // A press on the line adds a dot there and drags it.
     projectState.beginClipEdit();
     started = true;
@@ -194,6 +249,13 @@ bool VolumeAutomationLane::mouseDown (const juce::MouseEvent& e, const juce::Str
 
 void VolumeAutomationLane::mouseDrag (const juce::MouseEvent& e)
 {
+    if (activeOwner.isNotEmpty() && bendStart.has_value())
+    {
+        const double curve = VolumeAutomationScale::clampedCurve (bendStart->second - e.getDistanceFromDragStartY() / (double) bendPixels);
+        projectState.setVolumeAutomationCurve (activeOwner, bendStart->first, curve);
+        label = std::make_pair (e.position, curveText (curve));
+        return;
+    }
     if (activeOwner.isEmpty() || pointID.isEmpty())
         return;
     if (waitingForMove)
@@ -224,6 +286,7 @@ void VolumeAutomationLane::mouseUp()
     if (started)
         projectState.endClipEdit();
     started = waitingForMove = false;
+    bendStart.reset();
     activeOwner.clear();
     pointID.clear();
     label.reset();
@@ -244,10 +307,23 @@ bool VolumeAutomationLane::showMenu (juce::Point<float> p, const juce::String& o
             hit = &point;
             break;
         }
-    if (hit == nullptr)
-        return false;
-    const auto id = hit->id;
     auto* s = &projectState;
+    if (hit == nullptr)
+    {
+        // A right-click on a curved part of the line: make it straight again.
+        const double time = geo.time (p.x);
+        const auto* segment = segmentStart (time, *points);
+        if (segment == nullptr || segment->curve == 0.0
+            || std::abs (geo.y (VolumeAutomationScale::levelAt (time, *points)) - p.y) > 8.0f)
+            return false;
+        const auto segmentID = segment->id;
+        juce::PopupMenu menu;
+        menu.addItem (tr ("Straighten Curve"), [s, ownerID, segmentID] { s->straightenVolumeAutomationCurve (ownerID, segmentID); });
+        menu.showMenuAsync (juce::PopupMenu::Options().withTargetScreenArea (
+            juce::Rectangle<int> (1, 1).withPosition (juce::Desktop::getMousePosition())));
+        return true;
+    }
+    const auto id = hit->id;
     juce::PopupMenu menu;
     menu.addItem (tr ("Enter Value…"), [s, ownerID, id] { s->enterVolumeAutomationLevel (ownerID, id); });
     menu.addItem (tr ("Delete"), [s, ownerID, id] { s->deleteVolumeAutomationPoint (ownerID, id); });

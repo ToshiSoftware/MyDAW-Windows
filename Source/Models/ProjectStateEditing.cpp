@@ -886,44 +886,54 @@ void ProjectState::deleteMenuTargets (const juce::String& trackID, const juce::S
 
 void ProjectState::normalizeClips (const juce::String& trackID, const juce::String& clipID)
 {
+    editMenuTargets (trackID, clipID, [this] (const juce::String&, ClipDocument& c) { normalizeClip (c); });
+}
+
+void ProjectState::normalizeClip (ClipDocument& c)
+{
     const auto folder = projectOpen ? projectFolder() : juce::File();
-    editMenuTargets (trackID, clipID, [folder] (const juce::String&, ClipDocument& c)
-    {
-        // The whole recording, also the parts hidden by trimming.
-        const auto peak = peakAmplitude (resolvePath (c.filePath, folder), 0.0,
-                                         std::max (c.originalDuration, c.sourceStartTime + c.duration));
-        if (peak.has_value() && *peak > 0.0f)
-            ClipEdit::setGainDB (c, -20.0 * std::log10 ((double) *peak));
-    });
+    // The whole recording, also the parts hidden by trimming.
+    const auto peak = peakAmplitude (resolvePath (c.filePath, folder), 0.0,
+                                     std::max (c.originalDuration, c.sourceStartTime + c.duration));
+    if (peak.has_value() && *peak > 0.0f)
+        ClipEdit::setGainDB (c, -20.0 * std::log10 ((double) *peak));
 }
 
 void ProjectState::reverseClips (const juce::String& trackID, const juce::String& clipID)
 {
+    editMenuTargets (trackID, clipID, [this] (const juce::String& t, ClipDocument& c)
+    {
+        const auto result = reverseClip (t, c);
+        if (result.failed())
+            DBG ("Failed to reverse " << c.filePath << ": " << result.getErrorMessage());
+    });
+}
+
+juce::Result ProjectState::reverseClip (const juce::String& trackID, ClipDocument& c)
+{
     const auto folder = projectOpen ? projectFolder() : juce::File();
     const auto recordings = takesFolder();
-    editMenuTargets (trackID, clipID, [this, folder, recordings] (const juce::String& t, ClipDocument& c)
+    auto* owner = track (trackID);
+    const auto destination = RecordingFileName::nextFile (recordings, "Reverse_" + RecordingFileName::cleanTrackName (owner != nullptr ? owner->name : juce::String()));
+    recordings.createDirectory();
+    const auto result = writeReversed (resolvePath (c.filePath, folder), c.sourceStartTime, c.duration, destination);
+    if (result.failed())
     {
-        const auto destination = RecordingFileName::nextFile (recordings, "Reverse_" + RecordingFileName::cleanTrackName (track (t)->name));
-        recordings.createDirectory();
-        const auto result = writeReversed (resolvePath (c.filePath, folder), c.sourceStartTime, c.duration, destination);
-        if (result.failed())
-        {
-            DBG ("Failed to reverse " << c.filePath << ": " << result.getErrorMessage());
-            destination.deleteFile();
-            return;
-        }
-        // The original file stays, so Undo simply points the clip back at it.
-        const auto fadeIn = std::make_pair (c.fadeInDuration, c.fadeInCurve);
-        const auto fadeOut = std::make_pair (c.fadeOutDuration, c.fadeOutCurve);
-        ClipEdit::setTrim (c, c.startTime, 0.0, c.duration);
-        c.filePath = relativePath (destination, folder);
-        if (auto reader = openReader (destination); reader != nullptr && reader->sampleRate > 0.0)
-            c.originalDuration = (double) reader->lengthInSamples / reader->sampleRate;
-        ClipEdit::setFadeIn (c, fadeOut.first);
-        c.fadeInCurve = fadeOut.second;
-        ClipEdit::setFadeOut (c, fadeIn.first);
-        c.fadeOutCurve = fadeIn.second;
-    });
+        destination.deleteFile();
+        return result;
+    }
+    // The original file stays, so Undo simply points the clip back at it.
+    const auto fadeIn = std::make_pair (c.fadeInDuration, c.fadeInCurve);
+    const auto fadeOut = std::make_pair (c.fadeOutDuration, c.fadeOutCurve);
+    ClipEdit::setTrim (c, c.startTime, 0.0, c.duration);
+    c.filePath = relativePath (destination, folder);
+    if (auto reader = openReader (destination); reader != nullptr && reader->sampleRate > 0.0)
+        c.originalDuration = (double) reader->lengthInSamples / reader->sampleRate;
+    ClipEdit::setFadeIn (c, fadeOut.first);
+    c.fadeInCurve = fadeOut.second;
+    ClipEdit::setFadeOut (c, fadeIn.first);
+    c.fadeOutCurve = fadeIn.second;
+    return juce::Result::ok();
 }
 
 namespace
@@ -1048,16 +1058,28 @@ void ProjectState::importAudioFile (const juce::File& file, const juce::String& 
     auto* t = track (trackID);
     if (audioEngine->isPlaying() || isEditLocked() || t == nullptr || t->kind != "audio")
         return;
+    juce::String clipID;
+    const auto result = importAudioClip (file, trackID, currentTime(), clipID);
+    if (result.failed())
+    {
+        presentError (trFormat ("Could not read the WAV file.\n\n%@", { result.getErrorMessage() }));
+        return;
+    }
+    selectClip (trackID, clipID);
+    clipsChanged();
+}
+
+juce::Result ProjectState::importAudioClip (const juce::File& file, const juce::String& trackID, double startTime, juce::String& clipID)
+{
+    if (track (trackID) == nullptr)
+        return juce::Result::fail ("No such track.");
     const auto recordings = takesFolder();
     const double rate = audio.currentSampleRate();
     // Files at another sample rate or bit depth are converted to a 24-bit WAV
     // at the current rate as they are copied in.
     const auto ready = is24BitPCM (file, rate);
     if (! ready.has_value())
-    {
-        presentError (trFormat ("Could not read the WAV file.\n\n%@", { file.getFileName() }));
-        return;
-    }
+        return juce::Result::fail (file.getFileName());
     juce::File managed;
     juce::Result result = juce::Result::ok();
     if (*ready)
@@ -1072,10 +1094,7 @@ void ProjectState::importAudioFile (const juce::File& file, const juce::String& 
             managed.deleteFile();
     }
     if (result.failed())
-    {
-        presentError (trFormat ("Could not read the WAV file.\n\n%@", { result.getErrorMessage() }));
-        return;
-    }
+        return result;
 
     auto reader = openReader (managed);
     const double length = reader != nullptr && reader->sampleRate > 0.0 ? (double) reader->lengthInSamples / reader->sampleRate : 0.0;
@@ -1084,13 +1103,14 @@ void ProjectState::importAudioFile (const juce::File& file, const juce::String& 
     recordClipEdit();
     ClipDocument c;
     c.id = ClipEdit::newID();
-    c.startTime = currentTime();
+    c.startTime = std::max (0.0, startTime);
     c.duration = std::max (ClipEdit::minimumDuration, length);
     c.originalDuration = length;
     c.filePath = relativePath (managed, projectOpen ? projectFolder() : juce::File());
-    t->clips.push_back (c);
-    selectClip (trackID, c.id);
+    track (trackID)->clips.push_back (c);
+    clipID = c.id;
     clipsChanged();
+    return juce::Result::ok();
 }
 
 void ProjectState::locateClipFile (const juce::String& trackID, const juce::String& clipID)
@@ -1306,6 +1326,8 @@ ProjectState::EditSnapshot ProjectState::makeSnapshot() const
         s.automation[t.id] = t.volumeAutomation;
     }
     s.masterAutomation = doc.masterVolumeAutomation;
+    if (doc.chordTrack.has_value())
+        s.chords = doc.chordTrack->chords;
     return s;
 }
 
@@ -1326,7 +1348,8 @@ bool ProjectState::sameContent (const EditSnapshot& a, const EditSnapshot& b)
     return sameMaps (a.clips, b.clips, ClipEdit::sameClips)
         && sameMaps (a.midiClips, b.midiClips, ClipEdit::sameMIDIClips)
         && sameMaps (a.automation, b.automation, ClipEdit::sameAutomation)
-        && ClipEdit::sameAutomation (a.masterAutomation, b.masterAutomation);
+        && ClipEdit::sameAutomation (a.masterAutomation, b.masterAutomation)
+        && a.chords == b.chords;
 }
 
 void ProjectState::restoreSnapshot (const EditSnapshot& s)
@@ -1349,6 +1372,13 @@ void ProjectState::restoreSnapshot (const EditSnapshot& s)
             t.midiClips = m->second;
     }
     doc.masterVolumeAutomation = s.masterAutomation;
+    // Adding or removing the chord track is not undone, only its chords.
+    if (doc.chordTrack.has_value() && s.chords.has_value())
+    {
+        doc.chordTrack->chords = *s.chords;
+        for (auto it = chordSelection.begin(); it != chordSelection.end();)
+            it = ChordTrack::find (*s.chords, *it) == nullptr ? chordSelection.erase (it) : std::next (it);
+    }
     timeRange.reset();
     clipsChanged();
 }
@@ -1361,6 +1391,15 @@ void ProjectState::beginClipEdit()
 
 void ProjectState::endClipEdit (bool syncEngineAfter)
 {
+    if (clipEditHoldDepth > 0 && activeEdit.has_value())
+    {
+        // Inside a batch: its one undo step stays open.
+        if (syncEngineAfter)
+            clipsChanged();
+        else
+            sendChangeMessage();
+        return;
+    }
     if (activeEdit.has_value())
     {
         auto snapshot = std::move (*activeEdit);
@@ -1380,6 +1419,8 @@ void ProjectState::endClipEdit (bool syncEngineAfter)
 
 void ProjectState::recordClipEdit()
 {
+    if (clipEditHoldDepth > 0 && activeEdit.has_value())
+        return;   // the batch's undo step holds it
     undoStack.push_back (makeSnapshot());
     redoStack.clear();
 }
@@ -1390,6 +1431,7 @@ void ProjectState::resetHistory()
     redoStack.clear();
     activeEdit.reset();
     groupDragStarts.clear();
+    chordSelection.clear();
 }
 
 bool ProjectState::canUndo() const

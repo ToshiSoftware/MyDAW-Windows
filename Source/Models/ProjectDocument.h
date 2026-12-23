@@ -16,6 +16,8 @@
 
 #pragma once
 
+#include "ChordTrack.h"
+
 #include <juce_core/juce_core.h>
 
 #include <optional>
@@ -48,6 +50,9 @@ struct VolumeAutomationPoint
     juce::String id;
     double time = 0.0;
     double level = 0.0;
+    /** Bends the line from this dot to the next: 0 straight, up to +1 bulging
+        upwards, down to -1 downwards (V5.0; saved only when not 0). */
+    double curve = 0.0;
 };
 
 struct PluginCompatibilityProfile
@@ -249,6 +254,8 @@ struct ProjectDocument
     std::vector<PluginStateDocument> pluginStates;
     PunchRangeDocument punchRange;
     SongRangeDocument songRange;
+    /** Absent when the project has no chord track (and before V5.0). */
+    std::optional<ChordTrackDocument> chordTrack;
     std::optional<juce::String> masterExportFileName;
     std::optional<ExportSettings> masterExportSettings;
     std::optional<juce::String> masterExportFolderPath;

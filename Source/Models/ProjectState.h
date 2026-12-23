@@ -74,6 +74,8 @@ public:
     /** Saves to the project's file. With no project open, asks for a new one
         (and returns false: that save happens later). */
     bool saveProject();
+    /** For external commands: no dialog; why it failed goes to error. */
+    bool saveProject (juce::String& error);
     void saveProjectAndShowConfirmation();
 
     /** Saves under a new name in the same folder, so the project keeps using
@@ -315,6 +317,12 @@ public:
 
     /** A WAV dropped on a lane: copied (or converted to 24-bit at the current rate) into Recordings. */
     void importAudioFile (const juce::File& file, const juce::String& trackID);
+    /** The same without dialogs or selection (external control): one undo step. */
+    juce::Result importAudioClip (const juce::File& file, const juce::String& trackID, double startTime, juce::String& clipID);
+    /** One clip's gain so its loudest sample reaches 0 dBFS (inside beginClipEdit / endClipEdit). */
+    void normalizeClip (ClipDocument& clip);
+    /** One clip's audio reversed into a new file (inside beginClipEdit / endClipEdit). */
+    juce::Result reverseClip (const juce::String& trackID, ClipDocument& clip);
 
     // Dragging clips (one or several selected) -----------------------------------
     void beginGroupDrag();
@@ -343,6 +351,12 @@ public:
     bool canRedo() const;
     void undo();
     void redo();
+    /** How many undo steps there are (batch: whether its edits made one). */
+    int undoStepCount() const { return (int) undoStack.size(); }
+    /** Above 0 while a batch of external commands runs: their edits stay in
+        the batch's one undo step (endClipEdit keeps it open, recordClipEdit
+        adds none). */
+    int clipEditHoldDepth = 0;
 
     // Mixer (ProjectState.swift, ProjectState+MixerGroup.swift) -----------------------
 
@@ -422,11 +436,51 @@ public:
     void toggleVolumeAutomation (const juce::String& ownerID);
     /** Adds a dot at time on the line (its shape kept); nullopt when one is already there. */
     std::optional<juce::String> addVolumeAutomationPoint (const juce::String& ownerID, double time);
+    /** Bends the line from the dot to the next one (-1…1, 0 straight). */
+    void setVolumeAutomationCurve (const juce::String& ownerID, const juce::String& pointID, double curve);
+    /** From the line's right-click menu: the segment becomes straight again (one undo step). */
+    void straightenVolumeAutomationCurve (const juce::String& ownerID, const juce::String& pointID);
     /** Moves a dot, kept between its neighbours. */
     void moveVolumeAutomationPoint (const juce::String& ownerID, const juce::String& pointID, double time, double level);
     void deleteVolumeAutomationPoint (const juce::String& ownerID, const juce::String& pointID);
     /** From a dot's menu: asks for the level in dB. */
     void enterVolumeAutomationLevel (const juce::String& ownerID, const juce::String& pointID);
+
+    // Chord track (ProjectState+ChordTrack.swift; ProjectStateChordTrack.cpp) ------------
+    // One per project, under the ruler; positions in quarter-note beats.
+
+    const std::optional<ChordTrackDocument>& chordTrack() const { return doc.chordTrack; }
+    /** Seconds in one quarter-note beat (the unit of chord positions). */
+    double secondsPerQuarterBeat() const;
+    /** One beat of the meter, in quarter-note beats (the snap step). */
+    double chordGridBeats() const;
+    double chordBarBeats() const;
+    /** Shortest chord: one beat of the meter with snap, else a sixteenth. */
+    double chordMinimumLength() const;
+    double snappedChordBeat (double beat) const;
+    void addChordTrack();
+    /** Removes the chord track and its chords (not undoable). */
+    void removeChordTrack();
+    /** Asks before removing a chord track that has chords. */
+    void confirmRemoveChordTrack();
+    /** A new chord at beat: from the bar (or, without snap, the beat) it falls
+        in, one bar long, shortened to the free space (start, length). nullopt
+        when there is no room. */
+    std::optional<std::pair<double, double>> chordSlot (double beat) const;
+    /** One undo step. */
+    std::optional<ChordEvent> addChord (double beat, const juce::String& name);
+    /** Puts a chord exactly where asked (external control), cutting the span
+        free. One undo step. */
+    std::optional<ChordEvent> placeChord (double startBeat, double lengthBeats, const juce::String& name);
+    /** Replaces a chord with the same ID (inside beginClipEdit / endClipEdit: drags). */
+    void setChord (const ChordEvent& chord);
+    void renameChord (const juce::String& id, const juce::String& name);
+    void deleteChords (const std::set<juce::String>& ids);
+    /** Delete key: removes the selected chords. False when none is selected. */
+    bool deleteSelectedChords();
+    const std::set<juce::String>& selectedChordIDs() const { return chordSelection; }
+    void setChordSelection (std::set<juce::String> ids);
+    void clearChordSelection();
 
     // Plug-ins (ProjectState.swift; ProjectStatePlugins.cpp) ---------------------------
 
@@ -453,6 +507,9 @@ public:
     /** Opens the plug-in's window (MainDAWView sets onOpenPluginUI). */
     void openPluginUI (const juce::String& pluginID);
     std::function<void (const juce::String& pluginID)> onOpenPluginUI;
+    /** External control: closes (hides) the plug-in's window, and whether it is shown (PluginWindows sets them). */
+    std::function<void (const juce::String& pluginID)> onClosePluginUI;
+    std::function<bool (const juce::String& pluginID)> isPluginUIOpen;
     /** Puts the loaded plug-ins' settings into the document (before a save or a copy). */
     void capturePluginStates();
 
@@ -464,8 +521,8 @@ public:
         it at once, and opens the instrument's window. With aboveRowID, above
         that row as addTrackAbove does. */
     void addInstrumentTrack (const TrackPluginDescriptor& instrument, const juce::String& aboveRowID = {});
-    /** Replaces the track's instrument (nullopt: none). */
-    void setInstrument (const juce::String& trackID, const std::optional<TrackPluginDescriptor>& instrument);
+    /** Replaces the track's instrument (nullopt: none); opens its window unless openWindow is false. */
+    void setInstrument (const juce::String& trackID, const std::optional<TrackPluginDescriptor>& instrument, bool openWindow = true);
     void openInstrumentUI (const juce::String& trackID);
     /** "Vendor: Bass" → "Bass", "Piano 80 (0->2)" → "Piano 80". */
     static juce::String trackName (const TrackPluginDescriptor& instrument);
@@ -554,6 +611,29 @@ public:
         Recordings\Unused. Not done when other projects share the folder. */
     void optimizeRecordings();
 
+    // External control (ProjectState+Control.swift; ProjectStateControl.cpp) ----------------
+    // Versions of the UI's operations with the target given, no dialogs, no
+    // window opened, and the user's current track and selection kept.
+
+    /** Adds a track before the arranger track beforeTrackID (in its folder),
+        at the end of folderID, or at the very end; returns its ID. */
+    juce::String controlAddTrack (bool instrumentTrack, const juce::String& name, bool stereo,
+                                  const std::optional<TrackPluginDescriptor>& instrument,
+                                  const juce::String& beforeTrackID, const juce::String& folderID);
+    /** Adds a folder before the row beforeRowID (the end when empty); its ID, empty when that row is in a folder. */
+    juce::String controlAddFolder (const juce::String& name, const juce::String& beforeRowID);
+    /** The copy duplicateTrack / duplicateFolder adds; its ID (empty when none was added). */
+    juce::String controlDuplicateRow (const juce::String& id);
+    /** The row right after the folder's last track (empty at the end). */
+    juce::String rowAfterFolder (const juce::String& folderID) const;
+    /** Starts a master export to destination without dialogs (an existing file is replaced);
+        an error text when it could not start. Follow it with masterExport(). */
+    juce::String controlExportMasterMix (double start, double end, const ExportSettings& settings, const juce::File& destination);
+    AudioDeviceService& deviceService() { return audio; }
+    /** A fader or pan of one channel only (no mixer group). */
+    void controlSetVolume (const juce::String& trackID, float volume);
+    void controlSetPan (const juce::String& trackID, float pan);
+
     /** Shows message in an alert window (presentProjectError). */
     static void presentError (const juce::String& message);
 
@@ -593,6 +673,7 @@ private:
         std::map<juce::String, std::vector<MIDIClipDocument>> midiClips;
         std::map<juce::String, std::vector<VolumeAutomationPoint>> automation;
         std::vector<VolumeAutomationPoint> masterAutomation;
+        std::optional<std::vector<ChordEvent>> chords;   // nullopt when there was no chord track
     };
     std::map<juce::String, std::set<juce::String>> clipSelection;
     std::optional<TimeSelection> timeRange;
@@ -604,6 +685,7 @@ private:
     std::optional<ClipDragPreview> dragPreview;
     std::vector<EditSnapshot> undoStack, redoStack;
     std::optional<EditSnapshot> activeEdit;
+    std::set<juce::String> chordSelection;
 
     EditSnapshot makeSnapshot() const;
     void restoreSnapshot (const EditSnapshot& snapshot);
@@ -638,7 +720,8 @@ private:
         std::optional<TrackPluginDescriptor> instrument;
     };
     /** Adds a track at the row index (in folderID, if any), makes it current; returns its ID. */
-    juce::String insertNewTrack (int rowIndex, const juce::String& folderID, const NewTrack& options = {});
+    juce::String insertNewTrack (int rowIndex, const juce::String& folderID, const NewTrack& options);
+    juce::String insertNewTrack (int rowIndex, const juce::String& folderID) { return insertNewTrack (rowIndex, folderID, NewTrack {}); }
     void insertNewFolder (int rowIndex);
     TrackDocument makeTrackCopy (const TrackDocument& track, std::set<juce::String>& takenNames, const std::optional<juce::String>& folderID) const;
     /** Asks before a deletion that cannot be undone; Return and Escape both cancel. */

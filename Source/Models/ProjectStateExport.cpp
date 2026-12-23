@@ -230,6 +230,19 @@ void ProjectState::exportMasterMix (double start, double end)
     startMasterExport (start, end, destination);
 }
 
+juce::String ProjectState::controlExportMasterMix (double start, double end, const ExportSettings& settings, const juce::File& destination)
+{
+    if (! beginMasterExportDialog())
+        return tr ("Stop playback before exporting.");
+    exportState.settings = settings;
+    exportState.settings.normalize();
+    exportState.baseName = destination.getFileNameWithoutExtension();
+    if (destination.getParentDirectory() != masterExportFolder())
+        exportFolderOverride = destination.getParentDirectory();
+    startMasterExport (start, end, destination);
+    return exportState.exporting ? juce::String() : exportState.error;
+}
+
 void ProjectState::startMasterExport (double start, double end, const juce::File& destination)
 {
     if (exportState.exporting)

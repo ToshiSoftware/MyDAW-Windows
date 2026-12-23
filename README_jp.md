@@ -2,7 +2,7 @@
 
 **Version 4.0** · [English README](README.md)
 
-Mac 版 [MyDAW](https://github.com/ToshiSoftware/MyDAW)（v4.0）の Windows 版です。機能は Mac 版と同じです。
+Mac 版 [MyDAW](https://github.com/ToshiSoftware/MyDAW)（v5.0）の Windows 版です。機能は Mac 版と同じです。
 
 - 技術: C++20 + [JUCE](https://juce.com/) 8、CMake、Visual Studio（MSVC x64）
 - オーディオ: ASIO® と WASAPI
@@ -94,13 +94,15 @@ MP3 の書き出しに使う `libmp3lame.dll`（LAME 3.100、LGPL）は、`scrip
 - 編集: クリップの移動（トラック間も）、トリム、ゲイン、フェードとカーブ、分割、複製、削除、ミュート、複数選択（Shift／Ctrl クリック、マーキー、Ctrl+A）、Ctrl ドラッグの範囲選択（削除／クロップ／分割）、カット／コピー／ペースト、Alt ドラッグで複製、ノーマライズ、逆再生、無音部分のトリム、右クリックメニュー、UNDO／REDO（Ctrl+Z／Ctrl+Y）
 - トラック: ヘッダーのドラッグで並べ替え、フォルダ（開閉、M／S、格納）、トラック色の変更、トラックの削除（確認あり）、複製、WAV／AIFF のドロップ取り込み
 - ミキサー: トラック・FX・マスターのストリップ（INSERT／SEND／コントロール）、フェーダー（+6 dB まで）、パン、M／S、ステレオメーター（ピークホールド）、値のダブルクリック入力、FX チャンネル（追加・名前変更・削除、センド、FX ソロ）、Shift／Ctrl クリックでのまとめて操作、ミキサーの高さ変更とたたむ／開く、ヘッダーメニューの「ミキサーに表示」
-- ボリュームオートメーション: トラックとマスターの [A]（+12 dB 〜 -∞、点の追加・移動・削除・値の入力）
+- ボリュームオートメーション: トラックとマスターの [A]（+12 dB 〜 -∞、点の追加・移動・削除・値の入力、Alt ドラッグで曲線、「直線に戻す」）
+- コードトラック: ルーラーの下のコード名の行（「＋」→「コードトラックを追加」、1 プロジェクトに 1 つ）。ルーラーの拍の番号
 - プラグイン（VST3 エフェクト）: 起動時に別プロセスで検出してキャッシュ（`%APPDATA%\MyDAW\vst3-scan-cache.json`）、INSERT／POST の「＋」で挿入、● で ON／OFF（OFF でも遅延をそろえたまま切り替え）、× で削除、ドラッグで並べ替え（別のチャンネルへは設定ごとコピー）、名前のクリックでプラグイン画面（専用画面がなければ汎用画面）、遅延補正、プロジェクトへの状態の保存。この PC で使えないプラグイン（Mac の AU など）は赤字で表示し、理由をツールチップに出します
 - 内蔵エフェクト: MyReverb、MyDelay、MyChorusPan、MyChannelStrip、MyDeEsser、MyMaximizer（INSERT／POST の「＋」から挿入。MyMaximizer は CLASSIC／MODERN の 2 モード。Mac 版と同じ専用画面。Mac 版で保存した設定をそのまま読み書き）
 - チューナー: トランスポートバーの音叉ボタンで開閉。入力チャンネルを選んで、クロマチック／ギター、ストロボ表示、キャリブレーション（A4 = 430〜450 Hz）
 - MIDI: インストゥルメントトラック（VST3 音源）、MIDI 鍵盤での演奏と録音（追加／置き換え）、SMF の読み込み、MIDI クリップの編集、ピアノロール、ドラムマップ、バスと出力先、音源の複数出力
 - 書き出し: マスターの書き出し（WAV 16／24-bit、MP3。サンプルレートの変換）、録音ファイルを最小サイズに最適化、未使用の録音ファイルを Unused フォルダへ移動
 - ステータスバーの CPU 表示と音飛び表示
+- AI 操作（V5.0）: Claude とのチャット（利用者の Claude Code を使用。Ctrl+Shift+C、オーバーレイ／右に固定／別ウインドウ、会話の履歴）と、外部操作（設定で ON。このユーザーの名前付きパイプ `\\.\pipe\MyDAW-control` に JSON-RPC。Claude Code からは同梱の `mydaw-mcp.exe` を MCP サーバーとして登録）。コマンドは Mac 版の `docs/AI_CONTROL_PLAN_jp.md` と同じ
 - コマンドラインやエクスプローラーから `.mydaw` を開く。インストーラーを使わない開発中の関連付けは `scripts/register-file-association.ps1` で登録できます（このユーザーのみ。`-Remove` で削除）
 
 Mac 版の日本語訳を更新したときは `scripts/sync-mac-strings.ps1` でコピーします（Windows 版だけの訳は `Resources/ja.lproj/Windows.strings`）。
@@ -118,7 +120,10 @@ MyDAW-Windows/
 │   ├── Models/        プロジェクトのデータ（Mac 版 Sources/Models に対応）
 │   ├── Audio/         オーディオエンジン、デバイス、プラグイン（Sources/Audio）
 │   ├── Views/         画面（Sources/Views）
+│   ├── Control/       外部操作のサーバーとコマンド（Sources/Control）
+│   ├── Chat/          Claude チャット（Sources/Chat）
 │   └── BuiltIn/       内蔵エフェクト（Sources/BuiltIn/MyPlugIn）
+├── Tools/mydaw-mcp/   MCP 中継（mydaw-mcp.exe。MyDAW.exe の横に置く）
 ├── Resources/         翻訳、アイコンなど
 ├── scripts/           ビルド、LAME のビルド、配布物の作成と検査、訳の同期、関連付け
 ├── installer/         インストーラーの定義（Inno Setup）

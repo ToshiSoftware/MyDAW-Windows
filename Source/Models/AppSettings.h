@@ -41,6 +41,12 @@ public:
     static constexpr const char* mixerCollapsedKey = "mixer.collapsed";                            // bool, default false
     static constexpr const char* masterLaneCollapsedKey = "arranger.masterLaneCollapsed";          // bool, default false
     static constexpr const char* updateCheckLastDateKey = "UpdateCheckLastDate";                  // ms since 1970 (UpdateChecker)
+    static constexpr const char* externalControlEnabledKey = "MyDAW.externalControlEnabled";       // bool, default false
+    static constexpr const char* chatAutoAllowMyDAWKey = "MyDAW.chatAutoAllowMyDAW";             // bool, default false
+    static constexpr const char* chatAutoAllowAllKey = "MyDAW.chatAutoAllowAll";                 // bool, default false
+    static constexpr const char* chatFontSizeKey = "MyDAW.chatFontSize";                         // default 12
+    static constexpr const char* chatWidthKey = "MyDAW.chatWidth";                               // default 420
+    static constexpr const char* chatLayoutKey = "MyDAW.chatLayout";                               // overlay (default) / docked / floating
     static constexpr const char* updateCheckTestVersionKey = "UpdateCheckTestVersion";            // testing only (UpdateChecker)
 
 private:

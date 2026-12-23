@@ -3,6 +3,7 @@
 
 #include "ProjectDocument.h"
 #include "Json.h"
+#include "VolumeAutomation.h"
 
 #include <algorithm>
 #include <cmath>
@@ -102,6 +103,8 @@ std::vector<VolumeAutomationPoint> readAutomation (const Reader& r, const juce::
         p.id = rr.requireUuid (items[i], "id");
         p.time = rr.requireDouble (items[i], "time");
         p.level = rr.requireDouble (items[i], "level");
+        // Files from before curves have none: straight lines.
+        p.curve = VolumeAutomationScale::clampedCurve (rr.optionalDouble (items[i], "curve").value_or (0.0));
         points.push_back (p);
     }
     // In time order, whatever an edited file says.
@@ -462,6 +465,27 @@ std::optional<ProjectDocument> ProjectDocument::fromJSON (const juce::String& te
         d.songRange.startBeat = sr.optionalDouble (*song, "startBeat");
         d.songRange.endBeat = sr.optionalDouble (*song, "endBeat");
     }
+    if (auto chordTrack = r.optionalObject (root, "chordTrack"))
+    {
+        // In time order and without overlaps, whatever an edited file says.
+        const auto cr = r.child ("chordTrack");
+        ChordTrackDocument track;
+        if (auto chords = cr.optionalArray (*chordTrack, "chords"))
+        {
+            for (int i = 0; i < chords->size(); ++i)
+            {
+                const auto rr = cr.child ("chords").child ("[" + juce::String (i) + "]");
+                ChordEvent c;
+                c.id = rr.requireUuid ((*chords)[i], "id");
+                c.startBeat = rr.requireDouble ((*chords)[i], "startBeat");
+                c.lengthBeats = rr.requireDouble ((*chords)[i], "lengthBeats");
+                c.name = rr.requireString ((*chords)[i], "name");
+                track.chords.push_back (c);
+            }
+        }
+        track.chords = ChordTrack::normalized (track.chords);
+        d.chordTrack = track;
+    }
     d.masterExportFileName = r.optionalString (root, "masterExportFileName");
     if (auto settings = r.optionalObject (root, "masterExportSettings"))
         d.masterExportSettings = readExportSettings (r.child ("masterExportSettings"), *settings);
@@ -501,6 +525,8 @@ juce::var automationVar (const std::vector<VolumeAutomationPoint>& points)
         set (o, "id", p.id);
         set (o, "time", p.time);
         set (o, "level", p.level);
+        if (p.curve != 0.0)
+            set (o, "curve", p.curve);
         items.add (o);
     }
     return items;
@@ -740,6 +766,22 @@ juce::var ProjectDocument::toVar() const
         if (songRange.startBeat) set (s, "startBeat", *songRange.startBeat);
         if (songRange.endBeat) set (s, "endBeat", *songRange.endBeat);
         set (o, "songRange", s);
+    }
+    if (chordTrack)
+    {
+        juce::Array<juce::var> chordItems;
+        for (const auto& c : chordTrack->chords)
+        {
+            auto co = json::object();
+            set (co, "id", c.id);
+            set (co, "startBeat", c.startBeat);
+            set (co, "lengthBeats", c.lengthBeats);
+            set (co, "name", c.name);
+            chordItems.add (co);
+        }
+        auto ct = json::object();
+        set (ct, "chords", chordItems);
+        set (o, "chordTrack", ct);
     }
     if (masterExportFileName) set (o, "masterExportFileName", *masterExportFileName);
     if (masterExportSettings) set (o, "masterExportSettings", exportSettingsVar (*masterExportSettings));

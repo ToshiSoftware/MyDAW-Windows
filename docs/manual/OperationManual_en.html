@@ -79,9 +79,10 @@ pre { background: #f3f5f7; padding: 8px 12px; border-radius: 4px; font-size: 9.5
 <li><a href="#ch15">Saving, opening and moving projects</a></li>
 <li><a href="#ch16">Importing WAV files and exporting</a></li>
 <li><a href="#ch17">Settings (audio and language)</a></li>
-<li><a href="#ch18">Keyboard shortcuts</a></li>
-<li><a href="#ch19">Troubleshooting</a></li>
-<li><a href="#ch20">Glossary</a></li>
+<li><a href="#ch18">Operating MyDAW with AI (Claude chat)</a></li>
+<li><a href="#ch19">Keyboard shortcuts</a></li>
+<li><a href="#ch20">Troubleshooting</a></li>
+<li><a href="#ch21">Glossary</a></li>
 </ol>
 </div>
 
@@ -97,6 +98,7 @@ pre { background: #f3f5f7; padding: 8px 12px; border-radius: 4px; font-size: 9.5
 <li><b>MIDI</b>: play and record from a MIDI keyboard or import MIDI files to sound software instruments (VST3 instruments); edit notes in the piano roll, quantize them and adjust velocities (chapter 12).</li>
 <li><b>Use effects</b>: VST3 plug-ins such as compressors, EQs, reverbs and amp simulators. Six effects, such as a reverb and a delay, and a tuner are built into MyDAW (chapter 11).</li>
 <li><b>Export</b> the finished mix as one WAV or MP3 file.</li>
+<li><b>Operate with AI</b>: ask Claude in the built-in chat and it edits tracks and clips, changes the tempo, exports and more in MyDAW (chapter 18).</li>
 <li><b>Audio drivers</b>: ASIO and Windows Audio (WASAPI). If your audio interface has an ASIO driver, ASIO records with less delay (latency) (chapter 17).</li>
 <li><b>Mac compatible</b>: projects (the <code>.mydaw</code> file and its <code>Recordings</code> folder) use the same format as the Mac version. Open a project made on the Mac in the Windows version, or the other way round (chapter 15).</li>
 </ul>
@@ -165,7 +167,7 @@ pre { background: #f3f5f7; padding: 8px 12px; border-radius: 4px; font-size: 9.5
 <div class="tip"><b>Why it differs from Task Manager</b>Task Manager shows how much work the whole PC is doing. The CPU meter shows whether each buffer is finished in time, so it can be high while the PC as a whole has room to spare. This is the value that matters for dropouts.</div>
 
 <h3>Transport bar</h3>
-<figure class="shot"><img src="images/transport.png" alt="Transport bar (left part)"><img src="images/transport2.png" alt="Transport bar (right part)" style="width:50%; margin-top:6px"><figcaption>Figure 3-2 Transport bar (top: left part, bottom: right part; hover over a button to see its name)</figcaption></figure>
+<figure class="shot"><img src="images/transport.png" alt="Transport bar (left part)"><img src="images/transport2.png" alt="Transport bar (right part)" style="width:58%; margin-top:6px"><figcaption>Figure 3-2 Transport bar (top: left part, bottom: right part; hover over a button to see its name)</figcaption></figure>
 <table>
 <tr><th>No.</th><th>Button</th><th>What it does</th></tr>
 <tr><td class="n">1</td><td>Settings</td><td>Opens Settings (audio devices, language and more; chapter 17).</td></tr>
@@ -186,6 +188,8 @@ pre { background: #f3f5f7; padding: 8px 12px; border-radius: 4px; font-size: 9.5
 <tr><td class="n">16</td><td>Displays</td><td>TIME (position), TEMPO (type the BPM), METER (time signature, chapter 13), FORMAT (recording format and sample rate).</td></tr>
 <tr><td class="n">17</td><td>View scaling</td><td>Horizontal zoom, track height, waveform height (chapter 14).</td></tr>
 <tr><td class="n">18</td><td>Ruler mode</td><td>Switches the ruler between time and bars/beats.</td></tr>
+<tr><td class="n">19</td><td>AI lamp</td><td>Shown left of the ruler mode button only while External Control is on; lights when a command from AI arrives. Click it to see the recent commands (chapter 18).</td></tr>
+<tr><td class="n">20</td><td>Chat</td><td>The rightmost button. Opens or closes the chat with Claude (<span class="key">Ctrl+Shift+C</span>; chapter 18). A small green dot shows while Claude is replying.</td></tr>
 </table>
 
 <h3>Track header</h3>
@@ -200,7 +204,7 @@ pre { background: #f3f5f7; padding: 8px 12px; border-radius: 4px; font-size: 9.5
 <tr><td class="n">7</td><td><b>Meter</b>: input level while armed, output level otherwise.</td></tr>
 <tr><td class="n">8</td><td><b>Height</b>: drag the bottom edge to change the track height. Making it lower hides the meter first, then the buttons; it can shrink until only the track name shows.</td></tr>
 </table>
-<p>To add a track, click the <span class="btn">+</span> button above the track headers and choose <b>Add Audio Track</b>. The track is added below the selected track (the current track). For <b>Add Folder</b> in the same menu, see "Grouping tracks in folders" below.</p>
+<p>To add a track, click the <span class="btn">+</span> button above the track headers and choose <b>Add Audio Track</b>. The track is added below the selected track (the current track). For <b>Add Folder</b> in the same menu, see "Grouping tracks in folders" below; for <b>Add Chord Track</b>, see "Chord track" in chapter 13.</p>
 <h3>Changing the track order</h3>
 <p>Grab a free spot on a track header (around the track name or the meter) and drag it up or down. While you drag, the track follows the mouse and a white line shows where it will land. Release the mouse to drop it there.</p>
 <p>The mixer channels follow the same order (they cannot be reordered in the mixer itself). A drag cannot start on a button, a menu or the bottom edge (height). Reordering tracks cannot be undone with <span class="key">Ctrl+Z</span>.</p>
@@ -447,6 +451,7 @@ pre { background: #f3f5f7; padding: 8px 12px; border-radius: 4px; font-size: 9.5
 </ol>
 <ul>
 <li>Right-click a dot for <b>Enter Value…</b> (+12 dB down to -∞) and <b>Delete</b>.</li>
+<li>The line between two dots can be curved. Hold <span class="key">Alt</span> and drag the line up or down to bend it (the amount is shown while you drag, such as "Curve +35 %"). Drag up for a fade-in that rises quickly, down for a fade-out that drops quickly. Right-click a curved line and choose <b>Straighten Curve</b> to make it straight again. Adding a dot on a curve keeps its shape.</li>
 <li>The display next to <b>A</b> shows the level at the playhead.</li>
 <li>The MASTER row can be folded with <b>▼</b> to the left of its name. Folded, it is one row at a track's lowest height, leaving more room for the tracks; <b>▲</b> opens it again. It stays folded when you open another project or quit MyDAW.</li>
 <li>Turning <b>A</b> off hides the line and stops the level changes. The dots are kept, so turning it back on restores them.</li>
@@ -889,7 +894,7 @@ pre { background: #f3f5f7; padding: 8px 12px; border-radius: 4px; font-size: 9.5
 <li><b>Tempo (BPM)</b>: type a number into TEMPO (20–400, default 120). It counts quarter notes, whatever the time signature.</li>
 <li><b>Time signature</b>: in METER, to the right of TEMPO, choose the upper number (1–16) and the lower number (4 or 8); the default is 4/4. A project has one time signature, with no changes during the song. Changing it does not move clips or notes: only the bar lines fall elsewhere.</li>
 <li><b>Metronome</b>: turn it on to hear a click while playing or recording; the first beat of a bar is higher. With 8 as the lower number it clicks on every eighth note. Turned on during playback or recording, it starts clicking from the next beat.</li>
-<li><b>Ruler</b>: button 18 in figure 3-2 switches between time and bars/beats.</li>
+<li><b>Ruler</b>: button 18 in figure 3-2 switches between time and bars/beats. In bars/beats, the beat numbers (2, 3, 4 …) are shown above the beat lines as well as the bar numbers; at a zoom of 25 or less the beat numbers are left out.</li>
 <li><b>Tempo in plug-ins</b>: the tempo and time signature also reach the SYNC of MyDelay and MyChorusPan and other plug-ins that can follow a tempo. Some plug-ins need their own tempo setting matched by hand.</li>
 <li><b>Click timing and volume</b>: <b>Click timing</b> (ms) and <b>Click volume</b> in the settings.</li>
 </ul>
@@ -909,6 +914,18 @@ pre { background: #f3f5f7; padding: 8px 12px; border-radius: 4px; font-size: 9.5
 <li><b>Export</b>: the Export Master Mix dialog starts with the flags' positions (the punch range comes first while P is on; chapter 16).</li>
 </ul>
 <p>Flags are stored in beats, so they move with a tempo change.</p>
+
+<h3>Chord track</h3>
+<p>A track for writing down the song's chords (C, Am7, G/B and so on). A project can have one. It makes no sound.</p>
+<ul>
+<li><b>Adding it</b>: <span class="btn">+</span> → <b>Add Chord Track</b>. It appears right under the ruler and stays in view while you scroll the tracks up and down. Its height is fixed and does not follow the track height.</li>
+<li><b>Writing a chord</b>: double-click an empty place. A one-bar box appears in that bar with a field for its name. Type the chord and press <span class="key">Enter</span> (<span class="key">Esc</span> cancels). Pressing Enter with no name makes no box.</li>
+<li><b>Renaming</b>: double-click the box.</li>
+<li><b>Moving and resizing</b>: as with clips, drag the middle of a box to move it and its left or right edge to change its length. With snap on it follows the beats. A chord cannot be moved over another.</li>
+<li><b>Selecting and deleting</b>: click to select, <span class="key">Shift</span>- or <span class="key">Ctrl</span>-click to add to the selection. Delete with <span class="key">Delete</span> or <b>Delete Chord</b> in the right-click menu.</li>
+<li><b>Removing the track</b>: right-click its name or the lane and choose <b>Delete Chord Track</b>.</li>
+</ul>
+<p>Chord edits can be undone with <span class="key">Ctrl+Z</span> (adding or removing the chord track cannot). Chords are stored in beats, so they move with a tempo change. Chord tracks written in the Mac version open as they are. You can also ask the AI chat, for example "Write C, Am, F, G from bar 1" (chapter 18).</p>
 
 <h2 class="chapter" id="ch14">14. Adjusting the view</h2>
 <table>
@@ -1016,7 +1033,7 @@ pre { background: #f3f5f7; padding: 8px 12px; border-radius: 4px; font-size: 9.5
 
 <h2 class="chapter" id="ch17">17. Settings (audio and language)</h2>
 <p>Open <b>Settings</b> with the gear button on the transport bar, or with <b>File → Settings…</b> (<span class="key">Ctrl+,</span>) (not available while playing or recording). Click <b>Apply</b> after changing anything.</p>
-<figure class="shot"><img src="images/settings-dialog.png" alt="Settings" style="width:62%"><figcaption>Figure 17-1 Settings (with ASIO chosen as the audio driver)</figcaption></figure>
+<figure class="shot"><img src="images/settings-dialog.png" alt="Settings" style="width:100%"><figcaption>Figure 17-1 Settings (with ASIO chosen as the audio driver)</figcaption></figure>
 <table>
 <tr><th colspan="2">Environment</th></tr>
 <tr><td class="n">1</td><td><b>Language</b>: the screen language (English / 日本語). At first it follows the Windows display language.</td></tr>
@@ -1034,7 +1051,13 @@ pre { background: #f3f5f7; padding: 8px 12px; border-radius: 4px; font-size: 9.5
 <tr><th colspan="2">Other</th></tr>
 <tr><td class="n">11</td><td><b>Click volume</b>: loudness of the click.</td></tr>
 <tr><td class="n">12</td><td><b>Rollback when recording</b>: how many bars (1–16) the playhead rolls back when rollback recording is on (chapter 4). Recording starts at the playhead position.</td></tr>
+<tr><th colspan="2">External Control (AI)</th></tr>
+<tr><td class="n">13</td><td><b>Accept commands from AI and other programs</b>: when on, Claude in the built-in chat and other programs on this PC can operate MyDAW. Off at first (chapter 18).</td></tr>
+<tr><td class="n">14</td><td><b>Chat: operate MyDAW without asking</b>: MyDAW operations from the built-in chat are not asked about.</td></tr>
+<tr><td class="n">15</td><td><b>Chat: run commands and edit files without asking</b>: PowerShell and other commands, and reading and writing files, are not asked about either. Claude can then delete or overwrite files, so turn it on only if you accept that.</td></tr>
+<tr><td class="n">16</td><td><b>Copy Command for Claude Code</b>: only for operating MyDAW from Claude Code outside MyDAW (PowerShell, VS Code). Run the copied command once in PowerShell. The built-in chat does not need it.</td></tr>
 </table>
+<p>Settings has two columns: Environment, Audio and Compensation on the left; Other and External Control (AI) on the right. When it is taller than the screen, scroll it.</p>
 <h3>Choosing an audio driver</h3>
 <table>
 <tr><th>Driver</th><th>What it is</th></tr>
@@ -1048,7 +1071,76 @@ pre { background: #f3f5f7; padding: 8px 12px; border-radius: 4px; font-size: 9.5
 <div class="note"><b>Windows sound settings stay as they are</b>MyDAW uses the chosen devices directly. It does not change the Windows default input and output, so there is nothing to set back after quitting MyDAW.</div>
 <div class="trademark"><img src="images/asio-logo.png" alt="ASIO Compatible"><span class="small">ASIO is a registered trademark of Steinberg Media Technologies GmbH.</span></div>
 
-<h2 class="chapter" id="ch18">18. Keyboard shortcuts</h2>
+<h2 class="chapter" id="ch18">18. Operating MyDAW with AI (Claude chat)</h2>
+<p>MyDAW has a <b>chat</b> where you talk to the AI Claude while it operates MyDAW for you. Ask, for example, "Put test.wav on Audio 1 at bar 9", "Set the tempo to 100" or "Export the song and measure its loudness", and Claude operates MyDAW and tells you the result.</p>
+
+<h3>What you need</h3>
+<ul>
+<li><b>Claude Code</b> (Anthropic's AI tool) installed on this PC and signed in.</li>
+<li>A paid Claude plan (Pro, Max, Team or Enterprise). The chat counts toward your own plan's usage; MyDAW charges nothing.</li>
+</ul>
+<p>If Claude Code is not found, the chat shows how to install it. Click <span class="btn">Open PowerShell</span> and run the command shown (<code>irm https://claude.ai/install.ps1 | iex</code>). Then start <code>claude</code> and sign in once, and click <span class="btn">Check Again</span>. The Claude Code extension for VS Code also works.</p>
+
+<h3>One-time setup</h3>
+<ol class="steps">
+<li>Open Settings with the gear button, turn on <b>Accept commands from AI and other programs</b> under <b>External Control (AI)</b> and click <b>Apply</b> (it is off at first; chapter 17).</li>
+<li>The <b>AI</b> lamp appears in the transport bar. Claude can now operate MyDAW.</li>
+</ol>
+<p>With it off you can still talk in the chat, but Claude cannot operate MyDAW. The chat then shows a notice with <span class="btn">Turn On External Control</span>, which turns it on as well. Commands are accepted only from programs on this PC running as the same Windows user.</p>
+
+<h3>Opening the chat and asking</h3>
+<ol class="steps">
+<li>Click the chat button (speech bubbles) at the right end of the transport bar (<span class="key">Ctrl+Shift+C</span>). Click it again to close the chat.</li>
+<li>Type what you want in the field at the bottom and press <span class="key">Enter</span> to send. <span class="key">Shift</span>+<span class="key">Enter</span> starts a new line.</li>
+<li>Claude's reply appears as it arrives. Each MyDAW operation shows as a one-line summary; click it for the details. To stop a reply, click the stop button (■) that replaces the send button.</li>
+</ol>
+<p>Examples:</p>
+<ul>
+<li>"Make an audio track called Audio 1 and put test.wav from the Desktop at bar 9."</li>
+<li>"Set the tempo to 100 and the time signature to 3/4."</li>
+<li>"Write C, Am, F, G on the chord track, one bar each from bar 1."</li>
+<li>"Put four bars of C major chords on MIDI 1." / "Quantize the selected MIDI clip to sixteenth notes."</li>
+<li>"Insert MyChannelStrip on Vocal and show me its parameters."</li>
+<li>"Fade Audio 2 out over two bars from bar 17."</li>
+<li>"Export the song as WAV and measure its loudness (LUFS) and peak."</li>
+</ul>
+<p>Name tracks and clips by name, number or bar position; Claude checks MyDAW's state before it acts. You can also refer to what you have selected on screen ("the selected clip"). Claude's operations never change your on-screen selection.</p>
+
+<h3>Allowing operations</h3>
+<p>Before Claude operates MyDAW or reads or writes files, the chat asks you. Choose <span class="btn">Allow</span>, <span class="btn">Always Allow in This Conversation</span> or <span class="btn">Deny</span>. To skip these questions, turn on the following under <b>External Control (AI)</b> in Settings:</p>
+<ul>
+<li><b>Chat: operate MyDAW without asking</b>: MyDAW operations are not asked about. Editing files and running commands still ask.</li>
+<li><b>Chat: run commands and edit files without asking</b>: PowerShell and other commands, and reading and writing files, are not asked about either. Claude can then delete or overwrite files on its own, so turn it on only if you accept that.</li>
+</ul>
+<div class="note"><b>MyDAW shows no confirmation dialogs</b>For operations from AI, MyDAW shows no dialogs. Before anything hard to undo, such as deleting a track or starting to record, Claude asks you in the chat first.</div>
+<div class="tip"><b>Undoing</b>Clip, MIDI and automation edits made by Claude are undone with <span class="key">Ctrl+Z</span>. When you asked for several operations at once, one Undo takes them all back. Adding or deleting tracks and changes to the mixer and plug-ins cannot be undone, as when you make them by hand.</div>
+
+<h3>The chat window</h3>
+<p>The buttons at the top of the chat (point at a button to see its name):</p>
+<table>
+<tr><th>Button</th><th>What it does</th></tr>
+<tr><td>Small A / large A</td><td>Smaller / larger text.</td></tr>
+<tr><td>Past Conversations (clock)</td><td>Lists earlier conversations. Choose one to read it again and carry on. When the conversation was in another project, Claude starts afresh from there.</td></tr>
+<tr><td>Chat Layout</td><td><b>Overlay</b> (over the right side of the window), <b>Side Panel</b> (beside the arranger and mixer, which get narrower) or <b>Floating Window</b> (a window of its own, which can go on another display). In Overlay and Side Panel, drag the left edge to change the width.</td></tr>
+<tr><td>New Conversation</td><td>Starts a new conversation; the previous one stays in the history.</td></tr>
+<tr><td>×</td><td>Closes the chat.</td></tr>
+</table>
+<p>The bottom shows the connection to MyDAW and how much of your Claude plan's usage is used.</p>
+
+<h3>The AI lamp</h3>
+<p>While <b>External Control</b> is on, the <b>AI</b> lamp shows in the transport bar and lights each time a command arrives. Click it to see the recent commands. Red letters mean MyDAW could not get ready to accept commands (Settings shows why).</p>
+
+<h3>Limits and cautions</h3>
+<ul>
+<li>Creating, opening and closing projects and changing audio devices are up to you.</li>
+<li>While you drag clips or other items, and while an export Claude started is running, other operations wait a little.</li>
+<li>AI can make mistakes. Saving an important project before you ask is a good idea.</li>
+</ul>
+
+<h3>Using Claude Code outside MyDAW</h3>
+<p>Claude Code in PowerShell or VS Code can operate MyDAW too. Under <b>External Control (AI)</b> in Settings, click <span class="btn">Copy Command for Claude Code</span>, paste it in PowerShell and run it once (it registers <code>mydaw-mcp.exe</code>, installed with MyDAW, with Claude Code). From then on, with MyDAW running and <b>External Control</b> on, ask Claude Code to "do … in MyDAW". The built-in chat does not need this.</p>
+
+<h2 class="chapter" id="ch19">19. Keyboard shortcuts</h2>
 <table>
 <tr><th>Key</th><th>Action</th></tr>
 <tr><td><span class="key">Space</span></td><td>Play / stop</td></tr>
@@ -1057,6 +1149,7 @@ pre { background: #f3f5f7; padding: 8px 12px; border-radius: 4px; font-size: 9.5
 <tr><td><span class="key">Delete</span></td><td>Delete the selected clips (or the audio in the selected range)</td></tr>
 <tr><td><span class="key">Ctrl+T</span></td><td>Split the selected clips at the playhead (with a range selected: at both edges of the range)</td></tr>
 <tr><td><span class="key">Ctrl+D</span></td><td>Duplicate the selected clips at the playhead</td></tr>
+<tr><td><span class="key">Ctrl+Shift+C</span></td><td>Open or close the chat with Claude</td></tr>
 <tr><td><span class="key">Ctrl+J</span></td><td>Merge the selected MIDI clips</td></tr>
 <tr><td><span class="key">Ctrl+M</span></td><td>Mute / unmute the selected clips</td></tr>
 <tr><td><span class="key">Ctrl+X</span> / <span class="key">Ctrl+C</span> / <span class="key">Ctrl+V</span></td><td>Cut / copy / paste at the playhead</td></tr>
@@ -1100,7 +1193,7 @@ pre { background: #f3f5f7; padding: 8px 12px; border-radius: 4px; font-size: 9.5
 </table>
 <p><span class="key">Space</span>, <span class="key">R</span> and <span class="key">←</span> also work while you are using a plug-in window (except while typing a value).</p>
 
-<h2 class="chapter" id="ch19">19. Troubleshooting</h2>
+<h2 class="chapter" id="ch20">20. Troubleshooting</h2>
 <table>
 <tr><th>Problem</th><th>What to check</th></tr>
 <tr><td>Cannot record / meter does not move</td><td>Input device, the track's R button, the input channel. With Windows Audio, also check microphone access (Windows <b>Settings</b> → <b>Privacy &amp; security</b> → <b>Microphone</b>: “Microphone access” and “Let desktop apps access your microphone” on).</td></tr>
@@ -1120,9 +1213,11 @@ pre { background: #f3f5f7; padding: 8px 12px; border-radius: 4px; font-size: 9.5
 <tr><td>“Windows protected your PC” appears and the installer does not run</td><td>Click <b>More info</b> and then <span class="btn">Run anyway</span> (chapter 2).</td></tr>
 <tr><td>A clip says its file cannot be found</td><td>Right-click → Choose Recording File… and pick the WAV again.</td></tr>
 <tr><td>You want the screens in Japanese (or English)</td><td>Choose it under Language in Settings, click Apply and restart.</td></tr>
+<tr><td>The chat says MyDAW does not accept commands</td><td>Check that <b>Accept commands from AI and other programs</b> is on under <b>External Control (AI)</b> in Settings. If the AI lamp in the transport bar is red, restart MyDAW (when two copies of MyDAW are running, the one started later does not accept commands).</td></tr>
+<tr><td>The chat says "Claude Code is needed"</td><td>Install Claude Code, start <code>claude</code> in PowerShell and sign in once, then click <b>Check Again</b>.</td></tr>
 </table>
 
-<h2 class="chapter" id="ch20">20. Glossary</h2>
+<h2 class="chapter" id="ch21">21. Glossary</h2>
 <table>
 <tr><th>Term</th><th>Meaning</th></tr>
 <tr><td>DAW</td><td>Digital Audio Workstation — software for recording, editing and mixing.</td></tr>
@@ -1156,6 +1251,8 @@ pre { background: #f3f5f7; padding: 8px 12px; border-radius: 4px; font-size: 9.5
 <tr><td>Pitch bend / modulation / aftertouch</td><td>The wheel that bends the pitch while playing / the wheel that adds vibrato and similar effects / how hard a held key is pressed further down. MIDI information separate from the notes.</td></tr>
 <tr><td>Piano roll</td><td>The editor with keys running up the side and time across, where notes are edited.</td></tr>
 <tr><td>Quantize</td><td>Moving notes onto the grid (note divisions).</td></tr>
+<tr><td>Claude / Claude Code</td><td>Anthropic's AI / the tool for using that AI on a computer. MyDAW's chat talks to Claude through Claude Code.</td></tr>
+<tr><td>External control</td><td>A program such as an AI operating MyDAW. Accepted only when turned on in Settings.</td></tr>
 </table>
 <p class="small">MyDAW for Windows Operation Manual v4.0 / for Windows 10 and 11 (64-bit) / <code>https://github.com/ToshiSoftware/MyDAW-Windows</code></p>
 </body>

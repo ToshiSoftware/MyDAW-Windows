@@ -74,6 +74,7 @@ public:
         int marker = std::max (0, (int) std::floor (firstTime / interval) - (doc.showsBeats ? perBar : 1));
         if (doc.showsBeats)
             marker -= marker % perBar;
+        float barLabelMaxX = -1.0e9f;
         for (;; ++marker)
         {
             const double time = marker * interval;
@@ -97,8 +98,23 @@ public:
             else
                 label = juce::String::formatted ("%02d:%02d", (int) time / 60, (int) time % 60);
             g.setColour (isBarStart ? orange : white (0.6));
-            g.setFont (font (isBarStart ? 12.0f : 8.0f, true));
-            g.drawText (label, juce::Rectangle<float> (x + 16.0f - 40.0f, 22.0f - 8.0f, 80.0f, 16.0f), juce::Justification::centred, false);
+            const auto labelFont = font (isBarStart ? 12.0f : 8.0f, true);
+            g.setFont (labelFont);
+            const float halfWidth = juce::GlyphArrangement::getStringWidth (labelFont, label) / 2.0f;
+            if (doc.showsBeats && ! isBarStart)
+            {
+                // Beat numbers sit right above their tick, so they stay on it at
+                // any zoom; at 25 px/s or less (the zoom value in the transport
+                // bar) they would crowd, so none. One that would touch the bar
+                // number is left out too.
+                if ((int) pps > 25 && x - halfWidth > barLabelMaxX + 2.0f)
+                    g.drawText (label, juce::Rectangle<float> (x - 40.0f, height - 16.0f - 8.0f, 80.0f, 16.0f), juce::Justification::centred, false);
+            }
+            else
+            {
+                g.drawText (label, juce::Rectangle<float> (x + 16.0f - 40.0f, 22.0f - 8.0f, 80.0f, 16.0f), juce::Justification::centred, false);
+                barLabelMaxX = x + 16.0f + halfWidth;
+            }
         }
 
         // Past the song's end: only there to fill the view.
@@ -2306,6 +2322,9 @@ ArrangerView::ArrangerView (ProjectState& state) : projectState (state)
     masterLaneCollapsed = AppSettings::get().properties().getBoolValue (AppSettings::masterLaneCollapsedKey, false);
     masterLane = std::make_unique<MasterLane> (*this);
     addChildComponent (*masterLane);
+    chordLane = std::make_unique<ChordLane> (*this);
+    addChildComponent (*chordLane);
+    chordLaneShown = projectState.chordTrack().has_value();
     addAndMakeVisible (*ruler);
     addAndMakeVisible (*lanes);
     addAndMakeVisible (*headerColumn);
@@ -2399,6 +2418,9 @@ void ArrangerView::showAddMenu()
     menu.addItem (tr ("Add Audio Track"), [this] { projectState.addAudioTrack(); });
     addInstrumentSubmenu (menu, {});
     menu.addItem (tr ("Add Folder"), [this] { projectState.addFolder(); });
+    menu.addSeparator();
+    // One per project.
+    menu.addItem (tr ("Add Chord Track"), ! projectState.chordTrack().has_value(), false, [this] { projectState.addChordTrack(); });
     menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&addButton));
 }
 
@@ -2687,6 +2709,12 @@ void ArrangerView::changeListenerCallback (juce::ChangeBroadcaster*)
     }
     masterLane->refreshReadout();
     masterLane->repaint();
+    if (projectState.chordTrack().has_value() != chordLaneShown)
+    {
+        chordLaneShown = projectState.chordTrack().has_value();
+        resized();
+    }
+    chordLane->projectChanged();
     rebuildRows();
     lanes->projectChanged();
     ruler->repaint();
@@ -2801,6 +2829,16 @@ void ArrangerView::timerCallback()
             masterLane->repaint();
         }
     }
+    if (chordLane->isVisible())
+    {
+        const float cx = x + (float) headerColumnWidth;
+        if (std::abs (cx - chordLane->lastPlayheadX) >= 0.5f || chordLane->lastScroll != scrollX() || chordLane->lastPixelsPerSecond != pps)
+        {
+            chordLane->lastScroll = scrollX();
+            chordLane->lastPixelsPerSecond = pps;
+            chordLane->projectChanged();   // follows the timeline's scroll and zoom; the name field too
+        }
+    }
     if (engine.isPlaying() || std::abs (x - (float) ruler->lastBallX) >= 0.5f)
     {
         ruler->repaint (juce::Rectangle<float> ((float) ruler->lastBallX - 8.0f, 0.0f, 16.0f, (float) rulerHeight).getSmallestIntegerContainer());
@@ -2902,6 +2940,12 @@ void ArrangerView::resized()
     auto top = area.removeFromTop (rulerHeight);
     addButton.setBounds (top.withWidth (headerColumnWidth).removeFromRight (32).withSizeKeepingCentre (22, 20));
     ruler->setBounds (top.withTrimmedLeft (headerColumnWidth));
+
+    // Under the ruler, outside the vertical scroll: always in view.
+    const bool chordShown = projectState.chordTrack().has_value();
+    chordLane->setVisible (chordShown);
+    if (chordShown)
+        chordLane->setBounds (area.removeFromTop (ChordTrack::laneHeight));
 
     auto bottom = area.removeFromBottom (scrollBarHeight);
     horizontalBar.setBounds (bottom.withTrimmedLeft (headerColumnWidth).withTrimmedRight (10).reduced (0, 3));

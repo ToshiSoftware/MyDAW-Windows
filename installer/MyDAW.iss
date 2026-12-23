@@ -66,6 +66,8 @@ Name: "associate"; Description: "{cm:AssociateTask}"
 
 [Files]
 Source: "{#StageDir}\MyDAW.exe"; DestDir: "{app}"; Flags: ignoreversion
+; The relay that lets AI clients (Claude Code) operate MyDAW (Settings > External Control (AI)).
+Source: "{#StageDir}\mydaw-mcp.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#StageDir}\libmp3lame.dll"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#StageDir}\LAME-COPYING.txt"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#StageDir}\LICENSE"; DestDir: "{app}"; DestName: "LICENSE.txt"; Flags: ignoreversion

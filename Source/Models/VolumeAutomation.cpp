@@ -94,6 +94,41 @@ double levelAt (double time, const VolumeAutomationPoint* points, size_t count) 
     const double span = points[high].time - points[low].time;
     if (! (span > 0.0))
         return points[high].level;
-    return points[low].level + (points[high].level - points[low].level) * (time - points[low].time) / span;
+    return segmentLevel (points[low], points[high], (time - points[low].time) / span);
+}
+
+namespace
+{
+constexpr double maximumBend = 6.0;   // how far a curve of 1 bends: the exponent of the segment's shape
+
+/** Negative exponents rise early (bulge up on a rising line). */
+double shapeExponent (double curve, double rise) noexcept
+{
+    if (curve == 0.0 || rise == 0.0)
+        return 0.0;
+    return (rise > 0.0 ? -1.0 : 1.0) * maximumBend * clampedCurve (curve);
+}
+} // namespace
+
+double clampedCurve (double curve) noexcept
+{
+    if (! std::isfinite (curve))
+        return 0.0;
+    return std::min (1.0, std::max (-1.0, curve));
+}
+
+double segmentLevel (const VolumeAutomationPoint& start, const VolumeAutomationPoint& end, double fraction) noexcept
+{
+    const double rise = end.level - start.level;
+    const double bend = shapeExponent (start.curve, rise);
+    if (std::abs (bend) <= 1e-6)
+        return start.level + rise * fraction;
+    return start.level + rise * (std::exp (bend * fraction) - 1.0) / (std::exp (bend) - 1.0);
+}
+
+std::pair<double, double> splitCurve (double curve, double fraction) noexcept
+{
+    fraction = std::min (1.0, std::max (0.0, fraction));
+    return { curve * fraction, curve * (1.0 - fraction) };
 }
 } // namespace mydaw::VolumeAutomationScale

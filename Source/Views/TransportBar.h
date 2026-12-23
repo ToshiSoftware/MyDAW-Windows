@@ -8,6 +8,10 @@
 //
 // The tuning fork shows and hides the tuner window (TunerWindow.h). The
 // keyboard button switches MIDI recording between overdub and replace.
+//
+// While external control is on, the "AI" lamp lights for a moment at each
+// command and lists the recent ones when clicked; the speech bubbles show and
+// hide the chat (Ctrl+Shift+C), with a dot while Claude replies.
 
 #pragma once
 
@@ -31,6 +35,10 @@ public:
     std::function<void()> onToggleTuner;
     std::function<bool()> isTunerShown;
     void refreshTunerButton() { tunerButton.repaint(); }
+    /** The chat button: shows or hides the chat; isChatShown lights it, isChatResponding adds a dot. */
+    std::function<void()> onToggleChat;
+    std::function<bool()> isChatShown, isChatResponding;
+    void refreshChatButton() { chatButton.repaint(); }
 
     void paint (juce::Graphics&) override;
     void resized() override;
@@ -43,13 +51,14 @@ private:
 
     Theme::FlatButton settingsButton, undoButton, redoButton, rewindButton, playButton, recordButton,
         punchButton, rollbackButton, midiModeButton, metronomeButton, tunerButton, saveButton, openButton, snapButton, autoScrollButton,
-        beatsUnitButton, beatUnitButton, zoomOutButton, zoomInButton, showsBeatsButton;
+        beatsUnitButton, beatUnitButton, zoomOutButton, zoomInButton, showsBeatsButton, aiLampButton, chatButton;
     juce::TextEditor bpmEditor;
     juce::Slider zoomSlider, heightSlider, waveformSlider;
     juce::Rectangle<int> lcdBounds, timeBounds, zoomValueBounds, heightValueBounds, waveformValueBounds,
         heightIconBounds, waveformIconBounds, zoomIconBounds;
 
-    void changeListenerCallback (juce::ChangeBroadcaster*) override { refresh(); }
+    void changeListenerCallback (juce::ChangeBroadcaster*) override;
+    void showRecentCommands();
     void transportStateChanged() override { refresh(); }
     void timerCallback() override;
     void refresh();

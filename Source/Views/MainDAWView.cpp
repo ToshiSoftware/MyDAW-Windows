@@ -33,12 +33,18 @@ MainDAWView::MainDAWView (AudioDeviceService& audioService, ProjectState& state,
             midiIndicator->repaint();
         }
     };
+    if (auto* chat = ChatCenter::instance())
+        chat->addChangeListener (this);
     updateContent();
     setSize (1400, 900);
 }
 
 MainDAWView::~MainDAWView()
 {
+    if (auto* chat = ChatCenter::instance())
+        chat->removeChangeListener (this);
+    chatWindow = nullptr;
+    chatPanel = nullptr;
     projectState.engine().midiInputs().onStatusChanged = nullptr;
     pluginWindows = nullptr;
     tuner = nullptr;
@@ -61,8 +67,61 @@ void MainDAWView::toggleTuner()
     tuner->show();
 }
 
-void MainDAWView::changeListenerCallback (juce::ChangeBroadcaster*)
+void MainDAWView::updateChat()
 {
+    auto* chat = ChatCenter::instance();
+    if (chat == nullptr)
+        return;
+    const bool floating = chat->layout() == ChatLayout::floating;
+    const bool showPanel = chat->isVisible() && ! floating && arranger != nullptr;
+    const bool docked = chat->layout() == ChatLayout::docked;
+    bool layoutChanged = false;
+    if (showPanel && chatPanel == nullptr)
+    {
+        chatPanel = std::make_unique<ChatPanel> (*chat, false);
+        chatPanel->onWidthChanged = [this] { resized(); };
+        addAndMakeVisible (*chatPanel);
+        layoutChanged = true;
+        juce::Component::SafePointer<ChatPanel> panel (chatPanel.get());
+        juce::MessageManager::callAsync ([panel] { if (panel != nullptr) panel->focusInput(); });
+    }
+    else if (! showPanel && chatPanel != nullptr)
+    {
+        chatPanel.reset();
+        layoutChanged = true;
+    }
+    if (chatDocked != docked)
+    {
+        chatDocked = docked;
+        layoutChanged = true;
+    }
+
+    const bool showWindow = chat->isVisible() && floating;
+    if (showWindow && chatWindow == nullptr)
+    {
+        chatWindow = std::make_unique<ChatWindow> (*chat);
+        chatWindow->setVisible (true);
+        // Stays in front of the main window and is minimised with it, as the plug-in windows.
+        if (auto* top = getTopLevelComponent())
+            ProcessUtils::setOwnerWindow (chatWindow->getWindowHandle(), top->getWindowHandle());
+        chatWindow->toFront (true);
+    }
+    else if (! showWindow && chatWindow != nullptr)
+        chatWindow.reset();
+
+    if (transportBar != nullptr)
+        transportBar->refreshChatButton();
+    if (layoutChanged)
+        resized();
+}
+
+void MainDAWView::changeListenerCallback (juce::ChangeBroadcaster* source)
+{
+    if (auto* chat = ChatCenter::instance(); chat != nullptr && source == chat)
+    {
+        updateChat();
+        return;
+    }
     updateContent();
     commands.commandStatusChanged();
     repaint();
@@ -79,6 +138,9 @@ void MainDAWView::updateContent()
             transportBar->onShowSettings = [this] { showSettings(); };
             transportBar->onToggleTuner = [this] { toggleTuner(); };
             transportBar->isTunerShown = [this] { return tuner->isVisible(); };
+            transportBar->onToggleChat = [this] { commands.invokeDirectly (toggleChat, false); };
+            transportBar->isChatShown = [] { auto* chat = ChatCenter::instance(); return chat != nullptr && chat->isVisible(); };
+            transportBar->isChatResponding = [] { auto* chat = ChatCenter::instance(); return chat != nullptr && chat->isResponding(); };
             arranger = std::make_unique<ArrangerView> (projectState);
             mixer = std::make_unique<MixerView> (projectState);
             loadIndicator = std::make_unique<AudioLoadIndicator> (projectState.engine().loadMonitor());
@@ -107,6 +169,7 @@ void MainDAWView::updateContent()
             addAndMakeVisible (*selectionView);
         }
     }
+    updateChat();
     resized();
     updateWindowTitle();
 }
@@ -203,12 +266,23 @@ void MainDAWView::resized()
         auto area = getLocalBounds();
         transportBar->setBounds (area.removeFromTop (TransportBar::preferredHeight));
         statusBounds = area.removeFromBottom (24);
+        // The chat: a column that narrows the arranger and mixer (side panel), or over them (overlay).
+        if (chatPanel != nullptr)
+        {
+            const int width = std::min (ChatPanel::preferredWidth(), std::max (300, area.getWidth() - 200));
+            if (chatDocked)
+                chatPanel->setBounds (area.removeFromRight (width));
+            else
+                chatPanel->setBounds (area.withLeft (area.getRight() - width));
+        }
         // The mixer between the arranger and the status bar; a window too low
         // for both squeezes the mixer before the tracks.
         const int mixerHeight = std::min (mixer->preferredHeight(),
                                           std::max (MixerView::collapsedHeight, area.getHeight() - minimumArrangerHeight));
         mixer->setBounds (area.removeFromBottom (mixerHeight));
         arranger->setBounds (area);
+        if (chatPanel != nullptr && ! chatDocked)
+            chatPanel->toFront (false);
 
         // Status bar: device | CPU indicator (HStack spacing 16).
         auto* device = audio.manager().getCurrentAudioDevice();
@@ -233,7 +307,7 @@ void MainDAWView::getAllCommands (juce::Array<juce::CommandID>& ids)
                     optimizeRecordings, moveUnusedRecordings, settings, exitApp,
                     undoClipEdit, redoClipEdit, help, checkForUpdates, about, playStop, recordStart, rewind,
                     cutClips, copyClips, pasteClips, selectAllClips, splitClips, duplicateClips, muteClips,
-                    deleteClips, clearSelection, mergeClips });
+                    deleteClips, clearSelection, mergeClips, toggleChat });
 }
 
 void MainDAWView::getCommandInfo (juce::CommandID id, juce::ApplicationCommandInfo& info)
@@ -342,6 +416,10 @@ void MainDAWView::getCommandInfo (juce::CommandID id, juce::ApplicationCommandIn
             info.addDefaultKeypress ('j', ctrl);
             info.setActive (projectState.isProjectOpen());
             break;
+        case toggleChat:
+            info.setInfo (tr ("Chat with Claude"), {}, "View", 0);
+            info.addDefaultKeypress ('c', ctrlShift);
+            break;
         case clearSelection:
             info.setInfo (tr ("Deselect"), {}, edit, 0);
             info.addDefaultKeypress (juce::KeyPress::escapeKey, ModifierKeys::noModifiers);
@@ -440,9 +518,24 @@ bool MainDAWView::perform (const InvocationInfo& invocation)
             if (! invocation.isKeyDown || invocation.millisecsSinceKeyPressed == 0)   // not on key repeat
                 projectState.toggleMuteSelectedClips();
             return true;
-        case deleteClips:    projectState.deleteSelectedClip(); return true;
-        case clearSelection: projectState.clearSelection(); return true;
+        case deleteClips:
+            // The piano roll first (above), then the chords, then the clips.
+            if (! projectState.deleteSelectedChords())
+                projectState.deleteSelectedClip();
+            return true;
+        case clearSelection:
+            projectState.clearSelection();
+            projectState.clearChordSelection();
+            return true;
         case mergeClips:     projectState.mergeSelectedMIDIClips(); return true;
+        case toggleChat:
+            if (auto* chat = ChatCenter::instance())
+            {
+                chat->toggleVisible();
+                if (chat->isVisible() && chatWindow != nullptr)
+                    chatWindow->toFront (true);
+            }
+            return true;
         case importMidi:     projectState.chooseMIDIFileToImport(); return true;
         case exportMix:      MasterExportDialog::show (this, projectState); return true;
         case optimizeRecordings:   projectState.optimizeRecordings(); return true;
