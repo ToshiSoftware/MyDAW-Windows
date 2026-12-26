@@ -141,6 +141,26 @@ public:
         if (quitQuestionShown)
             return;
         quitQuestionShown = true;
+        askToQuitOnceMouseReleased();
+    }
+
+    /** A double-click on the title-bar icon closes the window while the button
+        is still down, and its release never reaches MyDAW: the question then
+        took the next mouse move for a drag and followed the cursor. It waits
+        for the release, and reading the buttons from the system clears that
+        stale state. */
+    void askToQuitOnceMouseReleased()
+    {
+        if (juce::ModifierKeys::getCurrentModifiersRealtime().isAnyMouseButtonDown())
+        {
+            juce::Timer::callAfterDelay (20, [this] { askToQuitOnceMouseReleased(); });
+            return;
+        }
+        if (projectState == nullptr)
+        {
+            quitQuestionShown = false;
+            return;
+        }
         projectState->confirmQuit ([this] (bool proceed)
         {
             quitQuestionShown = false;
