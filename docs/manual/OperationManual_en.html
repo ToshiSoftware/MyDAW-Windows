@@ -1147,6 +1147,34 @@ pre { background: #f3f5f7; padding: 8px 12px; border-radius: 4px; font-size: 9.5
 <h3>Using Claude Code outside MyDAW</h3>
 <p>Claude Code in PowerShell or VS Code can operate MyDAW too. Under <b>External Control (AI)</b> in Settings, click <span class="btn">Copy Command for Claude Code</span>, paste it in PowerShell and run it once (it registers <code>mydaw-mcp.exe</code>, installed with MyDAW, with Claude Code). From then on, with MyDAW running and <b>External Control</b> on, ask Claude Code to "do … in MyDAW". The built-in chat does not need this.</p>
 
+<h3>Operating MyDAW from ChatGPT and other AI</h3>
+<p>The built-in chat works only with Claude, but AI apps that support MCP (a common way to connect AI with other apps) can operate MyDAW too. You talk to the AI in its own app.</p>
+<p><b>Preparation</b>: under <b>External Control (AI)</b> in Settings, turn on <b>Accept commands from AI and other programs</b> and click <b>Apply</b>. Then register the following program, which is installed with MyDAW, once in your AI app. This is its location when MyDAW was installed for all users in the folder the installer suggests. If you chose another folder, use the location of <code>mydaw-mcp.exe</code> in the same folder as <code>MyDAW.exe</code>.</p>
+<pre style="font-size:.85em;white-space:pre-wrap;overflow-wrap:anywhere;background:#f4f4f6;padding:8px 10px;border-radius:4px;break-inside:avoid">C:\Program Files\MyDAW\mydaw-mcp.exe</pre>
+<p><b>ChatGPT desktop app</b></p>
+<ol class="steps">
+<li>In ChatGPT, open <b>Settings</b> → <b>MCP servers</b> → <b>Add server</b>.</li>
+<li>Enter <code>mydaw</code> as the name, choose <b>STDIO</b>, and enter the location above as the command.</li>
+<li>Save, then click <b>Restart</b>.</li>
+<li>Type <code>/mcp</code> in the message field. If <code>mydaw</code> is listed, it is registered.</li>
+</ol>
+<p>ChatGPT in a web browser cannot use this registration.</p>
+<p><b>Codex CLI (OpenAI's AI tool for PowerShell)</b>: run these lines in PowerShell one at a time. They install it, sign in, register MyDAW and check the registration. If <code>codex</code> is not found after installing, close PowerShell and open it again. The ChatGPT desktop app shares the registration, so registering in either one is enough for both.</p>
+<pre style="font-size:.85em;white-space:pre-wrap;overflow-wrap:anywhere;background:#f4f4f6;padding:8px 10px;border-radius:4px;break-inside:avoid">irm https://chatgpt.com/codex/install.ps1 | iex
+codex login
+codex mcp add mydaw -- "C:\Program Files\MyDAW\mydaw-mcp.exe"
+codex mcp list</pre>
+<p><b>Gemini CLI (Google's AI tool for PowerShell)</b>: install Gemini CLI and sign in, then run these lines in PowerShell one at a time.</p>
+<pre style="font-size:.85em;white-space:pre-wrap;overflow-wrap:anywhere;background:#f4f4f6;padding:8px 10px;border-radius:4px;break-inside:avoid">gemini mcp add --scope user mydaw "C:\Program Files\MyDAW\mydaw-mcp.exe"
+gemini mcp list</pre>
+<p><b>Checking</b>: open a project in MyDAW and ask the AI, "List the tracks in MyDAW." The <b>AI</b> lamp lights when a command arrives.</p>
+<ul>
+<li>Whether you are asked before an operation depends on the AI app's own settings. Keep the questions on until you are used to it.</li>
+<li>If Codex gives up during something long, such as an export, open <code>.codex\config.toml</code> in your user folder (<code>%USERPROFILE%\.codex\config.toml</code>) and add the line <code>tool_timeout_sec = 600</code> under <code>[mcp_servers.mydaw]</code> (it then waits up to 600 seconds).</li>
+<li>Check with each AI's provider for the plan you need and its cost.</li>
+</ul>
+<div class="note"><b>About AI other than Claude</b>MyDAW is tested with Claude. Other AI may not always operate it correctly. These steps are as of December 2026; screens and commands may change when the apps are updated.</div>
+
 <h2 class="chapter" id="ch19">19. Keyboard shortcuts</h2>
 <table>
 <tr><th>Key</th><th>Action</th></tr>

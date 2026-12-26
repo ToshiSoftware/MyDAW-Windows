@@ -1148,6 +1148,34 @@ pre { background: #f3f5f7; padding: 8px 12px; border-radius: 4px; font-size: 9.5
 <h3>MyDAW の外の Claude Code から操作する</h3>
 <p>PowerShell や VS Code の Claude Code からも MyDAW を操作できます。設定の<b>外部操作（AI）</b>で <span class="btn">Claude Code 用の登録コマンドをコピー</span>を押し、PowerShell に貼り付けて一度だけ実行します（MyDAW と一緒にインストールされる <code>mydaw-mcp.exe</code> を Claude Code に登録します）。そのあとは、MyDAW を起動して<b>外部操作</b>を ON にしておけば、Claude Code に「MyDAW で〜して」と頼めます。内蔵チャットだけを使うときは、この登録は必要ありません。</p>
 
+<h3>ChatGPT など、ほかの AI から操作する</h3>
+<p>内蔵チャットで使える AI は Claude だけですが、MCP（AI とアプリをつなぐ共通の方式）に対応した AI のアプリからも MyDAW を操作できます。会話は、その AI のアプリの画面で行います。</p>
+<p><b>準備</b>：設定の<b>外部操作（AI）</b>で <b>AI などのプログラムからの操作を受け付ける</b>を ON にして<b>適用</b>を押します。次に、お使いのアプリに、MyDAW と一緒にインストールされる次のプログラムを一度だけ登録します。これは、MyDAW をすべてのユーザー用に、最初に表示されるフォルダーへインストールした場合の場所です。違うフォルダーに入れたときは、<code>MyDAW.exe</code> と同じフォルダーにある <code>mydaw-mcp.exe</code> の場所に読み替えてください。</p>
+<pre style="font-size:.85em;white-space:pre-wrap;overflow-wrap:anywhere;background:#f4f4f6;padding:8px 10px;border-radius:4px;break-inside:avoid">C:\Program Files\MyDAW\mydaw-mcp.exe</pre>
+<p><b>ChatGPT のデスクトップアプリ</b></p>
+<ol class="steps">
+<li>ChatGPT の <b>Settings</b> → <b>MCP servers</b> → <b>Add server</b> を開きます。</li>
+<li>名前に <code>mydaw</code> と入力し、<b>STDIO</b> を選んで、コマンドに上の場所を入れます。</li>
+<li>保存して <b>Restart</b> を押します。</li>
+<li>入力欄に <code>/mcp</code> と入力し、一覧に <code>mydaw</code> があれば登録できています。</li>
+</ol>
+<p>ブラウザで使う ChatGPT では、この登録は使えません。</p>
+<p><b>Codex CLI（PowerShell で使う OpenAI の AI ツール）</b>：PowerShell で次を 1 行ずつ実行します。順に、インストール、ログイン、登録、確認です。インストールのあとで <code>codex</code> が見つからないと表示されたら、PowerShell を開き直してください。ChatGPT のデスクトップアプリと登録を共有するので、どちらか一方で登録すれば両方で使えます。</p>
+<pre style="font-size:.85em;white-space:pre-wrap;overflow-wrap:anywhere;background:#f4f4f6;padding:8px 10px;border-radius:4px;break-inside:avoid">irm https://chatgpt.com/codex/install.ps1 | iex
+codex login
+codex mcp add mydaw -- "C:\Program Files\MyDAW\mydaw-mcp.exe"
+codex mcp list</pre>
+<p><b>Gemini CLI（PowerShell で使う Google の AI ツール）</b>：Gemini CLI をインストールしてログインしたあと、PowerShell で次を 1 行ずつ実行します。</p>
+<pre style="font-size:.85em;white-space:pre-wrap;overflow-wrap:anywhere;background:#f4f4f6;padding:8px 10px;border-radius:4px;break-inside:avoid">gemini mcp add --scope user mydaw "C:\Program Files\MyDAW\mydaw-mcp.exe"
+gemini mcp list</pre>
+<p><b>確かめる</b>：MyDAW でプロジェクトを開き、AI に「MyDAW のトラックの一覧を教えて」と頼みます。操作が届くと <b>AI</b> ランプが光ります。</p>
+<ul>
+<li>操作の前に確認するかどうかは、その AI のアプリの設定で決まります。慣れるまでは、確認する設定のまま使ってください。</li>
+<li>Codex で長い書き出しなどが途中で切れるときは、ユーザーフォルダーの <code>.codex\config.toml</code>（<code>%USERPROFILE%\.codex\config.toml</code>）にある <code>[mcp_servers.mydaw]</code> の下に <code>tool_timeout_sec = 600</code> の行を加えます（待つ時間を 600 秒に延ばします）。</li>
+<li>必要なプランや料金は、それぞれの AI の提供元で確認してください。</li>
+</ul>
+<div class="note"><b>Claude 以外の AI について</b>MyDAW の動作を確認しているのは Claude です。ほかの AI では、うまく操作できないことがあります。上の手順は 2026 年 12 月時点のもので、アプリの更新で画面やコマンドが変わることがあります。</div>
+
 <h2 class="chapter" id="ch19">19. キーボードショートカット</h2>
 <table>
 <tr><th>キー</th><th>働き</th></tr>
