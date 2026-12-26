@@ -240,6 +240,7 @@ juce::String ProjectState::controlExportMasterMix (double start, double end, con
     if (destination.getParentDirectory() != masterExportFolder())
         exportFolderOverride = destination.getParentDirectory();
     startMasterExport (start, end, destination);
+    exportFromControl = exportState.exporting;
     return exportState.exporting ? juce::String() : exportState.error;
 }
 
@@ -295,7 +296,33 @@ void ProjectState::startMasterExport (double start, double end, const juce::File
     exportDeadlineMs = juce::Time::getMillisecondCounterHiRes() + ((end - start) + audioEngine->masterPluginLatency() + 4.0) * 1000.0;
     exportTimer = std::make_unique<ExportTimer> ([this] { pollMasterExport(); });
     exportTimer->startTimerHz (20);
+    exportScrollTime = doc.timelineScrollTime;
+    revealPlayhead (start);
     masterExportChanged();
+}
+
+/** The playhead is back where it was after an export; so is the view. */
+void ProjectState::restoreViewAfterExport()
+{
+    if (autoScrollEnabled())
+        setTimelineScrollTime (exportScrollTime);
+}
+
+/** The user stopped or moved the transport while export.mix ran: the export
+    ends without a file, and the playhead stays where it was heard. False when
+    no such export is being captured. */
+bool ProjectState::interruptControlExport()
+{
+    if (! exportFromControl || ! exportState.exporting || exportState.converting)
+        return false;
+    const double now = currentTime();
+    audioEngine->finishExport();
+    exportCapture.deleteFile();
+    audioEngine->setCurrentTime (now);
+    doc.currentTime = now;
+    sendChangeMessage();
+    finishMasterExport (false, "The export ended early: playback was stopped or moved in MyDAW.", false);
+    return true;
 }
 
 void ProjectState::pollMasterExport()
@@ -318,6 +345,7 @@ void ProjectState::pollMasterExport()
     }
 
     const bool captured = audioEngine->finishExport();
+    restoreViewAfterExport();
     sendChangeMessage();
     if (! captured)
     {
@@ -347,6 +375,7 @@ void ProjectState::pollMasterExport()
 void ProjectState::finishMasterExport (bool ok, const juce::String& error, bool cancelled)
 {
     exportTimer.reset();
+    exportFromControl = false;
     // A partly written file is not kept.
     if (! ok && exportState.converting)
         exportDestination.deleteFile();
@@ -370,6 +399,7 @@ void ProjectState::cancelMasterExport()
         return;
     }
     audioEngine->finishExport();
+    restoreViewAfterExport();
     exportCapture.deleteFile();
     sendChangeMessage();
     finishMasterExport (false, {}, true);

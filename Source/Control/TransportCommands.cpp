@@ -167,6 +167,7 @@ void registerTransportCommands (CommandRegistry& registry)
                         StopWatch::instance().cancel();
                         if (from)
                             state.seek (*from);
+                        state.revealPlayhead (from.value_or (engine.currentTime()));
                         if (! engine.isPlaying())
                         {
                             state.toggleTransport (false);
@@ -208,6 +209,7 @@ void registerTransportCommands (CommandRegistry& registry)
                         else
                             target = Units::position (c.params, "to", state).value_or (0.0);
                         state.seek (target);
+                        state.revealPlayhead (target);
                         return StateSerializer::transport (state);
                     } });
 }

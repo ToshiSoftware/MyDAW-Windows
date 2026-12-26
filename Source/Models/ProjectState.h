@@ -111,6 +111,9 @@ public:
     void seek (double time);
     /** To the song start flag, or to 0 when already on it, before it or without one. */
     void rewindToSongStart();
+    /** With auto-scroll on, scrolls to `time` when it is off screen: playing on
+        only scrolls forward, so a start left of the view stayed unseen. */
+    void revealPlayhead (double time);
     double currentTime() const;
 
     /** One quarter note in seconds at the project tempo. */
@@ -791,6 +794,10 @@ private:
     std::unique_ptr<juce::Timer> exportTimer;
     std::unique_ptr<juce::Thread> exportConversion;   // the conversion of the capture
     std::atomic<double> conversionProgress { 0.0 };
+    double exportScrollTime = 0.0;      // the view before the export
+    bool exportFromControl = false;     // started by export.mix: no dialog is open
+    bool interruptControlExport();
+    void restoreViewAfterExport();
     void shutDownMasterExport();
     void startMasterExport (double start, double end, const juce::File& destination);
     void pollMasterExport();

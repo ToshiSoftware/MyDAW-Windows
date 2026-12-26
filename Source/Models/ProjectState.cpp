@@ -494,7 +494,10 @@ void ProjectState::toggleTransport (bool recordArmedTracks)
 {
     auto& e = *audioEngine;
     if (e.isExporting())
-        return;   // the export dialog stops it
+    {
+        interruptControlExport();   // from the File menu, the dialog stops it
+        return;
+    }
     if (e.isPlaying())
     {
         stopTransport();
@@ -530,7 +533,10 @@ void ProjectState::toggleTransport (bool recordArmedTracks)
 void ProjectState::stopTransport()
 {
     if (audioEngine->isExporting())
+    {
+        interruptControlExport();
         return;
+    }
     audioEngine->stop();
     doc.currentTime = audioEngine->currentTime();
     sendChangeMessage();
@@ -539,12 +545,13 @@ void ProjectState::stopTransport()
 void ProjectState::seek (double time)
 {
     auto& e = *audioEngine;
-    if (e.isExporting())
+    const bool wasExporting = e.isExporting();
+    if (wasExporting && ! interruptControlExport())
         return;
-    const bool wasPlaying = e.isPlaying();
+    const bool wasPlaying = wasExporting || e.isPlaying();
     // Playback goes on as playback; only a record pass goes on recording.
     const bool wasRecordPass = e.isRecordPass();
-    if (wasPlaying)
+    if (e.isPlaying())
         e.stop();
     e.setCurrentTime (time);
     doc.currentTime = e.currentTime();
@@ -557,7 +564,7 @@ void ProjectState::seek (double time)
 void ProjectState::rewindToSongStart()
 {
     auto& e = *audioEngine;
-    if (e.isExporting())
+    if (e.isExporting() && ! interruptControlExport())
         return;
     const auto start = songStartTime();
     const double target = start.has_value() && e.currentTime() > *start + 0.001 ? *start : 0.0;
@@ -968,6 +975,15 @@ void ProjectState::setTimelineScrollTime (double time)
         return;
     doc.timelineScrollTime = t;
     sendChangeMessage();
+}
+
+void ProjectState::revealPlayhead (double time)
+{
+    if (! autoScrollEnabled() || timelineViewportWidth <= 1.0)
+        return;
+    const double visible = timelineViewportWidth / std::max (0.001, doc.pixelsPerSecond);
+    if (time < doc.timelineScrollTime || time >= doc.timelineScrollTime + visible * 0.9)
+        setTimelineScrollTime (std::max (0.0, time - visible * 0.1));
 }
 
 bool ProjectState::snapToGrid() const
