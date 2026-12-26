@@ -10,6 +10,8 @@
     3. gh release create で、タグ v<バージョン>.<ビルド日時>（MyDAW の画面に出るもの。scripts/get-build-version.ps1）をいまのコミットに付け、
        MyDAW-<バージョン>.<ビルド日時>-Setup.exe、MyDAW-<バージョン>.<ビルド日時>-source.zip と、操作マニュアルの PDF
        （docs/manual/OperationManual_jp.pdf・_en.pdf。scripts/make-manual.ps1 で作ってコミットしておく）を添付する
+    4. 公開できたら、ほかのリリースをタグごと消し（gh release delete --cleanup-tag）、リリースのないタグも
+       GitHub と手元から消す。残るのは今回のリリースとタグだけ。-Draft のときと -KeepOld を付けたときは消さない
     リリースノートは英語で、ASIO のロゴと商標の表記を入れる（Steinberg ASIO Usage Guidelines）。
     変更点は書かず、ReleaseNotes_en.md・ReleaseNotes_jp.md（全バージョンの変更点。ヘルプ → アップデートを確認… からも開く）
     へのリンクだけを付ける。ReleaseNotes_en.md の最初の見出し「## Changes in X.Y (Latest)」の X.Y がバージョンと合わないときは止まる。
@@ -19,10 +21,12 @@
 .EXAMPLE
     ./scripts/make-release.ps1
     ./scripts/make-release.ps1 -Draft
+    ./scripts/make-release.ps1 -KeepOld
 #>
 param(
     [switch]$Draft,
     [switch]$NoBuild,
+    [switch]$KeepOld,
     [string]$OutputDir = (Join-Path $env:LOCALAPPDATA 'MyDAW-Windows\release')
 )
 
@@ -105,3 +109,19 @@ $arguments = @('release', 'create', $Tag) + $assets + @('--repo', $Repository, '
 if ($Draft) { $arguments += '--draft' }
 & gh @arguments
 if ($LASTEXITCODE -ne 0) { throw 'gh release create に失敗しました。' }
+
+# 4. Only the latest release stays: older ones go, with their tags (GitHub and local).
+if (-not $Draft -and -not $KeepOld) {
+    $oldTags = & gh release list --repo $Repository --limit 100 --json tagName --jq '.[].tagName' | Where-Object { $_ -and $_ -ne $Tag }
+    if ($LASTEXITCODE -ne 0) { throw 'gh release list に失敗しました。' }
+    foreach ($old in $oldTags) {
+        & gh release delete $old --repo $Repository --yes --cleanup-tag
+        if ($LASTEXITCODE -ne 0) { throw "gh release delete $old に失敗しました。" }
+    }
+    # Tags without a release, on GitHub and here.
+    foreach ($ref in (Invoke-Git ls-remote --tags origin)) {
+        $name = ($ref -split '\s+')[1] -replace '^refs/tags/', ''
+        if ($name -and $name -ne $Tag -and $name -notmatch '\^\{\}$') { Invoke-Git push -q origin --delete $name | Out-Null; "Deleted tag '$name' (GitHub)" }
+    }
+    foreach ($name in (Invoke-Git tag)) { if ($name -ne $Tag) { Invoke-Git tag -d $name | Out-Null } }
+}
