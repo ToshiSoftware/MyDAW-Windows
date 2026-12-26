@@ -50,7 +50,7 @@ pre { background: #f3f5f7; padding: 8px 12px; border-radius: 4px; font-size: 9.5
 <div class="cover">
   <h1>MyDAW for Windows Operation Manual</h1>
   <div class="sub">From your first recording to editing, mixing and exporting</div>
-  <div><span class="ver">Version 4.1</span></div>
+  <div><span class="ver">Version 5.0</span></div>
   <div class="box">
     MyDAW is software (a DAW) for recording sound from a microphone or audio interface and for playing back, editing and mixing many tracks together. This manual describes the Windows version. Projects are shared with the Mac version: a project made on either one opens on the other.<br>
     This manual follows the order in which you actually work, so that even first-time DAW users will not get lost. Start by reading chapters 2 to 5 in order while you record your first song.<br>
@@ -1027,7 +1027,7 @@ pre { background: #f3f5f7; padding: 8px 12px; border-radius: 4px; font-size: 9.5
 <tr><td class="n">4</td><td><b>Format</b> and <b>Sample rate</b>: WAV or MP3, at 44.1, 48 or 96 kHz. MP3 goes up to 48 kHz only, so 96 kHz cannot be chosen for it.</td></tr>
 <tr><td class="n">5</td><td>Settings for the format.<br><b>WAV</b>: bit depth 16 bit or 24 bit.<br><b>MP3</b>: mode “Constant” (bitrate 128 / 192 / 256 / 320 kbps) or “VBR” (quality High (V0) / Standard (V2) / Low (V4)). The default is Constant, 320 kbps.</td></tr>
 <tr><td class="n">6</td><td><b>Start</b> and <b>End</b>: the range to export (seconds).</td></tr>
-<tr><td class="n">7</td><td>Progress (shown below End only while exporting): “Exporting master mix…”, then “Converting…”, then “Export completed successfully.”</td></tr>
+<tr><td class="n">7</td><td>Progress (shown below End only while exporting): “Exporting master mix…”, then “Converting…”, then “Export completed successfully.” When an instrument is still loading its sounds, “Waiting for the instruments' sounds to load…” comes first, and the export starts once they are loaded (with instruments that support this).</td></tr>
 <tr><td class="n">8</td><td><b>Cancel</b> stops the export (no partial file is left). <b>Export</b> starts it.</td></tr>
 </table>
 <div class="note"><b>Your choices are kept</b>The file name, folder, rendering and format are saved with the project, and the dialog opens with them next time.</div>
@@ -1135,6 +1135,7 @@ pre { background: #f3f5f7; padding: 8px 12px; border-radius: 4px; font-size: 9.5
 <ul>
 <li>Creating, opening and closing projects and changing audio devices are up to you.</li>
 <li>While you drag clips or other items, and while an export Claude started is running, other operations wait a little.</li>
+<li>When Claude exports the song, for example to measure levels, it is usually rendered offline and nothing is heard. During a real-time export the playhead moves, and afterwards the playhead and the view return to where they were. Play/Stop (Space), Record, Rewind or a click on the ruler stops an export Claude started; no file is kept.</li>
 <li>AI can make mistakes. Saving an important project before you ask is a good idea.</li>
 </ul>
 
