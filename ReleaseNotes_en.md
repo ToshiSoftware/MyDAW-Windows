@@ -11,6 +11,7 @@ Released: 2026-12-26
 - The master mix can now be exported offline. The song is not played, so the export is silent and usually takes less time than the song lasts. Real-time export, as before, can still be chosen under “Rendering” in the export dialog (Offline is the default). Exports by the AI are offline too.
 - Fixed: while the AI exported the song repeatedly, for example to measure levels, the playhead could stay off screen from the second time on. The start now comes into view, and afterwards the playhead and the view return to where they were. Stopping playback or moving the playhead now cancels an export started by the AI.
 - Fixed: when MyDAW was closed by double-clicking the icon at the left of the title bar, the confirmation dialog could follow the mouse pointer.
+- You can change which of the overlapping clips is on top: right-click a clip and choose Bring This Clip to Top. A clip hidden completely underneath can be brought up from the same menu. When an edit makes clips newly overlap, a join without a fade automatically gets a 10 ms fade.
 
 ## Changes in 5.0
 

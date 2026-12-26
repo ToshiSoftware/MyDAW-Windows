@@ -313,6 +313,13 @@ public:
     void duplicateMenuTargets (const juce::String& trackID, const juce::String& clipID);
     void splitMenuTargets (const juce::String& trackID, const juce::String& clipID);
     void deleteMenuTargets (const juce::String& trackID, const juce::String& clipID);
+    /** Whether bringMenuTargetsToTop would change the layer order. */
+    bool canBringMenuTargetsToTop (const juce::String& trackID, const juce::String& clipID) const;
+    /** Puts the target clips above all others on their tracks, the clicked one on
+        top (both halves are selected after a split), as one undo step. */
+    void bringMenuTargetsToTop (const juce::String& trackID, const juce::String& clipID);
+    /** Selects a clip hidden under others and puts it on top. */
+    void bringHiddenClipToTop (const juce::String& trackID, const juce::String& clipID);
     void normalizeClips (const juce::String& trackID, const juce::String& clipID);
     void reverseClips (const juce::String& trackID, const juce::String& clipID);
     void stripSilenceClips (const juce::String& trackID, const juce::String& clipID);

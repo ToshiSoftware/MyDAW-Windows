@@ -3,6 +3,7 @@
 
 #include "ArrangerView.h"
 #include "../Audio/PluginCatalog.h"
+#include "../Control/ControlReferences.h"
 #include "../Models/ClipEditing.h"
 #include "../Models/AppSettings.h"
 #include "../Models/ClipLayering.h"
@@ -2072,6 +2073,24 @@ private:
             menu.addItem (item (isMulti ? trFormat ("Split at Cursor (%lld)", { juce::String (splitCount) }) : tr ("Split at Cursor"),
                                 splitCount > 0 && ! isBusy,
                                 [s, trackID, clipID] { s->splitMenuTargets (trackID, clipID); }, range ? juce::String() : "Ctrl+T"));
+            menu.addSeparator();
+            menu.addItem (item (isMulti ? trFormat ("Bring These Clips to Top (%lld)", { n }) : tr ("Bring This Clip to Top"),
+                                ! isRecording && state.canBringMenuTargetsToTop (trackID, clipID),
+                                [s, trackID, clipID] { s->bringMenuTargetsToTop (trackID, clipID); }));
+            const auto hidden = ClipLayering::hiddenClips (ClipLayering::spans (state.track (trackID)->clips), clipID);
+            if (! hidden.empty())
+            {
+                juce::PopupMenu hiddenMenu;
+                for (const auto& hiddenID : hidden)
+                {
+                    const auto* h = state.clip (trackID, hiddenID);
+                    // The position tells pieces of one file apart.
+                    const auto position = control::Units::bbtText (control::Units::ticksOfSeconds (h->startTime, state), state);
+                    hiddenMenu.addItem (item (clipFile (*h).getFileName() + "  (" + position + ")", ! isRecording,
+                                              [s, trackID, hiddenID] { s->bringHiddenClipToTop (trackID, hiddenID); }));
+                }
+                menu.addSubMenu (tr ("Bring Hidden Clip to Top"), hiddenMenu, ! isRecording);
+            }
             menu.addSeparator();
         }
         menu.addItem (item (isMulti ? trFormat ("Delete Recordings (%lld)", { n }) : tr ("Delete Recording"), ! isRecording,

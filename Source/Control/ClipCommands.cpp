@@ -8,6 +8,7 @@
 #include "CommandHelpers.h"
 
 #include "../Models/ClipEditing.h"
+#include "../Models/ClipLayering.h"
 
 namespace mydaw::control
 {
@@ -379,6 +380,22 @@ void registerClipCommands (CommandRegistry& registry)
                             clips.erase (clips.begin() + indexOfID (clips, ref.second));
                         }
                         return obj ({ { "deleted", ref.second }, { "track", name } });
+                    } });
+
+    registry.add ({ "clip.bring_to_top",
+                    "Puts a clip on top of all others on its track. Where clips overlap only the top one plays, and the crossfade lies at the top clip's edges. New seams without a fade get 10 ms. Clip numbers on the track change (they are layer order).",
+                    Schema::properties ({ { "clip", clipSchema() }, { "track", Schema::track() } }),
+                    { "clip" }, Attribute::needsProject | Attribute::mutating, {},
+                    [] (Context& c) -> juce::var
+                    {
+                        auto& state = c.state;
+                        notRecording (state);
+                        const auto ref = audioClipRef (c.params, state);
+                        {
+                            EditStep step (state);
+                            ClipLayering::raiseClips (state.track (ref.first)->clips, { ref.second }, ref.second);
+                        }
+                        return clipJSON (clipOf (state, ref), *state.track (ref.first), state);
                     } });
 
     registry.add ({ "clip.duplicate",

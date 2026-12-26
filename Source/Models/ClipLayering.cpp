@@ -236,6 +236,153 @@ FadeCurve resolvedCurve (const std::vector<ClipLayerSpan>& spans, const juce::St
     return index < 0 ? Fade::linear() : curve (spans, index, atStart);
 }
 
+//==============================================================================
+std::vector<juce::String> raising (const std::set<juce::String>& targets, const juce::String& primary,
+                                   const std::vector<juce::String>& ids)
+{
+    std::vector<juce::String> result, raised;
+    for (const auto& id : ids)
+        (targets.count (id) > 0 ? raised : result).push_back (id);
+    if (auto it = std::find (raised.begin(), raised.end(), primary); it != raised.end())
+        std::rotate (it, it + 1, raised.end());
+    result.insert (result.end(), raised.begin(), raised.end());
+    return result;
+}
+
+bool raiseClips (std::vector<ClipDocument>& clips, const std::set<juce::String>& targets, const juce::String& primary)
+{
+    std::vector<juce::String> ids;
+    for (const auto& c : clips)
+        ids.push_back (c.id);
+    const auto order = raising (targets, primary, ids);
+    if (order == ids)
+        return false;
+    std::vector<ClipDocument> reordered;
+    reordered.reserve (clips.size());
+    for (const auto& id : order)
+        reordered.push_back (*std::find_if (clips.begin(), clips.end(), [&] (const ClipDocument& c) { return c.id == id; }));
+    clips = std::move (reordered);
+    return true;
+}
+
+std::vector<juce::String> hiddenClips (const std::vector<ClipLayerSpan>& spans, const juce::String& clipID)
+{
+    std::vector<juce::String> result;
+    const auto top = indexOf (spans, clipID);
+    for (int i = top - 1; i >= 0; --i)
+    {
+        const auto& s = spans[(size_t) i];
+        if (! (s.start < spans[(size_t) top].end && s.end > spans[(size_t) top].start))
+            continue;
+        std::vector<const ClipLayerSpan*> uppers;
+        for (size_t u = (size_t) i + 1; u < spans.size(); ++u)
+            uppers.push_back (&spans[u]);
+        std::sort (uppers.begin(), uppers.end(), [] (auto* a, auto* b) { return a->start < b->start; });
+        auto covered = s.start;
+        for (auto* u : uppers)
+            if (u->start <= covered + 1e-6)
+                covered = std::max (covered, u->end);
+        if (covered >= s.end - 1e-6)
+            result.push_back (s.id);
+    }
+    return result;
+}
+
+//==============================================================================
+bool Seam::matches (const Seam& other) const
+{
+    if (atStart != other.atStart || partnerIsAbove != other.partnerIsAbove)
+        return false;
+    if (clipID == other.clipID && partnerID == other.partnerID)
+        return true;
+    return file == other.file && partnerFile == other.partnerFile
+        && std::abs (filePosition - other.filePosition) < 1e-4
+        && std::abs (partnerFilePosition - other.partnerFilePosition) < 1e-4;
+}
+
+std::vector<Seam> seams (const std::vector<ClipDocument>& clips)
+{
+    const auto all = spans (clips);
+    const auto count = (int) all.size();
+    constexpr double tolerance = 1e-6;
+    auto origin = [] (const ClipDocument& c) { return c.startTime - c.sourceStartTime; };
+    std::vector<Seam> result;
+    for (int index = 0; index < count; ++index)
+    {
+        const auto& s = all[(size_t) index];
+        if (s.isMuted || ! (s.end > s.start))
+            continue;
+        for (const bool atStart : { true, false })
+        {
+            const auto edge = atStart ? s.start : s.end;
+            std::vector<int> spanning;
+            for (int i = 0; i < count; ++i)
+                if (i != index && ! all[(size_t) i].isMuted
+                    && all[(size_t) i].start < edge - tolerance && all[(size_t) i].end > edge + tolerance)
+                    spanning.push_back (i);
+            // Under the full level of an upper clip the edge is silent.
+            if (spanning.empty()
+                || ! std::all_of (spanning.begin(), spanning.end(),
+                                  [&] (int i) { return i < index || mask (all, i, edge) > 1e-6; }))
+                continue;
+            bool continues = false;
+            for (int other = 0; other < count && ! continues; ++other)
+            {
+                const auto& o = all[(size_t) other];
+                continues = other != index && ! o.isMuted && std::abs ((atStart ? o.end : o.start) - edge) < tolerance
+                         && std::all_of (spanning.begin(), spanning.end(), [&] (int i) { return (i < index) == (i < other); });
+            }
+            if (continues)
+                continue;
+            const auto partner = spanning.back();
+            const auto& clip = clips[(size_t) index];
+            const auto& other = clips[(size_t) partner];
+            Seam seam;
+            seam.clipID = clip.id;
+            seam.atStart = atStart;
+            seam.partnerID = other.id;
+            seam.partnerIsAbove = partner > index;
+            seam.file = clip.filePath;
+            seam.partnerFile = other.filePath;
+            seam.filePosition = edge - origin (clip);
+            seam.partnerFilePosition = edge - origin (other);
+            seam.isContinuous = partner < index && clip.filePath == other.filePath
+                             && std::abs (origin (clip) - origin (other)) < 1e-5 && clip.gainDB == other.gainDB;
+            result.push_back (std::move (seam));
+        }
+    }
+    return result;
+}
+
+std::vector<Seam> seamsNeedingFade (const std::vector<ClipDocument>& before, const std::vector<ClipDocument>& after)
+{
+    const auto known = seams (before);
+    auto result = seams (after);
+    result.erase (std::remove_if (result.begin(), result.end(), [&] (const Seam& seam)
+    {
+        auto it = std::find_if (after.begin(), after.end(), [&] (const ClipDocument& c) { return c.id == seam.clipID; });
+        return it == after.end() || (seam.atStart ? it->fadeInDuration : it->fadeOutDuration) > 0.0
+            || std::any_of (known.begin(), known.end(), [&] (const Seam& k) { return k.matches (seam); });
+    }), result.end());
+    return result;
+}
+
+void addSeamFades (const std::vector<ClipDocument>& before, std::vector<ClipDocument>& clips)
+{
+    for (const auto& seam : seamsNeedingFade (before, clips))
+    {
+        auto& c = *std::find_if (clips.begin(), clips.end(), [&] (const ClipDocument& x) { return x.id == seam.clipID; });
+        const auto length = std::min (seamFadeDuration, c.duration - (seam.atStart ? c.fadeOutDuration : c.fadeInDuration));
+        if (! (length > 0.0))
+            continue;
+        (seam.atStart ? c.fadeInDuration : c.fadeOutDuration) = length;
+        auto& shape = seam.atStart ? c.fadeInCurve : c.fadeOutCurve;
+        if (seam.isContinuous && shape.kind == FadeCurve::Kind::automatic)
+            shape = Fade::linear();
+    }
+}
+
+//==============================================================================
 std::optional<Envelope> Envelope::make (const std::vector<ClipLayerSpan>& spans, const juce::String& clipID)
 {
     const auto index = indexOf (spans, clipID);

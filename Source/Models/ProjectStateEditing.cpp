@@ -13,6 +13,7 @@
 #include "PianoRollController.h"
 #include "AppSettings.h"
 #include "ClipEditing.h"
+#include "ClipLayering.h"
 #include "MIDITiming.h"
 #include "Localization.h"
 #include "RecordingFileName.h"
@@ -869,6 +870,42 @@ void ProjectState::splitMenuTargets (const juce::String& trackID, const juce::St
     endClipEdit();
 }
 
+bool ProjectState::canBringMenuTargetsToTop (const juce::String& trackID, const juce::String& clipID) const
+{
+    std::map<juce::String, std::set<juce::String>> byTrack;
+    for (const auto& [t, c] : menuTargets (trackID, clipID))
+        byTrack[t].insert (c);
+    for (const auto& t : doc.tracks)
+        if (auto it = byTrack.find (t.id); it != byTrack.end())
+            if (auto clips = t.clips; ClipLayering::raiseClips (clips, it->second, clipID))
+                return true;
+    return false;
+}
+
+void ProjectState::bringMenuTargetsToTop (const juce::String& trackID, const juce::String& clipID)
+{
+    if (isEditLocked())
+        return;
+    selectForMenu (trackID, clipID);
+    if (! canBringMenuTargetsToTop (trackID, clipID))
+        return;
+    std::map<juce::String, std::set<juce::String>> byTrack;
+    for (const auto& [t, c] : menuTargets (trackID, clipID))
+        byTrack[t].insert (c);
+    beginClipEdit();
+    for (const auto& [t, ids] : byTrack)
+        ClipLayering::raiseClips (track (t)->clips, ids, clipID);
+    endClipEdit();
+}
+
+void ProjectState::bringHiddenClipToTop (const juce::String& trackID, const juce::String& clipID)
+{
+    if (isEditLocked() || clip (trackID, clipID) == nullptr)
+        return;
+    selectClip (trackID, clipID);
+    bringMenuTargetsToTop (trackID, clipID);
+}
+
 void ProjectState::deleteMenuTargets (const juce::String& trackID, const juce::String& clipID)
 {
     if (isEditLocked())
@@ -1404,6 +1441,15 @@ void ProjectState::endClipEdit (bool syncEngineAfter)
     {
         auto snapshot = std::move (*activeEdit);
         activeEdit.reset();
+        // Clips that newly overlap get a short crossfade, in the same undo step.
+        for (auto& t : doc.tracks)
+        {
+            const auto it = snapshot.clips.find (t.id);
+            static const std::vector<ClipDocument> none;
+            const auto& before = it != snapshot.clips.end() ? it->second : none;
+            if (t.clips.size() > 1 && ! ClipEdit::sameClips (before, t.clips))
+                ClipLayering::addSeamFades (before, t.clips);
+        }
         // A press on a handle without moving it changes nothing: no undo step.
         if (! sameContent (snapshot, makeSnapshot()))
         {

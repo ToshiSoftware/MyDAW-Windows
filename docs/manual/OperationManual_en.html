@@ -341,6 +341,8 @@ pre { background: #f3f5f7; padding: 8px 12px; border-radius: 4px; font-size: 9.5
 <li><b>Mute / Unmute Recording</b>: silences the clips. If any of them is not muted the item mutes them all; when all are muted it unmutes them.</li>
 <li><b>Duplicate Recording</b>: copies the selected clips as one block whose start lands on the playhead (spacing and tracks kept). The copies become the selection.</li>
 <li><b>Split at Cursor</b>: splits the clips the playhead is inside in two. Unavailable when the playhead is inside none of them.</li>
+<li><b>Bring This Clip to Top</b>: puts the clip you right-clicked above the others. Where clips overlap, the top one plays (chapter 7, “Clip layers”). Unavailable when it is already on top.</li>
+<li><b>Bring Hidden Clip to Top</b>: shown only when a clip lies completely hidden under the one you right-clicked. Choose it from the list (file name and start position) to put it on top.</li>
 <li><b>Delete Recording</b>: deletes it.</li>
 </ul>
 
@@ -361,18 +363,21 @@ pre { background: #f3f5f7; padding: 8px 12px; border-radius: 4px; font-size: 9.5
 </ol>
 <h3>How overlapping clips play</h3>
 <ul>
-<li>Where clips overlap, <b>only the clip recorded later (the upper clip) plays</b>. The hidden part of the original clip is shown darker, with a flat (silent) waveform.</li>
+<li>Where clips overlap, <b>only the upper clip (normally the one recorded later) plays</b>. The hidden part of the original clip is shown darker, with a flat (silent) waveform.</li>
 <li>The joins automatically get a <b>crossfade</b> (item 3), so there are no gaps or clicks. The default is 10 ms with an equal-power shape. Across the crossfade the upper clip's waveform grows while the lower clip's shrinks.</li>
 <li>Moving the fade handles of the upper clip (item 4) changes the crossfade length, and the diamond in the middle of the fade line changes its shape (chapter 6). The lower clip automatically gets the same shape mirrored. The lower clip's fade on the overlapped side cannot be edited.</li>
 <li>If you move or delete the upper clip, the lower clip automatically plays normally again.</li>
-<li>You can punch in as many times as you like over the same place. The last take is always on top, and every join gets its own crossfade.</li>
+<li>You can punch in as many times as you like over the same place. A new take always starts on top, and every join gets its own crossfade.</li>
 </ul>
 <div class="tip"><b>Fine-tuning the range</b>The whole pass is saved, including audio outside the range. Drag the edges of the upper clip to extend the re-recorded part.</div>
 <div class="note"><b>This rule applies to every overlap</b>Not only punch takes: whenever clips overlap after moving or duplicating, the clip on the higher layer wins.</div>
 <h3>Clip layers (which clip is on top)</h3>
 <ul>
-<li>The layer order is <b>the order in which clips were added to the track</b>: the later a clip was recorded, the higher it is.</li>
-<li>Dragging a clip within the same track does <b>not</b> change its layer. For example, you cannot bring the first punch take above the second by moving it.</li>
+<li>At first the layer order is <b>the order in which clips were added to the track</b>: the later a clip was recorded, the higher it is. After a split, the right part is on top.</li>
+<li>To change it, right-click the clip you want on top and choose <b>Bring This Clip to Top</b>. The crossfade lies at the edge of the clip that is on top. For example, where the end of one clip overlaps the start of the next, the change comes at the end of the overlap with the first clip on top, and at its start with the second on top.</li>
+<li>With several clips selected, they all move up together and the one you right-clicked ends on top.</li>
+<li>When clips newly overlap because you moved one, extended an edge or changed the order, a join without a fade automatically gets a 10 ms fade. Existing fades are not changed.</li>
+<li>Dragging a clip within the same track does <b>not</b> change its layer.</li>
 <li>Clips made with <b>Duplicate Recording</b> or paste (<span class="key">Ctrl+V</span>), and clips moved to another track, are placed on <b>top</b> of that track.</li>
 <li>With <span class="key">Alt</span>-drag, the copy left behind sits directly below the clip you moved.</li>
 </ul>

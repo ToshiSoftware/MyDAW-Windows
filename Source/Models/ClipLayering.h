@@ -12,6 +12,7 @@
 #include "ProjectDocument.h"
 
 #include <optional>
+#include <set>
 #include <vector>
 
 namespace mydaw
@@ -78,6 +79,61 @@ namespace ClipLayering
 
     /** The fade shape to draw for a clip edge, with .auto resolved. */
     FadeCurve resolvedCurve (const std::vector<ClipLayerSpan>& spans, const juce::String& clipID, bool atStart);
+
+    //==========================================================================
+    // Layer order
+
+    /** ids (bottom to top) with targets moved above all others. They keep their
+        order among themselves, except that primary ends on top. */
+    std::vector<juce::String> raising (const std::set<juce::String>& targets, const juce::String& primary,
+                                       const std::vector<juce::String>& ids);
+
+    /** Puts the clips above all others on their track (raising). False when nothing changes. */
+    bool raiseClips (std::vector<ClipDocument>& clips, const std::set<juce::String>& targets, const juce::String& primary);
+
+    /** The clips lying wholly under other clips and beneath clipID somewhere,
+        topmost first: they cannot be clicked. Muted clips are drawn too, so they
+        hide what is below them. */
+    std::vector<juce::String> hiddenClips (const std::vector<ClipLayerSpan>& spans, const juce::String& clipID);
+
+    //==========================================================================
+    // Seams
+
+    /** Length of the fade given to a new seam (as for punch-in takes). */
+    constexpr double seamFadeDuration = 0.01;
+
+    /** An audible clip edge inside another clip: without a fade it can click. */
+    struct Seam
+    {
+        juce::String clipID;
+        bool atStart = false;
+        juce::String partnerID;
+        /** The edge lies under the partner's fade, rather than on top of it. */
+        bool partnerIsAbove = false;
+        juce::String file, partnerFile;
+        /** The edge's place in the clip's file and in the partner's. */
+        double filePosition = 0.0, partnerFilePosition = 0.0;
+        /** Both clips play the same samples here, so the change is inaudible and
+            an equal-power crossfade would only add a bump. */
+        bool isContinuous = false;
+
+        /** The same seam before and after an edit: the same pair of clips, or
+            (after a split, which makes new clips) the same pair of audio places. */
+        bool matches (const Seam& other) const;
+    };
+
+    /** The audible clip edges that lie inside another unmuted clip, in layer
+        order. An edge where the next piece begins in the same layer (a split) is
+        none: the sound goes on there. */
+    std::vector<Seam> seams (const std::vector<ClipDocument>& clips);
+
+    /** The seams of after that before did not have and whose edge has no fade. A
+        seam that was there keeps its hard cut: it may be wanted. */
+    std::vector<Seam> seamsNeedingFade (const std::vector<ClipDocument>& before, const std::vector<ClipDocument>& after);
+
+    /** Gives the edges that came to lie inside another clip a short crossfade,
+        unless they have a fade: a hard cut can click. */
+    void addSeamFades (const std::vector<ClipDocument>& before, std::vector<ClipDocument>& clips);
 
     /** gain() prepared once for one clip, for evaluating per peak or per sample. */
     class Envelope

@@ -24,6 +24,7 @@ int runPluginTests();   // PluginTests.cpp
 int runMIDITests();     // MIDITests.cpp
 int runBuiltInTests (const juce::Array<juce::File>& projects);  // BuiltInTests.cpp
 int runExportTests();    // ExportTests.cpp
+int runLayeringTests();
 
 namespace
 {
@@ -145,6 +146,7 @@ int main (int argc, char* argv[])
     failures += runMIDITests();
     failures += runBuiltInTests (files);
     failures += runExportTests();
+    failures += runLayeringTests();
     std::cout << (failures == 0 ? "OK" : juce::String (failures) + " failure(s)") << " - " << files.size() << " file(s)" << std::endl;
     return failures == 0 ? 0 : 1;
 }
