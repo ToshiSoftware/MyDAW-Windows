@@ -39,6 +39,9 @@ public:
     void deviceStarted() noexcept { restartPending.store (true); }
 
     // Message thread ----------------------------------------------------------------
+    /** While an offline export renders: it has no cycle length to measure
+        against, and the idle device's dropouts mean nothing. */
+    void setSuspended (bool shouldSuspend);
     /** Smoothed load for the bar: 0 = idle, 1 = the whole cycle is used. */
     double load() const { return shownLoad; }
     bool isShowingDropout() const { return showingDropout; }
@@ -76,6 +79,7 @@ private:
     juce::uint64 secondBusy = 0, secondBudget = 0;
     double secondPeak = 0.0;
     int previousXRuns = -1;
+    bool suspended = false;
     juce::AudioIODevice* previousDevice = nullptr;
     std::optional<juce::int64> previousCPUTime;   // 100 ns units
     juce::int64 previousCPUSample = 0;           // high-resolution ticks

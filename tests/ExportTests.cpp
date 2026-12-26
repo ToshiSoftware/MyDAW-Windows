@@ -9,6 +9,7 @@
 // unused files moved to Recordings\Unused.
 
 #include "../Source/Models/ExportEncoder.h"
+#include "../Source/Models/ProjectDocument.h"
 #include "../Source/Models/RecordingOptimizer.h"
 
 #include <cmath>
@@ -404,11 +405,26 @@ void unusedFiles (const juce::File& folder)
            "the used file stays, the older Unused file is kept");
     check (unusedRecordings (recordings, used).isEmpty(), "nothing unused afterwards");
 }
+
+/** How the master is rendered, saved with the project under the Mac's key. */
+void renderingSetting()
+{
+    juce::StringArray errors;
+    auto doc = mydaw::ProjectDocument::makeDefault();
+    doc.masterExportSettings = mydaw::ExportSettings();
+    check (! doc.toJSON().contains ("rendersInRealTime"), "offline (the default) is not written");
+    auto offline = mydaw::ProjectDocument::fromJSON (doc.toJSON(), errors);
+    check (offline && offline->masterExportSettings && ! offline->masterExportSettings->rendersInRealTime, "without the key: offline");
+    doc.masterExportSettings->rendersInRealTime = true;
+    auto realTime = mydaw::ProjectDocument::fromJSON (doc.toJSON(), errors);
+    check (realTime && realTime->masterExportSettings && realTime->masterExportSettings->rendersInRealTime, "real time is kept");
+}
 } // namespace
 
 int runExportTests()
 {
     failures = 0;
+    renderingSetting();
     const auto folder = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("MyDAWTests-export-" + juce::Uuid().toString());
     folder.createDirectory();
     resampler();

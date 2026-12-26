@@ -38,7 +38,7 @@ private:
     juce::TextEditor nameEditor, startEditor, endEditor;
     PathLabel folderLabel;
     juce::TextButton changeFolderButton, cancelButton, exportButton;
-    juce::ComboBox formatBox, rateBox, bitDepthBox, modeBox, bitrateBox, qualityBox;
+    juce::ComboBox renderingBox, formatBox, rateBox, bitDepthBox, modeBox, bitrateBox, qualityBox;
     double progressValue = 0.0;
     juce::ProgressBar progressBar { progressValue };
 

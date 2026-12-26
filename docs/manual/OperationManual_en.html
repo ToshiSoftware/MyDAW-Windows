@@ -1017,19 +1017,20 @@ pre { background: #f3f5f7; padding: 8px 12px; border-radius: 4px; font-size: 9.5
 <li>Choose <b>File → Export Master Mix…</b>. The export dialog opens.</li>
 <li>Set the file name, folder and format (see the table below).</li>
 <li>Check the start and end times (seconds). They default to the punch range while P (punch in/out) is on; otherwise to the song start and end flags; without flags, to 0 and the end of the last clip.</li>
-<li>Click <b>Export</b>. If a file with the same name exists, you are asked whether to replace it. Exporting takes as long as playing the song, followed by the conversion to the chosen format. The file runs exactly from the sound at the start to the sound at the end, to the sample (plug-in latency included).</li>
+<li>Click <b>Export</b>. If a file with the same name exists, you are asked whether to replace it. The master output is rendered, then converted to the chosen format. The file runs exactly from the sound at the start to the sound at the end, to the sample (plug-in latency included).</li>
 </ol>
 <figure class="shot"><img src="images/export-dialog.png" alt="Export dialog" style="width:62%"><figcaption>Figure 16-1 Export Master Mix dialog (MP3 selected)</figcaption></figure>
 <table>
 <tr><td class="n">1</td><td><b>File name</b>: at first “<i>project name</i>_Master_Mix”. The extension (.wav / .mp3) follows the format.</td></tr>
 <tr><td class="n">2</td><td><b>Folder</b>: at first the project folder. Click <b>Change…</b> to choose another folder.</td></tr>
-<tr><td class="n">3</td><td><b>Format</b> and <b>Sample rate</b>: WAV or MP3, at 44.1, 48 or 96 kHz. MP3 goes up to 48 kHz only, so 96 kHz cannot be chosen for it.</td></tr>
-<tr><td class="n">4</td><td>Settings for the format.<br><b>WAV</b>: bit depth 16 bit or 24 bit.<br><b>MP3</b>: mode “Constant” (bitrate 128 / 192 / 256 / 320 kbps) or “VBR” (quality High (V0) / Standard (V2) / Low (V4)). The default is Constant, 320 kbps.</td></tr>
-<tr><td class="n">5</td><td><b>Start</b> and <b>End</b>: the range to export (seconds).</td></tr>
-<tr><td class="n">6</td><td>Progress (shown below End only while exporting): “Exporting master mix…”, then “Converting…”, then “Export completed successfully.”</td></tr>
-<tr><td class="n">7</td><td><b>Cancel</b> stops the export (no partial file is left). <b>Export</b> starts it.</td></tr>
+<tr><td class="n">3</td><td><b>Rendering</b>: “Offline” (the default) exports without playing the song: it is silent and usually takes less time than the song lasts. “Real time” plays the song through while exporting. Choose it if a plug-in sounds wrong or is missing in a file exported offline.</td></tr>
+<tr><td class="n">4</td><td><b>Format</b> and <b>Sample rate</b>: WAV or MP3, at 44.1, 48 or 96 kHz. MP3 goes up to 48 kHz only, so 96 kHz cannot be chosen for it.</td></tr>
+<tr><td class="n">5</td><td>Settings for the format.<br><b>WAV</b>: bit depth 16 bit or 24 bit.<br><b>MP3</b>: mode “Constant” (bitrate 128 / 192 / 256 / 320 kbps) or “VBR” (quality High (V0) / Standard (V2) / Low (V4)). The default is Constant, 320 kbps.</td></tr>
+<tr><td class="n">6</td><td><b>Start</b> and <b>End</b>: the range to export (seconds).</td></tr>
+<tr><td class="n">7</td><td>Progress (shown below End only while exporting): “Exporting master mix…”, then “Converting…”, then “Export completed successfully.”</td></tr>
+<tr><td class="n">8</td><td><b>Cancel</b> stops the export (no partial file is left). <b>Export</b> starts it.</td></tr>
 </table>
-<div class="note"><b>Your choices are kept</b>The file name, folder and format are saved with the project, and the dialog opens with them next time.</div>
+<div class="note"><b>Your choices are kept</b>The file name, folder, rendering and format are saved with the project, and the dialog opens with them next time.</div>
 
 <h2 class="chapter" id="ch17">17. Settings (audio and language)</h2>
 <p>Open <b>Settings</b> with the gear button on the transport bar, or with <b>File → Settings…</b> (<span class="key">Ctrl+,</span>) (not available while playing or recording). Click <b>Apply</b> after changing anything.</p>

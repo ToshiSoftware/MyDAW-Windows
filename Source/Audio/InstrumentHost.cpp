@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 #include "InstrumentHost.h"
+#include "SoundLoading.h"
 #include "../Models/Vst3Preset.h"
 
 #include <algorithm>
@@ -76,6 +77,28 @@ void InstrumentSlot::prepare (double sampleRate)
     latencyFrames.store (std::max (0, instance->getLatencySamples()));
     rate.store (sampleRate);
     resume();
+}
+
+void InstrumentSlot::setOffline (bool offline)
+{
+    instance->setNonRealtime (offline);
+    prepare (rate.load());
+}
+
+bool InstrumentSlot::isLoadingSounds() const
+{
+    if (format != "binary-plist")   // PluginHost::instrumentStateFormat: not one of MyDAW's own
+        return false;
+    struct Visitor : juce::ExtensionsVisitor
+    {
+        bool loading = false;
+        void visitVST3Client (const VST3Client& client) override
+        {
+            loading = SoundLoading::ask (client.getIComponentPtr());
+        }
+    } visitor;
+    instance->getExtensions (visitor);
+    return visitor.loading;
 }
 
 bool InstrumentSlot::pollLatency()

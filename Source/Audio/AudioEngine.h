@@ -54,6 +54,9 @@
 // the click, and what the master puts out (after its plug-ins and automation)
 // from the frame where the start is heard, for the length of the range, into
 // a 32-bit float WAV at the device's rate. ExportEncoder makes the final file.
+// Offline (renderMasterOffline on the Mac) the engine leaves the device: a
+// thread of its own calls the audio callback instead, as fast as the plug-ins
+// and the disk allow, and is "the audio thread" until the export ends.
 
 #pragma once
 
@@ -193,6 +196,8 @@ public:
         juce::File recordingsFolder;
         /** Instrument tracks recording the keyboard (when recordArmedTracks). */
         std::vector<juce::String> midiRecordTracks;
+        /** Quiet before the pre-roll (an offline export: delays and plug-ins settle). */
+        juce::int64 leadInFrames = 0;
     };
 
     /** Starts playback, or recording on armed audio tracks. */
@@ -237,12 +242,20 @@ public:
     // Master export ---------------------------------------------------------------
 
     enum class ExportStart { started, playing, noDevice, cannotCreateFile };
-    /** Plays [start, end) and captures the master into file (32-bit float WAV, the device's rate). */
-    ExportStart startExport (const ProjectDocument& doc, double start, double end, const juce::File& file);
+    /** Captures the master over [start, end) into file (32-bit float WAV, the
+        device's rate): in real time as it plays, or offline (silently, usually faster). */
+    ExportStart startExport (const ProjectDocument& doc, double start, double end, const juce::File& file, bool inRealTime);
     bool isExporting() const { return exportRun != nullptr; }
     /** How much of the range is captured, 0…1. */
     double exportFraction() const;
     bool isExportComplete() const;
+    /** False once nothing more will be captured: complete, stopped or failed. */
+    bool isExportRunning() const;
+    enum class ExportProblem { none, readTimeout, writeFailed };
+    /** Why an offline export ended early. */
+    ExportProblem exportProblem() const;
+    /** True while an instrument reads its sounds: a mix made now would lack them. */
+    bool areInstrumentSoundsLoading() const;
     /** Stops playback, closes the file and puts the playhead back. True when
         the whole range was captured without a frame lost. */
     bool finishExport();
@@ -413,14 +426,35 @@ private:
         std::vector<std::unique_ptr<Take>> takes;
     };
 
+    class OfflineRender;
     /** A master export being captured: the frames heard from startFrame to endFrame. */
     struct ExportRun
     {
-        std::unique_ptr<juce::AudioFormatWriter::ThreadedWriter> writer;
+        ExportRun();
+        ~ExportRun();
+        std::unique_ptr<juce::AudioFormatWriter::ThreadedWriter> writer;   // real time
+        std::unique_ptr<juce::AudioFormatWriter> fileWriter;               // offline: written directly
         juce::int64 startFrame = 0, endFrame = 0;   // heard timeline frames
         int latency = 0;                            // the master plug-ins', at the start
         std::atomic<juce::int64> written { 0 }, dropped { 0 };
+
+        // Offline.
+        bool offline = false;
+        double startSeconds = 0.0;
+        juce::uint32 renderFrom = 0;                // when the thread starts (getMillisecondCounter)
+        BlockWait wait;
+        std::atomic<bool> ended { false };          // the thread has nothing more to do
+        std::atomic<ExportProblem> problem { ExportProblem::none };
+        std::unique_ptr<OfflineRender> render;      // last: gone before what it uses
     };
+    /** Offline blocks, the Mac's OfflineMasterRender.framesPerCycle. */
+    static constexpr int offlineBlockFrames = 512;
+    static constexpr double offlineLeadSeconds = 0.5;
+    std::atomic<bool> renderingOffline { false };   // the engine is off its device
+    BlockWait* blockWait = nullptr;                 // set only while no audio thread runs
+    void enterOfflineRendering();
+    void beginOfflineRender();
+    void leaveOfflineRendering();
     std::unique_ptr<ExportRun> exportRun;           // message thread
     std::atomic<ExportRun*> audioExport { nullptr }; // what the audio thread writes to
     double exportRate = 0.0, exportPreviousTime = 0.0;

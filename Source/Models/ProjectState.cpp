@@ -234,6 +234,7 @@ bool ProjectState::loadProject (const juce::File& file)
         return false;
     }
 
+    cancelMasterExport();   // one started by export.mix, without a dialog
     audioEngine->stop();
 
     // Run the project at its saved sample rate (the Mac version relaunches

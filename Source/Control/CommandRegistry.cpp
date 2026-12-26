@@ -272,7 +272,7 @@ Plug-ins
 - Before writing notes for an instrument you have not used yet (drums especially), call plugin.list_presets with "instrument": true: a "guide" may give its note map and playable range.
 
 Export and analysis
-- export.mix runs in real time in the background; poll export.status until done, then analyze.file measures the file (LUFS, peak).
+- export.mix renders offline in the background, usually faster than the song plays; poll export.status until done, then analyze.file measures the file (LUFS, peak).
 - The AI cannot hear: use analyze.* and view.screenshot to check results.
 
 Rules

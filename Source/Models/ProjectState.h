@@ -583,6 +583,8 @@ public:
         ExportSettings settings;       // as chosen in the dialog
         juce::String baseName;         // the file name without extension
         bool exporting = false, converting = false, completed = false;
+        /** Exporting, but waiting for MyDAW's own instruments to read their sounds. */
+        bool loadingInstruments = false;
         double progress = 0.0;         // 0…1 of the current stage
         juce::String error;            // the last failure, worded
     };
@@ -790,7 +792,9 @@ private:
     juce::File exportStateProject;              // the project exportState.settings belong to
     std::optional<juce::File> exportFolderOverride;
     juce::File exportCapture, exportDestination;
-    double exportDeadlineMs = 0.0;
+    double exportStart = 0.0, exportEnd = 0.0;
+    bool exportInRealTime = false;
+    double exportDeadlineMs = 0.0;      // of the instruments' sounds, then of a real-time capture
     std::unique_ptr<juce::Timer> exportTimer;
     std::unique_ptr<juce::Thread> exportConversion;   // the conversion of the capture
     std::atomic<double> conversionProgress { 0.0 };
@@ -800,6 +804,7 @@ private:
     void restoreViewAfterExport();
     void shutDownMasterExport();
     void startMasterExport (double start, double end, const juce::File& destination);
+    void beginMasterCapture();
     void pollMasterExport();
     void finishMasterExport (bool ok, const juce::String& error, bool cancelled);
     void masterExportChanged();

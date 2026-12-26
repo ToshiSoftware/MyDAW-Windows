@@ -53,6 +53,16 @@ struct TrackPlaybackPlan
     static TrackPlaybackPlan make (const TrackDocument& track, const juce::File& projectFolder);
 };
 
+/** Lets TrackRenderer::render wait for the disk (an offline export, which can
+    outrun it; when playing, a late block is silence). */
+struct BlockWait
+{
+    /** How long the disk may take to deliver one block. */
+    static constexpr juce::uint32 timeoutMs = 30000;
+    std::atomic<bool> cancelled { false };   // set to give up waiting
+    std::atomic<bool> timedOut { false };    // a block did not come in time
+};
+
 class TrackRenderer
 {
 public:
@@ -87,8 +97,9 @@ public:
 
     // Audio thread ------------------------------------------------------------
 
-    /** Writes frames [firstFrame, firstFrame + count) of the timeline into left / right. */
-    void render (juce::int64 firstFrame, float* left, float* right, int count) noexcept;
+    /** Writes frames [firstFrame, firstFrame + count) of the timeline into left / right.
+        With wait (never on a device's audio thread), waits for blocks not read yet. */
+    void render (juce::int64 firstFrame, float* left, float* right, int count, BlockWait* wait = nullptr) noexcept;
 
     // Streamer thread ---------------------------------------------------------
 
@@ -129,6 +140,7 @@ private:
     juce::HeapBlock<float> scratchLeft, scratchRight;
 
     static int slot (juce::int64 block) { return (int) (block % slotCount); }
+    bool waitForBlock (juce::int64 frame, BlockWait& wait) noexcept;
     void writeBlock (juce::int64 block, int slotIndex, const TrackPlaybackPlan& plan);
     ClipReader* reader (const juce::File& file);
 

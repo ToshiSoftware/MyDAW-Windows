@@ -58,6 +58,9 @@ MasterExportDialog::MasterExportDialog (ProjectState& state)
     };
     addAndMakeVisible (changeFolderButton);
 
+    renderingBox.addItem (tr ("Offline"), 1);
+    renderingBox.addItem (tr ("Real time"), 2);
+    renderingBox.setTooltip (tr ("Offline is faster and silent. Choose Real time if a plug-in sounds wrong or is missing in the file."));
     formatBox.addItem ("WAV", 1);
     formatBox.addItem ("MP3", 2);
     bitDepthBox.addItem ("16 bit", 16);
@@ -69,7 +72,7 @@ MasterExportDialog::MasterExportDialog (ProjectState& state)
     qualityBox.addItem (tr ("High (V0)"), 1);
     qualityBox.addItem (tr ("Standard (V2)"), 3);
     qualityBox.addItem (tr ("Low (V4)"), 5);
-    for (auto* box : { &formatBox, &rateBox, &bitDepthBox, &modeBox, &bitrateBox, &qualityBox })
+    for (auto* box : { &renderingBox, &formatBox, &rateBox, &bitDepthBox, &modeBox, &bitrateBox, &qualityBox })
     {
         box->onChange = [this] { settingsChanged(); };
         addAndMakeVisible (*box);
@@ -114,6 +117,7 @@ void MasterExportDialog::fillChoices()
 {
     const auto& s = projectState.masterExport().settings;
     const bool mp3 = s.format == "mp3";
+    renderingBox.setSelectedId (s.rendersInRealTime ? 2 : 1, juce::dontSendNotification);
     formatBox.setSelectedId (mp3 ? 2 : 1, juce::dontSendNotification);
     rateBox.clear (juce::dontSendNotification);
     const auto& rates = mp3 ? mp3Rates : wavRates;
@@ -135,6 +139,7 @@ void MasterExportDialog::settingsChanged()
     // a finished export can be done again.
     auto& ex = projectState.masterExport();
     auto& s = ex.settings;
+    s.rendersInRealTime = renderingBox.getSelectedId() == 2;
     s.format = formatBox.getSelectedId() == 2 ? "mp3" : "wav";
     // The rate list shown may still be the other format's: take the rate itself.
     const auto rateIndex = rateBox.getSelectedId() - 1;
@@ -164,12 +169,14 @@ void MasterExportDialog::refresh()
     folderLabel.setTooltip (folder);
     folderLabel.repaint();
 
-    for (auto* c : std::initializer_list<juce::Component*> { &nameEditor, &changeFolderButton, &formatBox, &rateBox, &bitDepthBox,
+    for (auto* c : std::initializer_list<juce::Component*> { &nameEditor, &changeFolderButton, &renderingBox, &formatBox, &rateBox, &bitDepthBox,
                                                             &modeBox, &bitrateBox, &qualityBox, &startEditor, &endEditor })
         c->setEnabled (! busy);
 
     progressValue = ex.progress;
-    progressBar.setTextToDisplay (ex.converting ? tr ("Converting…") : tr ("Exporting master mix…"));
+    progressBar.setTextToDisplay (ex.converting           ? tr ("Converting…")
+                                  : ex.loadingInstruments ? tr ("Waiting for the instruments' sounds to load…")
+                                                          : tr ("Exporting master mix…"));
     progressBar.setVisible (busy);
 
     cancelButton.setButtonText (ex.completed ? tr ("Close") : tr ("Cancel"));
@@ -222,7 +229,10 @@ void MasterExportDialog::resized()
 
     captions.push_back ({ tr ("Export Master Mix"), { margin, y, fullWidth, 22 }, 1 });
     y += 30;
-    captions.push_back ({ tr ("The master output is rendered in real time, then converted to the chosen format."), { margin, y, fullWidth, 30 }, 2 });
+    captions.push_back ({ ex.settings.rendersInRealTime
+                              ? tr ("The master output is rendered in real time, then converted to the chosen format.")
+                              : tr ("The master output is rendered offline (without playing it), then converted to the chosen format."),
+                          { margin, y, fullWidth, 30 }, 2 });
     y += 38;
 
     label (tr ("File name"));
@@ -235,6 +245,7 @@ void MasterExportDialog::resized()
     y += rowHeight + 10;
     divider();
 
+    row (tr ("Rendering"), renderingBox, 150);
     row (tr ("Format"), formatBox, 110);
     if (! mp3Available)
     {

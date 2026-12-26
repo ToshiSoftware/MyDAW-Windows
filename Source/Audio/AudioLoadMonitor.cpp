@@ -142,8 +142,16 @@ void AudioLoadMonitor::timerCallback()
         onChange();
 }
 
+void AudioLoadMonitor::setSuspended (bool shouldSuspend)
+{
+    suspended = shouldSuspend;
+    previousXRuns = -1;
+}
+
 void AudioLoadMonitor::checkDeviceXRuns()
 {
+    if (suspended)
+        return;
     auto* device = deviceManager.getCurrentAudioDevice();
     if (device != previousDevice)
     {

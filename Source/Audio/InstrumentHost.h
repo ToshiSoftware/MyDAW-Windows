@@ -51,6 +51,11 @@ public:
     /** While the audio thread does not use the slot (or it is suspended). */
     void prepare (double sampleRate);
     double preparedRate() const { return rate.load(); }
+    /** As PluginSlot::setOffline. */
+    void setOffline (bool offline);
+    /** True while one of MyDAW's own instruments reads its sounds (they are
+        installed apart from MyDAW). No other plug-in is asked: false. */
+    bool isLoadingSounds() const;
     int latency() const { return latencyFrames.load (std::memory_order_relaxed); }
     bool pollLatency();
 

@@ -2,8 +2,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 //
 // Master export (the export parts of ProjectState.swift): the master is
-// captured in real time into a float file in the temp folder (AudioEngine),
-// then converted on a background thread to the chosen format (ExportEncoder).
+// captured, offline or in real time, into a float file in the temp folder
+// (AudioEngine), once MyDAW's own instruments have read their sounds, then
+// converted on a background thread to the chosen format (ExportEncoder).
 // The format, the file name and the folder are saved with the project (as on
 // the Mac: only once something has been exported).
 
@@ -30,6 +31,9 @@ private:
 };
 
 const juce::StringArray exportExtensions { "wav", "mp3" };
+
+/** How long an export waits for the instruments' sounds. */
+constexpr double instrumentSoundsTimeoutMs = 300000.0;
 
 juce::String encoderMessage (ExportEncoder::Error error)
 {
@@ -171,6 +175,7 @@ bool ProjectState::beginMasterExportDialog()
                                : savedName;
     exportState.completed = false;
     exportState.converting = false;
+    exportState.loadingInstruments = false;
     exportState.error.clear();
     exportState.progress = 0.0;
     return true;
@@ -234,6 +239,8 @@ juce::String ProjectState::controlExportMasterMix (double start, double end, con
 {
     if (! beginMasterExportDialog())
         return tr ("Stop playback before exporting.");
+    // How this one is rendered is the command's; the user's choice stays.
+    const bool usersChoice = exportState.settings.rendersInRealTime;
     exportState.settings = settings;
     exportState.settings.normalize();
     exportState.baseName = destination.getFileNameWithoutExtension();
@@ -241,6 +248,9 @@ juce::String ProjectState::controlExportMasterMix (double start, double end, con
         exportFolderOverride = destination.getParentDirectory();
     startMasterExport (start, end, destination);
     exportFromControl = exportState.exporting;
+    exportState.settings.rendersInRealTime = usersChoice;
+    if (doc.masterExportSettings.has_value())
+        doc.masterExportSettings->rendersInRealTime = usersChoice;
     return exportState.exporting ? juce::String() : exportState.error;
 }
 
@@ -270,34 +280,56 @@ void ProjectState::startMasterExport (double start, double end, const juce::File
     exportCapture = juce::File::getSpecialLocation (juce::File::tempDirectory)
                         .getChildFile ("MyDAW-export-" + juce::Uuid().toString() + ".wav");
     exportDestination = destination;
-    switch (audioEngine->startExport (doc, start, end, exportCapture))
+    exportStart = start;
+    exportEnd = end;
+    exportInRealTime = exportState.settings.rendersInRealTime;
+    exportScrollTime = doc.timelineScrollTime;
+    exportState.exporting = true;
+    exportState.converting = false;
+    exportState.progress = 0.0;
+    exportTimer = std::make_unique<ExportTimer> ([this] { pollMasterExport(); });
+    exportTimer->startTimerHz (20);
+    // The instruments read their sounds in the background, for some seconds
+    // after a project opens: a mix made before that lacks them.
+    exportState.loadingInstruments = audioEngine->areInstrumentSoundsLoading();
+    if (exportState.loadingInstruments)
+    {
+        exportDeadlineMs = juce::Time::getMillisecondCounterHiRes() + instrumentSoundsTimeoutMs;
+        masterExportChanged();
+        return;
+    }
+    beginMasterCapture();
+}
+
+void ProjectState::beginMasterCapture()
+{
+    exportState.loadingInstruments = false;
+    juce::String error;
+    switch (audioEngine->startExport (doc, exportStart, exportEnd, exportCapture, exportInRealTime))
     {
         case AudioEngine::ExportStart::started:
             break;
         case AudioEngine::ExportStart::playing:
-            exportState.error = tr ("Stop playback before exporting.");
-            masterExportChanged();
-            return;
+            error = tr ("Stop playback before exporting.");
+            break;
         case AudioEngine::ExportStart::cannotCreateFile:
-            exportState.error = tr ("Could not create the export file.");
-            masterExportChanged();
-            return;
+            error = tr ("Could not create the export file.");
+            break;
         case AudioEngine::ExportStart::noDevice:
             exportCapture.deleteFile();
-            exportState.error = tr ("Could not prepare the master output.");
-            masterExportChanged();
-            return;
+            error = tr ("Could not prepare the master output.");
+            break;
     }
-
-    exportState.exporting = true;
-    exportState.converting = false;
-    exportState.progress = 0.0;
-    // Real time, the pre-roll and the master plug-ins' latency, and a little more.
-    exportDeadlineMs = juce::Time::getMillisecondCounterHiRes() + ((end - start) + audioEngine->masterPluginLatency() + 4.0) * 1000.0;
-    exportTimer = std::make_unique<ExportTimer> ([this] { pollMasterExport(); });
-    exportTimer->startTimerHz (20);
-    exportScrollTime = doc.timelineScrollTime;
-    revealPlayhead (start);
+    if (error.isNotEmpty())
+    {
+        finishMasterExport (false, error, false);
+        return;
+    }
+    // Real time: the range, the pre-roll and the master plug-ins' latency, and
+    // a little more. Offline it takes what it takes.
+    exportDeadlineMs = juce::Time::getMillisecondCounterHiRes()
+                     + ((exportEnd - exportStart) + audioEngine->masterPluginLatency() + 4.0) * 1000.0;
+    revealPlayhead (exportStart);
     masterExportChanged();
 }
 
@@ -313,7 +345,7 @@ void ProjectState::restoreViewAfterExport()
     no such export is being captured. */
 bool ProjectState::interruptControlExport()
 {
-    if (! exportFromControl || ! exportState.exporting || exportState.converting)
+    if (! exportFromControl || ! exportState.exporting || exportState.converting || exportState.loadingInstruments)
         return false;
     const double now = currentTime();
     audioEngine->finishExport();
@@ -336,21 +368,36 @@ void ProjectState::pollMasterExport()
         return;
     }
 
+    if (exportState.loadingInstruments)
+    {
+        if (! audioEngine->areInstrumentSoundsLoading())
+            beginMasterCapture();   // may end the export, and this timer with it
+        else if (juce::Time::getMillisecondCounterHiRes() >= exportDeadlineMs)
+            finishMasterExport (false, tr ("The instruments' sounds could not be loaded in time."), false);
+        return;
+    }
+
     exportState.progress = audioEngine->exportFraction();
     const bool complete = audioEngine->isExportComplete();
-    if (! complete && audioEngine->isPlaying() && juce::Time::getMillisecondCounterHiRes() < exportDeadlineMs)
+    if (! complete && audioEngine->isExportRunning()
+        && (! exportInRealTime || juce::Time::getMillisecondCounterHiRes() < exportDeadlineMs))
     {
         masterExportChanged();
         return;
     }
 
+    const auto problem = audioEngine->exportProblem();
     const bool captured = audioEngine->finishExport();
     restoreViewAfterExport();
     sendChangeMessage();
     if (! captured)
     {
         exportCapture.deleteFile();
-        finishMasterExport (false, tr ("The export ended before the whole range was captured."), false);
+        finishMasterExport (false,
+                            problem == AudioEngine::ExportProblem::readTimeout ? tr ("The audio files could not be read in time.")
+                            : problem == AudioEngine::ExportProblem::writeFailed ? tr ("Could not create the export file.")
+                                                                                 : tr ("The export ended before the whole range was captured."),
+                            false);
         return;
     }
 
@@ -381,6 +428,7 @@ void ProjectState::finishMasterExport (bool ok, const juce::String& error, bool 
         exportDestination.deleteFile();
     exportState.exporting = false;
     exportState.converting = false;
+    exportState.loadingInstruments = false;
     exportState.completed = ok;
     exportState.progress = ok ? 1.0 : 0.0;
     exportState.error = ok || cancelled ? juce::String() : error;

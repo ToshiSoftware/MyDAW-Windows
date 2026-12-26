@@ -48,6 +48,10 @@ public:
         it is published, or with the device stopped). */
     void prepare (double sampleRate);
     double preparedRate() const { return rate.load(); }
+    /** Under the same conditions as prepare: tells the plug-in whether it renders
+        offline (it may then wait for its data and use a higher quality), and
+        prepares it again, which also clears its tails. */
+    void setOffline (bool offline);
 
     void setEnabled (bool on) { enabled.store (on); }
     /** The plug-in's latency in frames, read on the message thread (pollLatency). */

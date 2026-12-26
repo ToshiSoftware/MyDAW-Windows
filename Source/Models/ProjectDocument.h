@@ -148,6 +148,9 @@ struct ExportSettings
     juce::String mp3Mode = "constant";   // constant, variable
     juce::int64 mp3Bitrate = 320;
     juce::int64 mp3VBRQuality = 0;   // 0, 2, 4
+    /** Rendered as it plays (for plug-ins that cannot work offline) instead of
+        offline, as fast as the PC can. */
+    bool rendersInRealTime = false;
     void normalize();
 };
 

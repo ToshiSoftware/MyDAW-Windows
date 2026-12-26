@@ -120,6 +120,13 @@ void PluginSlot::prepare (double sampleRate)
     rate.store (sampleRate);
 }
 
+void PluginSlot::setOffline (bool offline)
+{
+    // JUCE hands the mode to a VST3 (kOffline / kRealtime) when it is prepared.
+    instance->setNonRealtime (offline);
+    prepare (rate.load());
+}
+
 bool PluginSlot::pollLatency()
 {
     const int now = std::max (0, instance->getLatencySamples());

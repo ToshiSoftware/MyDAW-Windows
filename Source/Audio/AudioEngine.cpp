@@ -680,7 +680,7 @@ juce::AudioPluginInstance* AudioEngine::pluginInstance (const juce::String& plug
 
 void AudioEngine::sendMIDI (const juce::String& trackID, juce::uint32 packed)
 {
-    if (auto slot = instrumentSlot (trackID))
+    if (auto slot = instrumentSlot (trackID); slot != nullptr && ! renderingOffline.load())
         slot->enqueue (packed);
 }
 
@@ -689,6 +689,8 @@ void AudioEngine::receiveLiveMIDI (juce::uint32 packed, double timeMs)
     const juce::SpinLock::ScopedLockType lock (midiTargetsLock);
     if (capturingMIDI && capturedMIDI.size() < 100000)
         capturedMIDI.emplace_back (timeMs, packed);
+    if (renderingOffline.load())
+        return;   // keys nobody hears must not get into the file
     for (auto& slot : midiTargets)
         slot->enqueue (packed);
 }
@@ -926,7 +928,7 @@ void AudioEngine::start (const ProjectDocument& doc, const StartOptions& options
 
     // The pre-roll: the transport starts early by the plug-in latency so the
     // start position is heard from its first sample.
-    const auto firstFrame = startFrame - preRollFrames();
+    const auto firstFrame = startFrame - preRollFrames() - options.leadInFrames;
     renderedFrame.store (firstFrame);
     // Until the first block, keys count from the start (the audio thread
     // writes the clock only while the transport runs).
@@ -1044,7 +1046,52 @@ std::optional<double> AudioEngine::recordingTakeStart() const
 
 // Master export ----------------------------------------------------------------
 
-AudioEngine::ExportStart AudioEngine::startExport (const ProjectDocument& doc, double rangeStart, double rangeEnd, const juce::File& file)
+/** Takes the device's place: calls the audio callback without pause until the
+    range is in the file. */
+class AudioEngine::OfflineRender final : public juce::Thread
+{
+public:
+    // Plug-ins may count on as much stack as the audio threads of a DAW have.
+    OfflineRender (AudioEngine& e, ExportRun& r) : juce::Thread ("MyDAW.OfflineRender", 8 << 20), engine (e), run_ (r) {}
+    ~OfflineRender() override { finish(); }
+
+    /** On return the thread no longer touches the engine. */
+    void finish()
+    {
+        run_.wait.cancelled.store (true);
+        signalThreadShouldExit();
+        waitForThreadToExit (-1);   // never killed: it may be inside a plug-in
+    }
+
+    void run() override
+    {
+        juce::AudioBuffer<float> buffer (2, offlineBlockFrames);
+        float* const outputs[] = { buffer.getWritePointer (0), buffer.getWritePointer (1) };
+        const auto total = run_.endFrame - run_.startFrame;
+        while (! threadShouldExit() && run_.written.load() < total)
+        {
+            engine.audioDeviceIOCallbackWithContext (nullptr, 0, outputs, 2, offlineBlockFrames, {});
+            if (run_.wait.timedOut.load())
+                run_.problem.store (ExportProblem::readTimeout);
+            else if (run_.dropped.load() > 0)
+                run_.problem.store (ExportProblem::writeFailed);
+            // Failed, or the transport was stopped under the render.
+            if (run_.problem.load() != ExportProblem::none || ! engine.audioPlaying)
+                break;
+        }
+        run_.ended.store (true);
+    }
+
+private:
+    AudioEngine& engine;
+    ExportRun& run_;
+};
+
+AudioEngine::ExportRun::ExportRun() = default;
+AudioEngine::ExportRun::~ExportRun() = default;
+
+AudioEngine::ExportStart AudioEngine::startExport (const ProjectDocument& doc, double rangeStart, double rangeEnd, const juce::File& file,
+                                                   bool inRealTime)
 {
     if (playing || exportRun != nullptr)
         return ExportStart::playing;
@@ -1070,12 +1117,28 @@ AudioEngine::ExportStart AudioEngine::startExport (const ProjectDocument& doc, d
     const double from = std::max (0.0, rangeStart);
     const double to = std::max (from + 0.01, rangeEnd);
     auto run = std::make_unique<ExportRun>();
-    run->writer = std::make_unique<juce::AudioFormatWriter::ThreadedWriter> (writer.release(), writerThread, (int) sr * 8);
+    if (inRealTime)
+        run->writer = std::make_unique<juce::AudioFormatWriter::ThreadedWriter> (writer.release(), writerThread, (int) sr * 8);
+    else
+        run->fileWriter = std::move (writer);
     run->startFrame = (juce::int64) std::llround (from * sr);
     run->endFrame = run->startFrame + (juce::int64) std::llround ((to - from) * sr);
     run->latency = masterLatencyFrames.load();
     exportRate = sr;
     exportPreviousTime = storedTime;
+
+    if (! inRealTime)
+    {
+        run->offline = true;
+        run->startSeconds = from;
+        // A plug-in may report another latency for offline work, and do so a
+        // little later: the timer starts the render.
+        run->renderFrom = juce::Time::getMillisecondCounter() + 50;
+        exportRun = std::move (run);
+        enterOfflineRendering();
+        setStoredTime (from);
+        return ExportStart::started;
+    }
 
     // The audio thread sees the run before the start command.
     audioExport.store (run.get(), std::memory_order_release);
@@ -1092,6 +1155,84 @@ AudioEngine::ExportStart AudioEngine::startExport (const ProjectDocument& doc, d
         return ExportStart::noDevice;
     }
     return ExportStart::started;
+}
+
+/** Off the device, the plug-ins set to offline work; no audio thread runs then. */
+void AudioEngine::enterOfflineRendering()
+{
+    load.setSuspended (true);
+    devices.manager().removeAudioCallback (this);   // returns after a callback under way
+    deviceRunning.store (false);
+    renderingOffline.store (true);
+    outputLatency.store (0);   // nothing is heard; the device sets it again
+    for (auto& [id, slot] : pluginSlots)
+        slot->setOffline (true);
+    for (auto& [id, slot] : instrumentSlots)
+        slot->setOffline (true);
+    publishGraph();            // the compensation's delays start empty
+    masterLatencyFrames.store (latencyOf (masterChain));
+    updateLatencies();
+}
+
+void AudioEngine::beginOfflineRender()
+{
+    auto& run = *exportRun;
+    run.latency = masterLatencyFrames.load();
+    blockWait = &run.wait;
+    audioExport.store (&run, std::memory_order_release);
+    deviceRunning.store (true);   // the render thread serves the callback now
+    setStoredTime (run.startSeconds);
+    StartOptions options;
+    options.recordArmedTracks = false;
+    // Whole blocks: a plug-in that works in fixed chunks from its first block
+    // (Dexed: 64 frames) then starts notes where it does when playing live.
+    const auto lead = (juce::int64) std::llround (offlineLeadSeconds * rate.load());
+    options.leadInFrames = (lead + offlineBlockFrames - 1) / offlineBlockFrames * offlineBlockFrames;
+    start (ProjectDocument(), options);   // the document is only read for recording
+    run.render = std::make_unique<OfflineRender> (*this, run);
+    if (! playing || ! run.render->startThread())
+        run.ended.store (true);
+}
+
+/** Back on the device. The render thread has ended. */
+void AudioEngine::leaveOfflineRendering()
+{
+    // No audio thread runs: its state is set here, so that a start right
+    // after this finds the transport and the instruments stopped.
+    audioPlaying = false;
+    audioSession = nullptr;
+    handledGeneration.store (commandGeneration.load());
+    blockWait = nullptr;
+    for (auto& [id, slot] : instrumentSlots)
+    {
+        slot->stopPlayback();
+        slot->setOffline (false);
+    }
+    for (auto& [id, slot] : pluginSlots)
+        slot->setOffline (false);
+    publishGraph();
+    masterLatencyFrames.store (latencyOf (masterChain));
+    updateLatencies();
+    renderingOffline.store (false);
+    load.setSuspended (false);
+    devices.manager().addAudioCallback (this);
+}
+
+bool AudioEngine::isExportRunning() const
+{
+    if (exportRun == nullptr)
+        return false;
+    return exportRun->offline ? ! exportRun->ended.load() : playing;
+}
+
+AudioEngine::ExportProblem AudioEngine::exportProblem() const
+{
+    return exportRun != nullptr ? exportRun->problem.load() : ExportProblem::none;
+}
+
+bool AudioEngine::areInstrumentSoundsLoading() const
+{
+    return std::any_of (instrumentSlots.begin(), instrumentSlots.end(), [] (const auto& entry) { return entry.second->isLoadingSounds(); });
 }
 
 double AudioEngine::exportFraction() const
@@ -1111,11 +1252,19 @@ bool AudioEngine::finishExport()
 {
     if (exportRun == nullptr)
         return false;
+    const bool offline = exportRun->offline;
+    if (offline)
+    {
+        exportRun->render.reset();     // waits for the thread
+        deviceRunning.store (false);   // no callback comes any more: stop() waits for none
+    }
     // stop() waits for a callback after this: from then on none writes to the run.
     audioExport.store (nullptr, std::memory_order_release);
     const bool wasPlaying = playing;
     stop();
-    const bool complete = isExportComplete() && exportRun->dropped.load() == 0;
+    bool complete = isExportComplete() && exportRun->dropped.load() == 0;
+    if (offline)
+        complete = exportRun->fileWriter->flush() && complete;
     if (wasPlaying && deviceRunning.load() && handledGeneration.load() != commandGeneration.load())
     {
         // The audio thread did not answer: never free what it may still use.
@@ -1126,6 +1275,8 @@ bool AudioEngine::finishExport()
         exportRun->writer.reset();   // flushes the rest and closes the file
         exportRun.reset();
     }
+    if (offline)
+        leaveOfflineRendering();
     setStoredTime (exportPreviousTime);
     notify();
     return complete;
@@ -1142,7 +1293,7 @@ void AudioEngine::writeExport (ExportRun& run, const float* left, const float* r
     const auto offset = (int) (from - heard);
     const auto count = (int) (to - from);
     const float* data[] = { left + offset, right + offset };
-    if (! run.writer->write (data, count))
+    if (! (run.offline ? run.fileWriter->writeFromFloatArrays (data, 2, count) : run.writer->write (data, count)))
         run.dropped.fetch_add (count, std::memory_order_relaxed);
     run.written.store (to - run.startFrame, std::memory_order_relaxed);
 }
@@ -1367,6 +1518,9 @@ void AudioEngine::timerCallback()
         slot->pollLatency();
     masterLatencyFrames.store (latencyOf (masterChain));
     updateLatencies();
+    if (exportRun != nullptr && exportRun->offline && exportRun->render == nullptr && ! exportRun->ended.load()
+        && (juce::int32) (juce::Time::getMillisecondCounter() - exportRun->renderFrom) >= 0)
+        beginOfflineRender();
     readMeters();
     const double sr = rate.load();
     if (playing)
@@ -1437,7 +1591,9 @@ void AudioEngine::audioDeviceIOCallbackWithContext (const float* const* inputs, 
                                                     float* const* outputs, int numOutputs, int numSamples,
                                                     const juce::AudioIODeviceCallbackContext&)
 {
-    load.cycleBegin();
+    const bool offline = renderingOffline.load (std::memory_order_relaxed);   // called by OfflineRender
+    if (! offline)
+        load.cycleBegin();
     auto* graph = graphSwap.acquire();
 
     // Transport commands from the message thread.
@@ -1535,7 +1691,8 @@ void AudioEngine::audioDeviceIOCallbackWithContext (const float* const* inputs, 
         }
         done += frames;
     }
-    load.cycleEnd (numSamples, sr);
+    if (! offline)
+        load.cycleEnd (numSamples, sr);
 }
 
 void AudioEngine::setPlayHead (juce::int64 frame) noexcept
@@ -1626,7 +1783,7 @@ void AudioEngine::renderChunk (const float* const* inputs, int numInputs, int in
         {
             case Source::clips:
                 if (audioPlaying && c.renderer != nullptr && std::abs (c.renderer->sampleRate() - sr) <= 0.5)
-                    c.renderer->render (transportFrame + readAhead, tl, tr, frames);
+                    c.renderer->render (transportFrame + readAhead, tl, tr, frames, blockWait);
                 else
                 {
                     juce::FloatVectorOperations::clear (tl, frames);

@@ -237,7 +237,30 @@ juce::int64 TrackRenderer::stop()
     return underruns.exchange (0);
 }
 
-void TrackRenderer::render (juce::int64 firstFrame, float* left, float* right, int frames) noexcept
+/** Waits until the block with frame is there to be read; false when it will not be. */
+bool TrackRenderer::waitForBlock (juce::int64 frame, BlockWait& wait) noexcept
+{
+    // The streamer reads ahead from the frame rendered last.
+    lastRendered.store (frame);
+    const auto block = frame >> blockShift;
+    const auto s = (size_t) slot (block);
+    const auto began = juce::Time::getMillisecondCounter();
+    while (running.load() && ! wait.cancelled.load() && ! wait.timedOut.load())
+    {
+        if ((sequences[s].load (std::memory_order_acquire) & 1) == 0 && blockIDs[s].load (std::memory_order_acquire) == block)
+            return true;
+        if (juce::Time::getMillisecondCounter() - began > BlockWait::timeoutMs)
+        {
+            wait.timedOut.store (true);
+            break;
+        }
+        TrackStreamer::instance().wake();
+        juce::Thread::sleep (1);
+    }
+    return false;
+}
+
+void TrackRenderer::render (juce::int64 firstFrame, float* left, float* right, int frames, BlockWait* wait) noexcept
 {
     if (! running.load (std::memory_order_acquire))
     {
@@ -275,6 +298,8 @@ void TrackRenderer::render (juce::int64 firstFrame, float* left, float* right, i
             std::atomic_thread_fence (std::memory_order_acquire);
             copied = sequences[s].load (std::memory_order_relaxed) == before;
         }
+        if (! copied && wait != nullptr && waitForBlock (frame, *wait))
+            continue;
         if (! copied)
         {
             juce::FloatVectorOperations::clear (left + index, count);

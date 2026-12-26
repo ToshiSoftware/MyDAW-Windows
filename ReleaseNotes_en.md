@@ -17,6 +17,7 @@ Released: 2026-12-23
 - Volume automation lines (tracks and MASTER) can now be curved: hold Alt and drag the line between two dots up or down. Right-click a curved line and choose Straighten Curve to make it straight again. The AI can set curves too. Curves drawn in the Mac version open as they are.
 - The AI picks plug-in sounds faster: when a plug-in provides a description of its sounds in `Documents\MyDAW\AIGuides` (what each preset sounds like; for drums, which key plays what), the AI reads it with the preset list.
 - Fixed: while the AI exported the song repeatedly, for example to measure levels, the playhead could stay off screen from the second time on. The start now comes into view, and afterwards the playhead and the view return to where they were. Stopping playback or moving the playhead now cancels an export started by the AI.
+- The master mix can now be exported offline. The song is not played, so the export is silent and usually takes less time than the song lasts. Real-time export, as before, can still be chosen under “Rendering” in the export dialog (Offline is the default). Exports by the AI are offline too.
 - The operation manual has a new chapter, "Operating MyDAW with AI (Claude chat)", and a "Chord track" section.
 
 ## Changes in 4.1

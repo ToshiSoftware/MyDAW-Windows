@@ -286,6 +286,7 @@ ExportSettings readExportSettings (const Reader& r, const juce::var& v)
     s.mp3VBRQuality = r.optionalInt (v, "mp3VBRQuality").value_or (s.mp3VBRQuality);
     if (s.mp3VBRQuality != 0 && s.mp3VBRQuality != 2 && s.mp3VBRQuality != 4)
         r.fail ("Unknown MP3 VBR quality: " + juce::String (s.mp3VBRQuality));
+    s.rendersInRealTime = r.optionalBool (v, "rendersInRealTime").value_or (s.rendersInRealTime);
     s.normalize();
     return s;
 }
@@ -628,6 +629,8 @@ juce::var exportSettingsVar (const ExportSettings& s)
     set (o, "mp3Mode", s.mp3Mode);
     set (o, "mp3Bitrate", json::integer (s.mp3Bitrate));
     set (o, "mp3VBRQuality", json::integer (s.mp3VBRQuality));
+    if (s.rendersInRealTime)   // left out, it is false (also on the Mac)
+        set (o, "rendersInRealTime", true);
     return o;
 }
 
