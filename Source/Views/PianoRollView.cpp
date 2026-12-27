@@ -693,30 +693,19 @@ public:
             const float clipRight = xOfTick (NoteEditing::endTick (*clip));
             g.fillRect (grid.getX(), grid.getY(), std::max (0.0f, clipLeft - grid.getX()), grid.getHeight());
             g.fillRect (clipRight, grid.getY(), std::max (0.0f, grid.getRight() - clipRight), grid.getHeight());
+            drawEmptyRanges (g, grid);
             drawTimeLines (g, grid, meter);
 
             const float fontSize = juce::jlimit (7.0f, 10.0f, rowHeight() - 3.0f);
-            for (int index = 0; index < (int) clip->notes.size(); ++index)
+            drawOtherClips (g, grid, fontSize);
+            for (const int index : shownNotes (*clip))
             {
                 const auto r = noteRect (index, *clip);
                 if (! r.intersects (grid))
                     continue;
                 const auto& note = clip->notes[(size_t) index];
-                const bool inside = NoteEditing::isAudible (*clip, note);
-                const auto c = velocityColour (note.velocity, note.isMuted || ! inside);
-                g.setColour (note.isMuted ? c.withAlpha (0.25f) : c.withAlpha (inside ? 0.9f : 0.35f));
-                g.fillRoundedRectangle (r, 2.0f);
-                const bool selected = controller.selection.count (index) > 0;
-                g.setColour (selected ? juce::Colours::white : c.interpolatedWith (juce::Colours::black, 0.4f));
-                g.drawRoundedRectangle (r.reduced (selected ? 0.75f : 0.5f), 2.0f, selected ? 1.5f : 1.0f);
-                if (r.getWidth() > 28.0f && rowHeight() >= 10.0f)
-                {
-                    const auto name = drumLayout != nullptr ? drumLayout->hitName (note.pitch).value_or (noteName (note.pitch))
-                                                            : noteName (note.pitch);
-                    g.setColour (black (0.8));
-                    g.setFont (uiFont (fontSize / textScale, true));
-                    g.drawText (name, r.withTrimmedLeft (3.0f), juce::Justification::centredLeft, true);
-                }
+                drawNote (g, note, r, velocityColour (note.velocity, note.isMuted), note.isMuted ? 0.25f : 0.9f,
+                          controller.selection.count (index) > 0, fontSize);
             }
             if (drag.kind == Drag::rubberBand)
             {
@@ -1031,7 +1020,7 @@ public:
                 drag.current = point;
                 const auto band = juce::Rectangle<float> (drag.start, point);
                 auto selection = drag.base;
-                for (int i = 0; i < (int) clip->notes.size(); ++i)
+                for (const int i : shownNotes (*clip))
                     if (noteRect (i, *clip).intersects (band))
                         selection.insert (i);
                 controller.selection = std::move (selection);
@@ -1211,6 +1200,8 @@ private:
     juce::Point<float> hoverPoint;
     std::unique_ptr<DrumRollLayout> drumLayout;
     std::optional<MusicalMeter> drawnMeter;
+    /** The track's other clips as last drawn (otherClipsState). */
+    std::vector<juce::int64> drawnOtherClips;
     std::optional<int> velocityAuditionPitch;
 
     struct Drag
@@ -1275,9 +1266,26 @@ private:
     juce::Rectangle<float> noteRect (int index, const MIDIClipDocument& clip) const
     {
         const auto& note = clip.notes[(size_t) index];
-        const float left = xOfTick (NoteEditing::timelineTick (clip, note.startTick));
-        const float width = std::max (3.0f, (float) note.lengthTicks * ppt());
-        return { left, yOfPitch (note.pitch) + 1.0f, width, std::max (2.0f, rowHeight() - 1.0f) };
+        return noteRect (note, NoteEditing::timelineTick (clip, note.startTick), note.lengthTicks);
+    }
+
+    juce::Rectangle<float> noteRect (const MIDINote& note, juce::int64 startTick, juce::int64 lengthTicks) const
+    {
+        const float width = std::max (3.0f, (float) lengthTicks * ppt());
+        return { xOfTick (startTick), yOfPitch (note.pitch) + 1.0f, width, std::max (2.0f, rowHeight() - 1.0f) };
+    }
+
+    /** The notes on view: those inside the clip, and the ones being dragged (the clip grows
+        to hold them at the end). Notes a trim or a split hides stay out: they moved with the
+        clip, and looked like the notes of the clip beside it, out of place. */
+    std::vector<int> shownNotes (const MIDIClipDocument& clip) const
+    {
+        const bool dragging = drag.kind == Drag::move || drag.kind == Drag::resizeStart || drag.kind == Drag::resizeEnd;
+        std::vector<int> result;
+        for (int i = 0; i < (int) clip.notes.size(); ++i)
+            if (NoteEditing::isAudible (clip, clip.notes[(size_t) i]) || (dragging && controller.selection.count (i) > 0))
+                result.push_back (i);
+        return result;
     }
 
     void clampScroll()
@@ -1299,18 +1307,25 @@ private:
         repaint();
     }
 
-    /** Fits the whole clip in the width (a small margin either side), its notes centred in height. */
+    /** Fits the whole clip in the width (a small margin either side), its notes centred in height.
+        While following the arranger, its time span stays and only the height is set. */
     void scrollToClip()
     {
         auto* clip = controller.clip();
         if (clip == nullptr)
             return;
         refreshDrumLayout();
-        const float margin = 24.0f;
-        const double fitted = (double) std::max (40.0f, gridRect().getWidth() - 2.0f * margin) / (double) std::max<juce::int64> (1, clip->lengthTicks);
-        controller.pixelsPerTick = juce::jlimit (PianoRollController::minimumZoom, PianoRollController::maximumZoom, fitted);
-        controller.followsArranger = false;
-        scrollTick = std::max (0.0, (double) clip->startTick - (double) (margin / ppt()));
+        if (controller.followsArranger)
+        {
+            followArranger();
+        }
+        else
+        {
+            const float margin = 24.0f;
+            const double fitted = (double) std::max (40.0f, gridRect().getWidth() - 2.0f * margin) / (double) std::max<juce::int64> (1, clip->lengthTicks);
+            controller.pixelsPerTick = juce::jlimit (PianoRollController::minimumZoom, PianoRollController::maximumZoom, fitted);
+            scrollTick = std::max (0.0, (double) clip->startTick - (double) (margin / ppt()));
+        }
         std::optional<int> low, high;
         for (const auto& n : clip->notes)
             if (NoteEditing::isAudible (*clip, n))
@@ -1338,10 +1353,7 @@ private:
             drumLayout.reset();
             return;
         }
-        std::set<int> pitches;
-        if (auto* clip = controller.clip())
-            for (const auto& n : clip->notes)
-                pitches.insert (n.pitch);
+        const auto pitches = controller.shownPitches();
         if (drumLayout != nullptr && drumLayout->folded == controller.foldedDrums
             && drumLayout->otherPitches == DrumRollLayout::otherPitchesOf (pitches, *kit))
             return;
@@ -1354,8 +1366,10 @@ private:
         auto* clip = controller.clip();
         if (clip == nullptr || ! gridRect().contains (point))
             return std::nullopt;
-        for (int index = (int) clip->notes.size() - 1; index >= 0; --index)
+        const auto shown = shownNotes (*clip);
+        for (auto it = shown.rbegin(); it != shown.rend(); ++it)
         {
+            const int index = *it;
             const auto r = noteRect (index, *clip);
             if (! r.contains (point))
                 continue;
@@ -1370,6 +1384,80 @@ private:
     }
 
     // MARK: Drawing
+
+    void drawNote (juce::Graphics& g, const MIDINote& note, juce::Rectangle<float> r, juce::Colour c, float alpha,
+                   bool selected, float fontSize) const
+    {
+        g.setColour (c.withAlpha (alpha));
+        g.fillRoundedRectangle (r, 2.0f);
+        g.setColour (selected ? juce::Colours::white : c.interpolatedWith (juce::Colours::black, 0.4f));
+        g.drawRoundedRectangle (r.reduced (selected ? 0.75f : 0.5f), 2.0f, selected ? 1.5f : 1.0f);
+        if (r.getWidth() > 28.0f && rowHeight() >= 10.0f)
+        {
+            const auto name = drumLayout != nullptr ? drumLayout->hitName (note.pitch).value_or (noteName (note.pitch))
+                                                    : noteName (note.pitch);
+            g.setColour (black (0.8));
+            g.setFont (uiFont (fontSize / textScale, true));
+            g.drawText (name, r.withTrimmedLeft (3.0f), juce::Justification::centredLeft, true);
+        }
+    }
+
+    /** Plain, without the rows' stripes, where the track has no clip: told apart from the
+        other clips' ranges, which keep them. */
+    void drawEmptyRanges (juce::Graphics& g, juce::Rectangle<float> grid) const
+    {
+        std::vector<std::pair<juce::int64, juce::int64>> covered;
+        if (auto* track = controller.track())
+            for (const auto& c : track->midiClips)
+                covered.push_back ({ c.startTick, NoteEditing::endTick (c) });
+        std::sort (covered.begin(), covered.end());
+        g.setColour (juce::Colour::greyLevel (0.055f));
+        float left = grid.getX();
+        for (const auto& [startTick, endTick] : covered)
+        {
+            const float start = std::min (grid.getRight(), xOfTick (startTick));
+            if (start > left)
+                g.fillRect (left, grid.getY(), start - left, grid.getHeight());
+            left = std::max (left, xOfTick (endTick));
+        }
+        if (left < grid.getRight())
+            g.fillRect (left, grid.getY(), grid.getRight() - left, grid.getHeight());
+    }
+
+    /** The notes of the track's other clips where they play, grey: only to look at
+        (a double-click there opens the clip). */
+    void drawOtherClips (juce::Graphics& g, juce::Rectangle<float> grid, float fontSize)
+    {
+        drawnOtherClips = otherClipsState();
+        for (const auto* other : controller.otherClips())
+        {
+            const auto end = NoteEditing::endTick (*other);
+            if (xOfTick (end) < grid.getX() || xOfTick (other->startTick) > grid.getRight())
+                continue;
+            for (const auto& note : other->notes)
+            {
+                if (! NoteEditing::isAudible (*other, note))
+                    continue;
+                const auto start = NoteEditing::timelineTick (*other, note.startTick);
+                // Cut at the clip's end, as it sounds.
+                const auto r = noteRect (note, start, std::min<juce::int64> (note.lengthTicks, end - start));
+                if (r.intersects (grid))
+                    drawNote (g, note, r, velocityColour (note.velocity, true),
+                              note.isMuted || other->isMuted ? 0.15f : 0.35f, false, fontSize);
+            }
+        }
+    }
+
+    /** Where the other clips are and what they hold, to redraw when that changes (moved in the arranger, say). */
+    std::vector<juce::int64> otherClipsState() const
+    {
+        std::vector<juce::int64> state;
+        for (const auto* c : controller.otherClips())
+            for (const juce::int64 value : { (juce::int64) c->id.hashCode64(), (juce::int64) c->startTick, (juce::int64) c->lengthTicks,
+                                             (juce::int64) c->contentOffsetTicks, (juce::int64) (c->isMuted ? 1 : 0), (juce::int64) c->notes.size() })
+                state.push_back (value);
+        return state;
+    }
 
     /** Bar, beat and grid lines across r. */
     void drawTimeLines (juce::Graphics& g, juce::Rectangle<float> r, const MusicalMeter& meter) const
@@ -1606,7 +1694,7 @@ private:
         juce::Graphics::ScopedSaveState save (g);
         g.reduceClipRegion (lane.toNearestInt());
         drawTimeLines (g, lane, meter);
-        for (int index = 0; index < (int) clip.notes.size(); ++index)
+        for (const int index : shownNotes (clip))
         {
             const auto& note = clip.notes[(size_t) index];
             const float barX = xOfTick (NoteEditing::timelineTick (clip, note.startTick));
@@ -1870,7 +1958,7 @@ private:
             return;
         const auto& meter = projectState.document().meter;
         const bool meterChanged = ! drawnMeter.has_value() || drawnMeter->beatsPerBar != meter.beatsPerBar || drawnMeter->beatUnit != meter.beatUnit;
-        if (followArranger() || meterChanged || std::abs (xOfTick (playheadTickValue()) - lastPlayheadX) >= 0.5f)
+        if (followArranger() || meterChanged || drawnOtherClips != otherClipsState() || std::abs (xOfTick (playheadTickValue()) - lastPlayheadX) >= 0.5f)
             repaint();
     }
 
@@ -2037,7 +2125,7 @@ private:
     std::optional<int> velocityDot (juce::Point<float> point, const MIDIClipDocument& clip) const
     {
         std::optional<std::pair<int, float>> best;
-        for (int index = 0; index < (int) clip.notes.size(); ++index)
+        for (const int index : shownNotes (clip))
         {
             const auto dot = velocityDotCentre (clip.notes[(size_t) index], clip);
             const float dx = std::abs (dot.x - point.x), dy = std::abs (dot.y - point.y);
@@ -2091,10 +2179,7 @@ private:
     {
         if (! controller.selection.empty())
             return controller.validSelection();
-        std::vector<int> all;
-        for (int i = 0; i < (int) clip.notes.size(); ++i)
-            all.push_back (i);
-        return all;
+        return shownNotes (clip);
     }
 
     /** Dragging across the lane draws a line: each note passed takes the line's value at its start. */

@@ -876,7 +876,7 @@ pre { background: #f3f5f7; padding: 8px 12px; border-radius: 4px; font-size: 9.5
 <tr><td>Toolbar</td><td>Arrow, pencil and eraser tools, audition on/off (speaker), <b>Qtz</b> and the quantize modes, snap to grid, follow the track view, zoom.</td></tr>
 <tr><td>Keyboard</td><td>Click a key to hear it (whether audition is on or not). C3 is MIDI note 60.</td></tr>
 <tr><td>Ruler</td><td>Click or drag to move the playhead. The mouse wheel zooms in time.</td></tr>
-<tr><td>Notes</td><td>The colour shows the velocity (green soft, red loud). Rest the pointer on a note to see its name and velocity. Outside the clip is shaded; notes a trim hides are drawn faint.</td></tr>
+<tr><td>Notes</td><td>The colour shows the velocity (green soft, red loud). Rest the pointer on a note to see its name and velocity. Outside the clip is shaded, and where the track has no clip the rows’ stripes are gone. The notes of the track’s other clips are drawn faint and grey where they play (they cannot be edited here; double-click there to open that clip). Notes hidden by a trim or a split are not shown; extend the clip’s edge to bring them back.</td></tr>
 <tr><td>Lower lane</td><td>The tabs above it switch between <b>Velocity</b>, <b>Pitch Bend</b>, <b>Modulation</b> (the modulation wheel) and <b>Aftertouch</b> (how hard keys are pressed down). Velocity is the height of each line; the other three are a graph of dots where the value changes, joined by lines. The fainter line from the last dot to the clip's end shows the value carrying on. Pitch bend is 0 at the centre.</td></tr>
 <tr><td>Scroll bar (very bottom)</td><td>Drag its knob (●) to move in time.</td></tr>
 </table>
@@ -890,7 +890,7 @@ pre { background: #f3f5f7; padding: 8px 12px; border-radius: 4px; font-size: 9.5
 <tr><td>Dragging in the velocity lane</td><td>Drag up or down to set the velocity of the note there; drag sideways to change the notes you pass. <span class="key">Alt</span>-drag draws a straight line and sets the notes under it along the line. With notes selected, only they change.</td></tr>
 <tr><td>Editing pitch bend, modulation and aftertouch</td><td><b>Pencil tool</b>: click or drag to draw the graph (it replaces the values over the span you draw); <span class="key">Alt</span>-drag draws a straight line. <b>Eraser tool</b>: click or drag over dots to delete them. <b>Arrow tool</b>: drag a dot up or down to change its value. Pitch bend snaps to 0 near the centre. Wheel movements on a MIDI keyboard are recorded here.</td></tr>
 <tr><td>Right-click menu</td><td>Mute Notes, Unmute Notes, Cut, Copy, Paste at Playhead, Delete Notes, Select All Notes.</td></tr>
-<tr><td>Follow the track view</td><td>While on, shows the same time span as the track view and scrolls with it while playing. Scrolling sideways or zooming in the piano roll turns it off.</td></tr>
+<tr><td>Follow the track view</td><td>While on, shows the same time span as the track view and scrolls with it while playing. Scrolling sideways or zooming in the piano roll turns it off. It stays on when you open another MIDI clip, and the view does not zoom to the clip.</td></tr>
 <tr><td>Scrolling and zoom</td><td>Mouse wheel scrolls; <span class="key">Ctrl</span>+wheel zooms in time, <span class="key">Alt</span>+wheel zooms the rows.</td></tr>
 </table>
 <p><span class="key">Ctrl+Z</span> undoes note edits. Edits made while playing are heard at once.</p>

@@ -29,6 +29,29 @@ MIDIClipDocument* PianoRollController::clip() const
     return currentClipID.isEmpty() ? nullptr : projectState.midiClip (currentTrackID, currentClipID);
 }
 
+std::vector<const MIDIClipDocument*> PianoRollController::otherClips() const
+{
+    std::vector<const MIDIClipDocument*> result;
+    if (auto* t = track())
+        for (const auto& c : t->midiClips)
+            if (c.id != currentClipID)
+                result.push_back (&c);
+    return result;
+}
+
+std::set<int> PianoRollController::shownPitches() const
+{
+    std::set<int> pitches;
+    if (auto* c = clip())
+        for (const auto& n : c->notes)
+            pitches.insert (n.pitch);
+    for (const auto* other : otherClips())
+        for (const auto& n : other->notes)
+            if (NoteEditing::isAudible (*other, n))
+                pitches.insert (n.pitch);
+    return pitches;
+}
+
 void PianoRollController::open (const juce::String& trackID, const juce::String& clipID)
 {
     if (currentClipID != clipID)
@@ -325,10 +348,7 @@ std::unique_ptr<DrumRollLayout> PianoRollController::makeDrumLayout (const juce:
     auto* kit = drumKit();
     if (kit == nullptr)
         return nullptr;
-    std::set<int> pitches;
-    if (auto* c = clip())
-        for (const auto& n : c->notes)
-            pitches.insert (n.pitch);
+    const auto pitches = shownPitches();
     static const char* const names[] = { "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B" };
     return std::make_unique<DrumRollLayout> (*kit, foldedDrums, DrumRollLayout::otherPitchesOf (pitches, *kit), otherName,
                                              [] (int p) { return juce::String (names[p % 12]) + juce::String (p / 12 - 2); });

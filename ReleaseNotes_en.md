@@ -15,6 +15,8 @@ Released: 2026-12-27
 - Several volume automation dots can be selected and moved or deleted together. Click a dot to select it and Shift-click to add more, drag a box around them from an empty part of the lane, or Ctrl-drag to select a time range. Only dots of one track (or of MASTER) can be selected together. After selecting a time range with its dots, Shift-click to take out or add single dots, or to deselect only the range. With both audio and dots selected, copy, cut, paste and delete take both. Ctrl+C and Ctrl+V copy the selected dots to the playhead, on another track or MASTER too.
 - Fixed: duplicating a track or folder lost the curves of its volume automation line, leaving straight lines.
 - Fixed: the playhead was hardly ever visible while playing with the timeline zoomed in a lot.
+- Fixed: after a split MIDI clip was moved, the piano roll showed grey notes in the wrong place. It now shows the notes of the track’s other clips where they play, and the ranges without any clip are plain, without stripes.
+- With “Follow the Track View” on in the piano roll, opening a MIDI clip now leaves it on and does not zoom.
 
 ## Changes in 5.1
 

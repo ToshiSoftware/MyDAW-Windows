@@ -38,6 +38,10 @@ public:
     const juce::String& clipID() const { return currentClipID; }
     TrackDocument* track() const;
     MIDIClipDocument* clip() const;
+    /** The other clips on the track, shown grey around the open one. */
+    std::vector<const MIDIClipDocument*> otherClips() const;
+    /** Pitches the drum rows must have: the clip's, and its neighbours'. */
+    std::set<int> shownPitches() const;
     void open (const juce::String& trackID, const juce::String& clipID);
     /** Raised to make the canvas fit the clip in view (it was opened). */
     int scrollRequest() const { return scrollRequests; }
