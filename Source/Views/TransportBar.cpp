@@ -461,7 +461,7 @@ TransportBar::TransportBar (ProjectState& state, AudioDeviceService& audioServic
     {
         center->addChangeListener (this);
         center->activity().addChangeListener (this);
-        aiLampButton.setVisible (center->isEnabled());
+        wantsAILamp = center->isEnabled();
     }
 
     for (juce::Component* c : { (juce::Component*) &zoomOutButton, (juce::Component*) &zoomInButton, (juce::Component*) &zoomSlider,
@@ -491,10 +491,11 @@ void TransportBar::changeListenerCallback (juce::ChangeBroadcaster* source)
         if (source == center || source == &center->activity())
         {
             // Only the lamp (a command redraws nothing else).
-            if (aiLampButton.isVisible() != center->isEnabled())
+            if (wantsAILamp != center->isEnabled())
             {
-                aiLampButton.setVisible (center->isEnabled());
+                wantsAILamp = center->isEnabled();
                 resized();
+                repaint();
             }
             aiLampButton.repaint();
             return;
@@ -656,23 +657,29 @@ void TransportBar::paint (juce::Graphics& g)
     g.setFont (font (9.0f, true));
     g.drawText (tr ("BPM"), bpmEditor.getRight() + 3, bpmEditor.getY(), 30, bpmEditor.getHeight(), juce::Justification::centredLeft);
 
-    label (tr ("METER"), beatsUnitButton.getX());
-    g.setColour (white (0.5));
-    g.setFont (monoFont (11.0f, true));
-    g.drawText ("/", beatsUnitButton.getRight(), beatsUnitButton.getY(), beatUnitButton.getX() - beatsUnitButton.getRight(),
-                beatsUnitButton.getHeight(), juce::Justification::centred);
+    if (beatsUnitButton.isVisible())
+    {
+        label (tr ("METER"), beatsUnitButton.getX());
+        g.setColour (white (0.5));
+        g.setFont (monoFont (11.0f, true));
+        g.drawText ("/", beatsUnitButton.getRight(), beatsUnitButton.getY(), beatUnitButton.getX() - beatsUnitButton.getRight(),
+                    beatsUnitButton.getHeight(), juce::Justification::centred);
+    }
 
-    const int formatX = beatUnitButton.getRight() + 16;
-    label (tr ("FORMAT"), formatX);
-    g.setColour (orange);
-    g.setFont (monoFont (11.0f, true));
-    const int formatY = beatsUnitButton.getY();
-    g.drawText ("24-bit WAV", formatX, formatY, 80, 16, juce::Justification::centredLeft);
-    const auto rateText = juce::String (juce::roundToInt (audio.currentSampleRate() / 1000.0)) + " kHz";
-    const auto badge = juce::Rectangle<float> ((float) formatX + 82.0f, (float) formatY + 1.0f, 44.0f, 14.0f);
-    g.setColour (white (0.15));
-    g.fillRoundedRectangle (badge, 3.0f);
-    centredText (g, rateText, badge, juce::Colours::white, font (10.0f, true));
+    if (showsFormatText)
+    {
+        const int formatX = beatUnitButton.getRight() + 16;
+        label (tr ("FORMAT"), formatX);
+        g.setColour (orange);
+        g.setFont (monoFont (11.0f, true));
+        const int formatY = beatsUnitButton.getY();
+        g.drawText ("24-bit WAV", formatX, formatY, 80, 16, juce::Justification::centredLeft);
+        const auto rateText = juce::String (juce::roundToInt (audio.currentSampleRate() / 1000.0)) + " kHz";
+        const auto badge = juce::Rectangle<float> ((float) formatX + 82.0f, (float) formatY + 1.0f, 44.0f, 14.0f);
+        g.setColour (white (0.15));
+        g.fillRoundedRectangle (badge, 3.0f);
+        centredText (g, rateText, badge, juce::Colours::white, font (10.0f, true));
+    }
 
     // Right side labels and icons.
     auto valueText = [&] (const juce::String& text, juce::Rectangle<int> r)
@@ -718,60 +725,95 @@ void TransportBar::resized()
     place (autoScrollButton, buttonWidth);
     x += 8;   // 12 between the groups
 
+    // What fits: in a narrow window the sliders get shorter (down to 40), then
+    // these go one by one: the waveform, track height and zoom sliders, the
+    // format, the meter, the zoom buttons, the ruler switch, the AI lamp. The
+    // chat button always stays.
+    const int timeWidth = juce::roundToInt (juce::GlyphArrangement::getStringWidth (monoFont (17.0f, true), "00:00:00.000")) + 4;
+    bool showsWaveform = true, showsHeight = true, showsZoom = true, showsFormat = true, showsMeter = true,
+         showsZoomButtons = true, showsRulerSwitch = true, showsLamp = wantsAILamp;
+    const int gap = 12;
+    auto lcdWidth = [&]
+    {
+        return 14 + timeWidth + 17 + 38 + 3 + 26 + (showsMeter ? 16 + 22 + 9 + 22 : 0) + (showsFormat ? 16 + 82 + 44 : 0) + 14;
+    };
+    auto rightWidth = [&] (int zoomLength, int otherLength)
+    {
+        return (showsZoomButtons ? 24 + 2 + 24 + gap : 0)
+             + (showsZoom ? 14 + 5 + zoomLength + 5 + 28 + gap : 0)
+             + (showsHeight ? 14 + 4 + otherLength + 4 + 28 + (showsWaveform ? 4 : gap) : 0)
+             + (showsWaveform ? 14 + 4 + otherLength + 4 + 30 + gap : 0)
+             + (showsLamp ? 28 + gap : 0)
+             + (showsRulerSwitch ? 34 + gap : 0)
+             + 34;
+    };
+    const int fullZoomLength = 90, fullOtherLength = 70, shortestLength = 40;
+    auto spare = [&] (int zoomLength, int otherLength)
+    {
+        return getWidth() - 14 - x - lcdWidth() - gap - rightWidth (zoomLength, otherLength);
+    };
+    for (bool* part : { &showsWaveform, &showsHeight, &showsZoom, &showsFormat, &showsMeter, &showsZoomButtons, &showsRulerSwitch, &showsLamp })
+    {
+        if (spare (shortestLength, shortestLength) >= 0)
+            break;
+        *part = false;
+    }
+    // The room left over the shortest sliders is shared in proportion to their full lengths.
+    const int stretch = (showsZoom ? fullZoomLength - shortestLength : 0)
+                      + ((showsHeight ? 1 : 0) + (showsWaveform ? 1 : 0)) * (fullOtherLength - shortestLength);
+    const double share = stretch > 0 ? juce::jlimit (0.0, 1.0, spare (shortestLength, shortestLength) / (double) stretch) : 0.0;
+    const int zoomLength = shortestLength + (int) (share * (fullZoomLength - shortestLength));
+    const int otherLength = shortestLength + (int) (share * (fullOtherLength - shortestLength));
+
     // LCD: time | tempo  meter  format
     const int lcdHeight = 46;
     const int lcdY = (getHeight() - lcdHeight) / 2;
-    const int timeWidth = juce::roundToInt (juce::GlyphArrangement::getStringWidth (monoFont (17.0f, true), "00:00:00.000")) + 4;
     timeBounds = { x + 14, lcdY + 15, timeWidth, 24 };
-    int lx = timeBounds.getRight() + 17;
     const int valueY = lcdY + 18;
-    bpmEditor.setBounds (lx, valueY, 38, 18);
-    lx = bpmEditor.getRight() + 3 + 26 + 16;
-    beatsUnitButton.setBounds (lx, valueY + 1, 22, 16);
+    bpmEditor.setBounds (timeBounds.getRight() + 17, valueY, 38, 18);
+    beatsUnitButton.setBounds (bpmEditor.getRight() + 3 + 26 + 16, valueY + 1, 22, 16);
     beatUnitButton.setBounds (beatsUnitButton.getRight() + 9, valueY + 1, 22, 16);
-    lx = beatUnitButton.getRight() + 16 + 82 + 44;
-    lcdBounds = { x, lcdY, lx + 14 - x, lcdHeight };
-    x = lcdBounds.getRight() + 12;
+    beatsUnitButton.setVisible (showsMeter);
+    beatUnitButton.setVisible (showsMeter);
+    showsFormatText = showsFormat;
+    lcdBounds = { x, lcdY, lcdWidth(), lcdHeight };
+    x = lcdBounds.getRight() + gap;
 
-    // Right side, pinned to the right edge unless that would overlap the LCD
-    // (then cut off at the right, so the transport buttons stay visible).
-    const int rightWidth = (24 + 2 + 24) + 12 + (14 + 5 + 90 + 5 + 28) + 12 + (14 + 4 + 70 + 4 + 28 + 4 + 14 + 4 + 70 + 4 + 30) + 12 + 34 + 12 + 34
-                         + (aiLampButton.isVisible() ? 28 + 12 : 0);
-    int rx = std::max (x, getWidth() - 14 - rightWidth);
-    auto placeRight = [&] (juce::Component& c, int width, int height)
+    // Right side, pinned to the right edge; at the smallest window width the
+    // chat button takes some of the margins.
+    const int rightLength = rightWidth (zoomLength, otherLength);
+    int rx = std::max (x, getWidth() - 14 - rightLength);
+    rx = std::max (lcdBounds.getRight() + 2, std::min (rx, getWidth() - 4 - rightLength));
+    auto placeRight = [&] (juce::Component& c, bool isShown, int width, int height, int space)
     {
+        c.setVisible (isShown);
+        if (! isShown)
+            return;
         c.setBounds (rx, (getHeight() - height) / 2, width, height);
-        rx += width;
+        rx += width + space;
     };
-    placeRight (zoomOutButton, 24, 24);
-    rx += 2;
-    placeRight (zoomInButton, 24, 24);
-    rx += 12;
-    zoomIconBounds = { rx, y, 14, buttonHeight };
-    rx += 14 + 5;
-    placeRight (zoomSlider, 90, 20);
-    rx += 5;
-    zoomValueBounds = { rx, y, 28, buttonHeight };
-    rx += 28 + 12;
-    heightIconBounds = { rx, y, 14, buttonHeight };
-    rx += 14 + 4;
-    placeRight (heightSlider, 70, 20);
-    rx += 4;
-    heightValueBounds = { rx, y, 28, buttonHeight };
-    rx += 28 + 4;
-    waveformIconBounds = { rx, y, 14, buttonHeight };
-    rx += 14 + 4;
-    placeRight (waveformSlider, 70, 20);
-    rx += 4;
-    waveformValueBounds = { rx, y, 30, buttonHeight };
-    rx += 30 + 12;
-    if (aiLampButton.isVisible())
+    // An icon, its slider and the value; nothing (empty bounds) without room.
+    auto placeSlider = [&] (juce::Slider& slider, bool isShown, juce::Rectangle<int>& iconBounds, juce::Rectangle<int>& valueBounds,
+                            int inner, int length, int valueWidth, int space)
     {
-        placeRight (aiLampButton, 28, 24);
-        rx += 12;
-    }
-    placeRight (showsBeatsButton, 34, 24);
-    rx += 12;
-    placeRight (chatButton, 34, 24);
+        slider.setVisible (isShown);
+        iconBounds = valueBounds = {};
+        if (! isShown)
+            return;
+        iconBounds = { rx, y, 14, buttonHeight };
+        rx += 14 + inner;
+        slider.setBounds (rx, (getHeight() - 20) / 2, length, 20);
+        rx += length + inner;
+        valueBounds = { rx, y, valueWidth, buttonHeight };
+        rx += valueWidth + space;
+    };
+    placeRight (zoomOutButton, showsZoomButtons, 24, 24, 2);
+    placeRight (zoomInButton, showsZoomButtons, 24, 24, gap);
+    placeSlider (zoomSlider, showsZoom, zoomIconBounds, zoomValueBounds, 5, zoomLength, 28, gap);
+    placeSlider (heightSlider, showsHeight, heightIconBounds, heightValueBounds, 4, otherLength, 28, showsWaveform ? 4 : gap);
+    placeSlider (waveformSlider, showsWaveform, waveformIconBounds, waveformValueBounds, 4, otherLength, 30, gap);
+    placeRight (aiLampButton, showsLamp, 28, 24, gap);
+    placeRight (showsBeatsButton, showsRulerSwitch, 34, 24, gap);
+    placeRight (chatButton, true, 34, 24, 0);
 }
 } // namespace mydaw

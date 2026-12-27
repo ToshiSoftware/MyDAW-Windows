@@ -12,6 +12,9 @@
 // While external control is on, the "AI" lamp lights for a moment at each
 // command and lists the recent ones when clicked; the speech bubbles show and
 // hide the chat (Ctrl+Shift+C), with a dot while Claude replies.
+//
+// In a narrow window the sliders get shorter, then parts of the bar go away one
+// by one (resized()), so that the chat button always stays.
 
 #pragma once
 
@@ -56,6 +59,10 @@ private:
     juce::Slider zoomSlider, heightSlider, waveformSlider;
     juce::Rectangle<int> lcdBounds, timeBounds, zoomValueBounds, heightValueBounds, waveformValueBounds,
         heightIconBounds, waveformIconBounds, zoomIconBounds;
+    /** External control is on: the AI lamp shows, if there is room. */
+    bool wantsAILamp = false;
+    /** The format is in the display (there is room). */
+    bool showsFormatText = true;
 
     void changeListenerCallback (juce::ChangeBroadcaster*) override;
     void showRecentCommands();
