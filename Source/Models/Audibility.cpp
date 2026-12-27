@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 #include "Audibility.h"
+#include "Takes.h"
 
 #include <map>
 
@@ -61,6 +62,8 @@ Audibility Audibility::of (const ProjectDocument& doc)
     std::set<juce::String> directSolo;
     for (const auto& t : doc.tracks)
     {
+        if (Takes::isTake (t))
+            continue;   // no channel: its S only chooses what its track plays
         auto* p = parentOf (t);
         if (effectiveSoloed (t) || (p != nullptr && effectiveSoloed (*p)))
             directSolo.insert (t.id);
@@ -99,7 +102,7 @@ Audibility Audibility::of (const ProjectDocument& doc)
                 result.silentInstrumentMains.insert (id);
     for (const auto& t : doc.tracks)
     {
-        if (isMuted (t))
+        if (Takes::isTake (t) || isMuted (t))
             continue;
         if (! soloActive || soloed.count (t.id) != 0)
         {

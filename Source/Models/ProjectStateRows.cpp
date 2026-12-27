@@ -13,6 +13,7 @@
 #include "ProjectState.h"
 #include "ClipEditing.h"
 #include "Localization.h"
+#include "Takes.h"
 #include "../Audio/AudioEngine.h"
 
 #include <algorithm>
@@ -55,9 +56,9 @@ std::vector<ProjectState::Row> ProjectState::rows() const
 
 void ProjectState::applyRows (const std::vector<Row>& requestedRows)
 {
-    // rowsDidChange: instrument outputs follow their tracks, and a track stays
-    // in its folder only inside the folder's block.
-    const auto newRows = withInstrumentOutputsInPlace (requestedRows);
+    // rowsDidChange: instrument outputs and takes follow their tracks, and a
+    // track stays in its folder only inside the folder's block.
+    const auto newRows = withChildTracksInPlace (requestedRows);
     juce::String currentFolderID;
     for (const auto& row : newRows)
     {
@@ -93,6 +94,7 @@ void ProjectState::applyRows (const std::vector<Row>& requestedRows)
     }
     doc.tracks = std::move (tracks);
     doc.folders = std::move (folders);
+    Takes::followTracks (doc);
 }
 
 std::vector<ProjectState::Row> ProjectState::visibleRows() const
@@ -109,6 +111,9 @@ std::vector<ProjectState::Row> ProjectState::visibleRows() const
             auto* t = const_cast<ProjectState*> (this)->track (row.id);
             if (t == nullptr || isMixerOnly (*t))
                 continue;
+            if (Takes::isTake (*t))
+                if (const auto* parent = Takes::parentOf (doc, *t); parent == nullptr || ! parent->areTakesShown)
+                    continue;
             if (t->folderID.has_value() && closed.count (*t->folderID) > 0)
                 continue;
         }
@@ -128,6 +133,9 @@ std::vector<juce::String> ProjectState::visibleTrackIDs() const
 
 bool ProjectState::isTrackVisible (const TrackDocument& t) const
 {
+    if (Takes::isTake (t))
+        if (const auto* parent = Takes::parentOf (doc, t); parent == nullptr || ! parent->areTakesShown)
+            return false;
     if (! t.folderID.has_value())
         return true;
     auto* f = folder (*t.folderID);
@@ -239,14 +247,24 @@ int ProjectState::endOfFolderIndex (const std::vector<Row>& rowList, const juce:
 
 void ProjectState::releaseSelectionOfHiddenTracks()
 {
-    for (const auto& t : doc.tracks)
+    // Edits never reach a hidden row, so it lets go of its selected clips. A
+    // hidden take also lets go of its S, which could not be seen.
+    bool takeReleased = false;
+    for (auto& t : doc.tracks)
         if (! isTrackVisible (t))
         {
+            if (Takes::isTake (t) && t.isSoloed)
+            {
+                t.isSoloed = false;
+                takeReleased = true;
+            }
             clipSelection.erase (t.id);
             if (timeRange.has_value()
                 && std::find (timeRange->trackIDs.begin(), timeRange->trackIDs.end(), t.id) != timeRange->trackIDs.end())
                 timeRange.reset();
         }
+    if (takeReleased)
+        syncEngine();
 }
 
 // Adding ---------------------------------------------------------------------------
@@ -278,7 +296,7 @@ juce::String ProjectState::insertNewTrack (int rowIndex, const juce::String& fol
 {
     int count = 0;
     for (const auto& t : doc.tracks)
-        if (! isMixerOnly (t))
+        if (! isMixerOnly (t) && ! Takes::isTake (t))
             ++count;
     const int index = count + 1;
 
@@ -334,7 +352,7 @@ void ProjectState::addFolder()
         if (auto* current = track (*doc.selectedTrackId))
         {
             // Above the current track, or above its folder (folders do not nest).
-            const auto anchor = current->folderID.value_or (current->id);
+            const auto anchor = current->folderID.value_or (Takes::isTake (*current) ? current->parentTrackID.value_or (current->id) : current->id);
             for (int i = 0; i < (int) list.size(); ++i)
                 if (list[(size_t) i].id == anchor)
                     index = i;
@@ -398,9 +416,10 @@ TrackDocument ProjectState::makeTrackCopy (const TrackDocument& source, std::set
     copy.trackHeight = source.trackHeight;
     copy.color = source.color;
     copy.folderID = folderID;
+    copy.areTakesShown = source.areTakesShown;
     copy.isVolumeAutomationEnabled = source.isVolumeAutomationEnabled;
     for (const auto& p : source.volumeAutomation)
-        copy.volumeAutomation.push_back ({ ClipEdit::newID(), p.time, p.level });
+        copy.volumeAutomation.push_back ({ ClipEdit::newID(), p.time, p.level, p.curve });
     for (const auto& c : source.clips)
         copy.clips.push_back (ClipEdit::duplicate (c, c.startTime));
     for (const auto& m : source.midiClips)
@@ -433,21 +452,43 @@ TrackDocument ProjectState::makeTrackCopy (const TrackDocument& source, std::set
     return copy;
 }
 
+std::vector<TrackDocument> ProjectState::makeTakeCopies (const juce::String& trackID, const TrackDocument& trackCopy) const
+{
+    std::vector<TrackDocument> copies;
+    for (const auto index : Takes::indicesOf (doc, trackID))
+    {
+        const auto& take = doc.tracks[index];
+        auto copy = Takes::make (Takes::number (take), trackCopy);
+        copy.trackHeight = take.trackHeight;
+        copy.isRecordArmed = take.isRecordArmed;   // as the track's own R, copied with it
+        for (const auto& c : take.clips)
+            copy.clips.push_back (ClipEdit::duplicate (c, c.startTime));
+        copies.push_back (std::move (copy));
+    }
+    return copies;
+}
+
 void ProjectState::duplicateTrack (const juce::String& id)
 {
     auto* source = track (id);
-    if (! canDuplicateRows() || source == nullptr)
+    if (! canDuplicateRows() || source == nullptr || Takes::isTake (*source))
         return;
     capturePluginStates();   // the copies get the plug-ins' current settings
     std::set<juce::String> taken;
     for (const auto& t : doc.tracks)
         taken.insert (t.name);
-    auto copy = makeTrackCopy (*source, taken, source->folderID);
+    const auto copy = makeTrackCopy (*source, taken, source->folderID);
+    const auto takeCopies = makeTakeCopies (id, copy);
     auto list = rows();
     auto it = std::find_if (list.begin(), list.end(), [&] (const Row& r) { return r.id == id; });
     const auto index = it == list.end() ? list.size() : (size_t) (it - list.begin()) + 1;
     doc.tracks.push_back (copy);
     list.insert (list.begin() + (std::ptrdiff_t) index, { false, copy.id });
+    for (const auto& take : takeCopies)
+    {
+        doc.tracks.push_back (take);
+        list.push_back ({ false, take.id });   // applyRows puts it below its track
+    }
     applyRows (list);
     doc.selectedTrackId = copy.id;
     syncEngine();
@@ -472,8 +513,12 @@ void ProjectState::duplicateFolder (const juce::String& id)
         taken.insert (t.name);
     std::vector<TrackDocument> copies;
     for (const auto& trackID : trackIDsIn (id))
-        if (auto* t = track (trackID); t != nullptr && ! isMixerOnly (*t))
+        if (auto* t = track (trackID); t != nullptr && ! isMixerOnly (*t) && ! Takes::isTake (*t))
+        {
             copies.push_back (makeTrackCopy (*t, taken, folderCopy.id));
+            const auto takeCopies = makeTakeCopies (trackID, copies.back());
+            copies.insert (copies.end(), takeCopies.begin(), takeCopies.end());
+        }
 
     auto list = rows();
     const int at = endOfFolderIndex (list, id);
@@ -510,7 +555,9 @@ void ProjectState::confirmDeleteTrack (const juce::String& id)
     auto* t = track (id);
     if (t == nullptr || (isRecordingLocked() && t->isRecordArmed))
         return;
-    confirmDeletion (t->name, tr ("The track's clips, plug-ins and sends will be removed. This cannot be undone."),
+    confirmDeletion (t->name,
+                     hasTakes (id) ? tr ("The track's takes, clips, plug-ins and sends will be removed. This cannot be undone.")
+                                   : tr ("The track's clips, plug-ins and sends will be removed. This cannot be undone."),
                      [weak = juce::WeakReference<ProjectState> (this), id]
                      {
                          if (auto* self = weak.get())
@@ -524,7 +571,12 @@ void ProjectState::deleteTrack (const juce::String& id)
     // Not a track being recorded: its take is still being written.
     if (t == nullptr || (isRecordingLocked() && t->isRecordArmed))
         return;
-    // An instrument track's output channels go with it.
+    if (Takes::isTake (*t))
+    {
+        deleteTake (id);
+        return;
+    }
+    // An instrument track's output channels and an audio track's takes go with it.
     std::set<juce::String> removed { id };
     for (const auto& other : doc.tracks)
         if (other.parentTrackID == id)
@@ -636,7 +688,8 @@ void ProjectState::setFolderColor (const juce::String& id, ColorDocument color)
 void ProjectState::moveTrack (const juce::String& id, const juce::String& beforeRowID, const juce::String& folderID)
 {
     auto* t = track (id);
-    if (t == nullptr || beforeRowID == id)
+    // A take stays with its track.
+    if (t == nullptr || Takes::isTake (*t) || beforeRowID == id)
         return;
     const auto old = rows();
     auto list = old;

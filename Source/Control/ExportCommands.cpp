@@ -167,7 +167,7 @@ void registerExportCommands (CommandRegistry& registry)
                     } });
 
     registry.add ({ "transport.record",
-                    "Starts recording on the armed tracks (track.set_record_arm) from the playhead, as the Record button (punch and rollback settings apply). Stop with transport.stop.",
+                    "Starts recording on the armed tracks (track.set_record_arm; take.set_record_arm for a track in take mode) from the playhead, as the Record button (punch and rollback settings apply). Stop with transport.stop.",
                     {}, {}, Attribute::needsProject | Attribute::stoppedOnly | Attribute::destructive,
                     [] (Context&) -> std::optional<juce::String> { return juce::String ("Recording starts at once and writes new takes on the armed tracks."); },
                     [] (Context& c) -> juce::var
@@ -175,11 +175,11 @@ void registerExportCommands (CommandRegistry& registry)
                         auto& state = c.state;
                         juce::StringArray armed;
                         for (const auto& t : state.document().tracks)
-                            if (t.isRecordArmed)
+                            if (t.isRecordArmed && t.kind != "take")
                                 armed.add (t.name);
                         if (armed.isEmpty())
                             throw ControlError (ControlError::Reason::invalidParams, "No track is armed for recording.", {},
-                                                "Arm one with track.set_record_arm.");
+                                                "Arm one with track.set_record_arm, or a take with take.set_record_arm.");
                         state.toggleTransport (true);
                         auto result = StateSerializer::transport (state);
                         set (result, "armed", strings (armed));

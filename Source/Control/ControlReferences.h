@@ -53,13 +53,17 @@ namespace Units
 
 namespace References
 {
-    /** Every track in row order (folder rows left out), as numbered by "track": 3. */
+    /** Every track in row order (folder rows left out), as numbered by "track": 3.
+        Takes are not tracks here: they go by "track" and "take". */
     std::vector<TrackDocument*> arrangerTracks (ProjectState& state);
     std::vector<TrackFolderDocument*> folders (ProjectState& state);
 
     /** A track by ID, arranger index (1-based) or exact name. */
     TrackDocument& track (const juce::var& value, ProjectState& state, const juce::String& field = "track");
     TrackDocument& track (const Params& params, ProjectState& state, const juce::String& key = "track");
+    /** The take named by "take" (its number) of the track named by "track". */
+    TrackDocument& take (const Params& params, ProjectState& state, const juce::String& key = "take");
+    TrackDocument& take (const Params& params, const juce::String& key, const TrackDocument& parent, ProjectState& state);
     /** 1-based arranger index, nullopt when not found. */
     std::optional<int> arrangerIndex (const TrackDocument& track, ProjectState& state);
 

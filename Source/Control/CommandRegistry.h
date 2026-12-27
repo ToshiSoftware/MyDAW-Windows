@@ -104,6 +104,7 @@ void registerProjectCommands (CommandRegistry&);
 void registerTransportCommands (CommandRegistry&);
 void registerTrackCommands (CommandRegistry&);
 void registerClipCommands (CommandRegistry&);
+void registerTakeCommands (CommandRegistry&);
 void registerMIDICommands (CommandRegistry&);
 void registerPluginCommands (CommandRegistry&);
 void registerAutomationCommands (CommandRegistry&);

@@ -1,0 +1,635 @@
+{
+  "bpm" : 120,
+  "currentTime" : 0,
+  "folders" : [
+
+  ],
+  "fxChannels" : [
+
+  ],
+  "isMasterVolumeAutomationEnabled" : false,
+  "manualRecordingCompensationMs" : 0,
+  "masterExportFileName" : "copy.wav",
+  "masterExportSettings" : {
+    "format" : "wav",
+    "mp3Bitrate" : 320,
+    "mp3Mode" : "constant",
+    "mp3VBRQuality" : 0,
+    "sampleRate" : 48000,
+    "wavBitDepth" : 24
+  },
+  "masterPlugins" : [
+
+  ],
+  "masterVolume" : 1,
+  "masterVolumeAutomation" : [
+
+  ],
+  "meter" : {
+    "beatUnit" : 4,
+    "beatsPerBar" : 4
+  },
+  "metronomeEnabled" : false,
+  "metronomeTimingOffsetMs" : 0,
+  "metronomeVolume" : 1,
+  "pixelsPerSecond" : 80,
+  "pluginStates" : [
+
+  ],
+  "punchRange" : {
+    "enabled" : false,
+    "endBeat" : 8,
+    "startBeat" : 4
+  },
+  "sampleRate" : 48000,
+  "selectedTrackId" : "A6F4B9F8-9A9F-41B2-AA8C-4F805B52ECD5",
+  "showsBeats" : true,
+  "songRange" : {
+
+  },
+  "timelineScrollTime" : 0,
+  "trackHeightScale" : 1,
+  "tracks" : [
+    {
+      "areOutputChannelsHidden" : false,
+      "areTakesShown" : true,
+      "armedTakeNumber" : 2,
+      "channelMode" : "Mono",
+      "clips" : [
+        {
+          "duration" : 2.5,
+          "fadeInCurve" : {
+            "auto" : {
+
+            }
+          },
+          "fadeInDuration" : 0,
+          "fadeOutCurve" : {
+            "auto" : {
+
+            }
+          },
+          "fadeOutDuration" : 0,
+          "filePath" : "Recordings/Copy_Vocal_01_001.wav",
+          "gainDB" : 0,
+          "id" : "36DAB7E1-28E1-43C1-BDE2-877C79438731",
+          "isMuted" : false,
+          "originalDuration" : 2.500020833333333,
+          "sourceStartTime" : 0,
+          "sourceTakeNumber" : 1,
+          "startTime" : 5
+        },
+        {
+          "duration" : 1.5,
+          "fadeInCurve" : {
+            "auto" : {
+
+            }
+          },
+          "fadeInDuration" : 0,
+          "fadeOutCurve" : {
+            "auto" : {
+
+            }
+          },
+          "fadeOutDuration" : 0,
+          "filePath" : "Recordings/S1.wav",
+          "gainDB" : 0,
+          "id" : "1A35CBB5-2BC5-45A1-A854-504CC283E5AA",
+          "isMuted" : false,
+          "originalDuration" : 20,
+          "sourceStartTime" : 8.5,
+          "sourceTakeNumber" : 1,
+          "startTime" : 8.5
+        }
+      ],
+      "color" : {
+        "blue" : 1,
+        "green" : 1,
+        "opacity" : 1,
+        "red" : 1
+      },
+      "fxSends" : [
+
+      ],
+      "id" : "5CFB5AF4-06F6-43A4-B8EC-B86C1813253E",
+      "inputChannelIndex" : 0,
+      "isInputMonitoring" : false,
+      "isMuted" : false,
+      "isRecordArmed" : true,
+      "isSoloed" : false,
+      "isVolumeAutomationEnabled" : false,
+      "kind" : "audio",
+      "midiClips" : [
+
+      ],
+      "name" : "Vocal",
+      "outputBus" : 0,
+      "pan" : 0.3,
+      "plugins" : [
+
+      ],
+      "trackHeight" : 170,
+      "volume" : 0.8,
+      "volumeAutomation" : [
+
+      ]
+    },
+    {
+      "areOutputChannelsHidden" : false,
+      "areTakesShown" : false,
+      "channelMode" : "Mono",
+      "clips" : [
+        {
+          "duration" : 8,
+          "fadeInCurve" : {
+            "auto" : {
+
+            }
+          },
+          "fadeInDuration" : 0,
+          "fadeOutCurve" : {
+            "auto" : {
+
+            }
+          },
+          "fadeOutDuration" : 0,
+          "filePath" : "Recordings/S0.wav",
+          "gainDB" : -3,
+          "id" : "99BE242A-5055-4F3D-9F96-63A1A7E15866",
+          "isMuted" : false,
+          "originalDuration" : 20,
+          "sourceStartTime" : 0,
+          "startTime" : 0
+        },
+        {
+          "duration" : 6,
+          "fadeInCurve" : {
+            "auto" : {
+
+            }
+          },
+          "fadeInDuration" : 1,
+          "fadeOutCurve" : {
+            "auto" : {
+
+            }
+          },
+          "fadeOutDuration" : 0,
+          "filePath" : "Recordings/S1.wav",
+          "gainDB" : 0,
+          "id" : "1573FFA7-7118-4872-971D-11F3835F9390",
+          "isMuted" : false,
+          "originalDuration" : 20,
+          "sourceStartTime" : 6,
+          "startTime" : 6
+        }
+      ],
+      "color" : {
+        "blue" : 1,
+        "green" : 1,
+        "opacity" : 1,
+        "red" : 1
+      },
+      "fxSends" : [
+
+      ],
+      "id" : "1D859B0C-71BA-44E0-8223-FB824A3860DA",
+      "inputChannelIndex" : 0,
+      "isInputMonitoring" : false,
+      "isMuted" : true,
+      "isRecordArmed" : false,
+      "isSoloed" : false,
+      "isVolumeAutomationEnabled" : false,
+      "kind" : "take",
+      "midiClips" : [
+
+      ],
+      "name" : "Vocal 01",
+      "outputBus" : 1,
+      "pan" : 0,
+      "parentTrackID" : "5CFB5AF4-06F6-43A4-B8EC-B86C1813253E",
+      "plugins" : [
+
+      ],
+      "trackHeight" : 85,
+      "volume" : 1,
+      "volumeAutomation" : [
+
+      ]
+    },
+    {
+      "areOutputChannelsHidden" : false,
+      "areTakesShown" : false,
+      "channelMode" : "Mono",
+      "clips" : [
+
+      ],
+      "color" : {
+        "blue" : 1,
+        "green" : 1,
+        "opacity" : 1,
+        "red" : 1
+      },
+      "fxSends" : [
+
+      ],
+      "id" : "CD16B234-9EC9-4E82-A931-01DB9D743D0F",
+      "inputChannelIndex" : 0,
+      "isInputMonitoring" : false,
+      "isMuted" : true,
+      "isRecordArmed" : false,
+      "isSoloed" : false,
+      "isVolumeAutomationEnabled" : false,
+      "kind" : "take",
+      "midiClips" : [
+
+      ],
+      "name" : "Vocal 02",
+      "outputBus" : 2,
+      "pan" : 0,
+      "parentTrackID" : "5CFB5AF4-06F6-43A4-B8EC-B86C1813253E",
+      "plugins" : [
+
+      ],
+      "trackHeight" : 85,
+      "volume" : 1,
+      "volumeAutomation" : [
+
+      ]
+    },
+    {
+      "areOutputChannelsHidden" : false,
+      "areTakesShown" : false,
+      "channelMode" : "Mono",
+      "clips" : [
+
+      ],
+      "color" : {
+        "blue" : 1,
+        "green" : 1,
+        "opacity" : 1,
+        "red" : 1
+      },
+      "fxSends" : [
+
+      ],
+      "id" : "7FD977F0-E5F8-4C4C-A1E3-1168EDD23EF3",
+      "inputChannelIndex" : 0,
+      "isInputMonitoring" : false,
+      "isMuted" : true,
+      "isRecordArmed" : false,
+      "isSoloed" : false,
+      "isVolumeAutomationEnabled" : false,
+      "kind" : "take",
+      "midiClips" : [
+
+      ],
+      "name" : "Vocal 03",
+      "outputBus" : 3,
+      "pan" : 0,
+      "parentTrackID" : "5CFB5AF4-06F6-43A4-B8EC-B86C1813253E",
+      "plugins" : [
+
+      ],
+      "trackHeight" : 85,
+      "volume" : 1,
+      "volumeAutomation" : [
+
+      ]
+    },
+    {
+      "areOutputChannelsHidden" : false,
+      "areTakesShown" : true,
+      "armedTakeNumber" : 2,
+      "channelMode" : "Mono",
+      "clips" : [
+        {
+          "duration" : 2.5,
+          "fadeInCurve" : {
+            "auto" : {
+
+            }
+          },
+          "fadeInDuration" : 0,
+          "fadeOutCurve" : {
+            "auto" : {
+
+            }
+          },
+          "fadeOutDuration" : 0,
+          "filePath" : "Recordings/Copy_Vocal_01_001.wav",
+          "gainDB" : 0,
+          "id" : "36D96466-7147-4EF5-9B5F-6D742752DFD9",
+          "isMuted" : false,
+          "originalDuration" : 2.500020833333333,
+          "sourceStartTime" : 0,
+          "sourceTakeNumber" : 1,
+          "startTime" : 5
+        },
+        {
+          "duration" : 1.5,
+          "fadeInCurve" : {
+            "auto" : {
+
+            }
+          },
+          "fadeInDuration" : 0,
+          "fadeOutCurve" : {
+            "auto" : {
+
+            }
+          },
+          "fadeOutDuration" : 0,
+          "filePath" : "Recordings/S1.wav",
+          "gainDB" : 0,
+          "id" : "EA3AD835-2742-4935-B7CA-6A6AFD17791F",
+          "isMuted" : false,
+          "originalDuration" : 20,
+          "sourceStartTime" : 8.5,
+          "sourceTakeNumber" : 1,
+          "startTime" : 8.5
+        }
+      ],
+      "color" : {
+        "blue" : 1,
+        "green" : 1,
+        "opacity" : 1,
+        "red" : 1
+      },
+      "fxSends" : [
+
+      ],
+      "id" : "A6F4B9F8-9A9F-41B2-AA8C-4F805B52ECD5",
+      "inputChannelIndex" : 0,
+      "isInputMonitoring" : false,
+      "isMuted" : false,
+      "isRecordArmed" : true,
+      "isSoloed" : false,
+      "isVolumeAutomationEnabled" : false,
+      "kind" : "audio",
+      "midiClips" : [
+
+      ],
+      "name" : "Vocal 2",
+      "outputBus" : 0,
+      "pan" : 0.3,
+      "plugins" : [
+
+      ],
+      "trackHeight" : 170,
+      "volume" : 0.8,
+      "volumeAutomation" : [
+
+      ]
+    },
+    {
+      "areOutputChannelsHidden" : false,
+      "areTakesShown" : false,
+      "channelMode" : "Mono",
+      "clips" : [
+        {
+          "duration" : 8,
+          "fadeInCurve" : {
+            "auto" : {
+
+            }
+          },
+          "fadeInDuration" : 0,
+          "fadeOutCurve" : {
+            "auto" : {
+
+            }
+          },
+          "fadeOutDuration" : 0,
+          "filePath" : "Recordings/S0.wav",
+          "gainDB" : -3,
+          "id" : "A643C707-A02F-47DA-BCFE-FD1AF63E7C57",
+          "isMuted" : false,
+          "originalDuration" : 20,
+          "sourceStartTime" : 0,
+          "startTime" : 0
+        },
+        {
+          "duration" : 6,
+          "fadeInCurve" : {
+            "auto" : {
+
+            }
+          },
+          "fadeInDuration" : 1,
+          "fadeOutCurve" : {
+            "auto" : {
+
+            }
+          },
+          "fadeOutDuration" : 0,
+          "filePath" : "Recordings/S1.wav",
+          "gainDB" : 0,
+          "id" : "369BE5C6-0019-4D32-B2CB-7F7ED874D66A",
+          "isMuted" : false,
+          "originalDuration" : 20,
+          "sourceStartTime" : 6,
+          "startTime" : 6
+        }
+      ],
+      "color" : {
+        "blue" : 1,
+        "green" : 1,
+        "opacity" : 1,
+        "red" : 1
+      },
+      "fxSends" : [
+
+      ],
+      "id" : "64954881-1643-47D9-9490-9B5451603A0D",
+      "inputChannelIndex" : 0,
+      "isInputMonitoring" : false,
+      "isMuted" : true,
+      "isRecordArmed" : false,
+      "isSoloed" : false,
+      "isVolumeAutomationEnabled" : false,
+      "kind" : "take",
+      "midiClips" : [
+
+      ],
+      "name" : "Vocal 2 01",
+      "outputBus" : 1,
+      "pan" : 0,
+      "parentTrackID" : "A6F4B9F8-9A9F-41B2-AA8C-4F805B52ECD5",
+      "plugins" : [
+
+      ],
+      "trackHeight" : 85,
+      "volume" : 1,
+      "volumeAutomation" : [
+
+      ]
+    },
+    {
+      "areOutputChannelsHidden" : false,
+      "areTakesShown" : false,
+      "channelMode" : "Mono",
+      "clips" : [
+
+      ],
+      "color" : {
+        "blue" : 1,
+        "green" : 1,
+        "opacity" : 1,
+        "red" : 1
+      },
+      "fxSends" : [
+
+      ],
+      "id" : "093E525F-4B63-4E7D-ADD9-33080C174FFB",
+      "inputChannelIndex" : 0,
+      "isInputMonitoring" : false,
+      "isMuted" : true,
+      "isRecordArmed" : false,
+      "isSoloed" : false,
+      "isVolumeAutomationEnabled" : false,
+      "kind" : "take",
+      "midiClips" : [
+
+      ],
+      "name" : "Vocal 2 02",
+      "outputBus" : 2,
+      "pan" : 0,
+      "parentTrackID" : "A6F4B9F8-9A9F-41B2-AA8C-4F805B52ECD5",
+      "plugins" : [
+
+      ],
+      "trackHeight" : 85,
+      "volume" : 1,
+      "volumeAutomation" : [
+
+      ]
+    },
+    {
+      "areOutputChannelsHidden" : false,
+      "areTakesShown" : false,
+      "channelMode" : "Mono",
+      "clips" : [
+
+      ],
+      "color" : {
+        "blue" : 1,
+        "green" : 1,
+        "opacity" : 1,
+        "red" : 1
+      },
+      "fxSends" : [
+
+      ],
+      "id" : "691298FC-91C7-468A-BD6E-036997B66D1C",
+      "inputChannelIndex" : 0,
+      "isInputMonitoring" : false,
+      "isMuted" : true,
+      "isRecordArmed" : false,
+      "isSoloed" : false,
+      "isVolumeAutomationEnabled" : false,
+      "kind" : "take",
+      "midiClips" : [
+
+      ],
+      "name" : "Vocal 2 03",
+      "outputBus" : 3,
+      "pan" : 0,
+      "parentTrackID" : "A6F4B9F8-9A9F-41B2-AA8C-4F805B52ECD5",
+      "plugins" : [
+
+      ],
+      "trackHeight" : 85,
+      "volume" : 1,
+      "volumeAutomation" : [
+
+      ]
+    },
+    {
+      "areOutputChannelsHidden" : false,
+      "areTakesShown" : false,
+      "channelMode" : "Stereo",
+      "clips" : [
+        {
+          "duration" : 8,
+          "fadeInCurve" : {
+            "auto" : {
+
+            }
+          },
+          "fadeInDuration" : 0,
+          "fadeOutCurve" : {
+            "auto" : {
+
+            }
+          },
+          "fadeOutDuration" : 0,
+          "filePath" : "Recordings/S2.wav",
+          "gainDB" : 0,
+          "id" : "0BEE4B58-AE41-48CB-AA1D-6B2D8765F1D5",
+          "isMuted" : false,
+          "originalDuration" : 20,
+          "sourceStartTime" : 1,
+          "startTime" : 1
+        },
+        {
+          "duration" : 8,
+          "fadeInCurve" : {
+            "auto" : {
+
+            }
+          },
+          "fadeInDuration" : 0.01,
+          "fadeOutCurve" : {
+            "auto" : {
+
+            }
+          },
+          "fadeOutDuration" : 0,
+          "filePath" : "Recordings/S0.wav",
+          "gainDB" : -3,
+          "id" : "19A8B308-C184-4295-A00D-FEEDB2BE4078",
+          "isMuted" : false,
+          "originalDuration" : 20,
+          "sourceStartTime" : 0,
+          "sourceTakeNumber" : 2,
+          "startTime" : 3
+        }
+      ],
+      "color" : {
+        "blue" : 1,
+        "green" : 1,
+        "opacity" : 1,
+        "red" : 1
+      },
+      "fxSends" : [
+
+      ],
+      "id" : "03690590-D91A-4284-848E-81FCB625898D",
+      "inputChannelIndex" : 0,
+      "isInputMonitoring" : false,
+      "isMuted" : false,
+      "isRecordArmed" : false,
+      "isSoloed" : false,
+      "isVolumeAutomationEnabled" : false,
+      "kind" : "audio",
+      "midiClips" : [
+
+      ],
+      "name" : "Bass",
+      "outputBus" : 0,
+      "pan" : 0,
+      "plugins" : [
+
+      ],
+      "trackHeight" : 170,
+      "volume" : 1,
+      "volumeAutomation" : [
+
+      ]
+    }
+  ],
+  "version" : 8,
+  "waveformVerticalScale" : 1
+}

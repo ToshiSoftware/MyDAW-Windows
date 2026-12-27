@@ -18,16 +18,26 @@ constexpr int colourBarWidth = 6;
 constexpr int buttonSize = 22, buttonRowHeight = 20;
 
 bool blinkLit() { return (juce::Time::currentTimeMillis() / 500) % 2 == 0; }
+} // namespace
 
-/** Face of M, S and the like: lit in its colour when on, grey while the folder holds it on. */
-void toggleFace (juce::Graphics& g, juce::Rectangle<float> r, const juce::String& title, bool isOn, bool heldByFolder, juce::Colour c)
+void TrackHeader::paintToggleFace (juce::Graphics& g, juce::Rectangle<float> r, const juce::String& title, bool isOn, bool heldByFolder,
+                                   juce::Colour c)
 {
     const bool lit = isOn || heldByFolder;
     g.setColour (heldByFolder ? juce::Colour::greyLevel (0.55f) : (isOn ? c : white (0.08)));
     g.fillRoundedRectangle (r, 3.0f);
     centredText (g, title, r, lit ? juce::Colours::black : c.withAlpha (0.7f), font (11.0f, true));
 }
-} // namespace
+
+void TrackHeader::paintRecordFace (juce::Graphics& g, juce::Rectangle<float> r, bool armed, bool recording)
+{
+    const float redOpacity = armed && ! recording && ! blinkLit() ? 0.35f : 1.0f;
+    g.setColour (armed ? red.withAlpha (redOpacity) : white (0.08));
+    g.fillRoundedRectangle (r, 3.0f);
+    g.setColour (red.withAlpha (armed ? 1.0f : 0.4f));
+    g.drawRoundedRectangle (r.reduced (0.5f), 3.0f, 1.0f);
+    centredText (g, "R", r, armed ? juce::Colours::white : red.withAlpha (0.7f), font (11.0f, true));
+}
 
 TrackHeader::TrackHeader (ProjectState& state, const juce::String& trackID) : projectState (state), id (trackID)
 {
@@ -49,32 +59,22 @@ TrackHeader::TrackHeader (ProjectState& state, const juce::String& trackID) : pr
 
     armButton.drawFace = [this] (juce::Graphics& g, juce::Rectangle<float> r, bool, bool)
     {
-        // Blinking red while armed and standing by, lit red while this track records.
-        auto* t = track();
-        if (t == nullptr)
-            return;
-        const bool armed = t->isRecordArmed;
-        const bool recording = armed && projectState.engine().isRecording();
-        const float redOpacity = armed && ! recording && ! blinkLit() ? 0.35f : 1.0f;
-        g.setColour (armed ? red.withAlpha (redOpacity) : white (0.08));
-        g.fillRoundedRectangle (r, 3.0f);
-        g.setColour (red.withAlpha (armed ? 1.0f : 0.4f));
-        g.drawRoundedRectangle (r.reduced (0.5f), 3.0f, 1.0f);
-        centredText (g, "R", r, armed ? juce::Colours::white : red.withAlpha (0.7f), font (11.0f, true));
+        if (auto* t = track())
+            paintRecordFace (g, r, t->isRecordArmed, t->isRecordArmed && projectState.engine().isRecording());
     };
     armButton.onClick = [this] { projectState.toggleRecordArm (id); };
 
     muteButton.drawFace = [this] (juce::Graphics& g, juce::Rectangle<float> r, bool, bool)
     {
         if (auto* t = track())
-            toggleFace (g, r, "M", t->isMuted, projectState.isMutedByFolder (*t), cyan);
+            paintToggleFace (g, r, "M", t->isMuted, projectState.isMutedByFolder (*t), cyan);
     };
     muteButton.onClick = [this] { projectState.toggleMute (id); };
 
     soloButton.drawFace = [this] (juce::Graphics& g, juce::Rectangle<float> r, bool, bool)
     {
         if (auto* t = track())
-            toggleFace (g, r, "S", t->isSoloed, projectState.isSoloedByFolder (*t), yellow);
+            paintToggleFace (g, r, "S", t->isSoloed, projectState.isSoloedByFolder (*t), yellow);
     };
     soloButton.onClick = [this] { projectState.toggleSolo (id); };
 
@@ -99,7 +99,7 @@ TrackHeader::TrackHeader (ProjectState& state, const juce::String& trackID) : pr
     automationButton.drawFace = [this] (juce::Graphics& g, juce::Rectangle<float> r, bool, bool)
     {
         if (auto* t = track())
-            toggleFace (g, r, "A", t->isVolumeAutomationEnabled, false, blueAutomation);
+            paintToggleFace (g, r, "A", t->isVolumeAutomationEnabled, false, blueAutomation);
     };
     automationButton.onClick = [this] { projectState.toggleVolumeAutomation (id); };
     automationButton.setTooltip (tr ("Volume Automation"));
@@ -146,8 +146,41 @@ TrackHeader::TrackHeader (ProjectState& state, const juce::String& trackID) : pr
     instrumentMenuButton.onClick = [this] { showInstrumentMenu(); };
     instrumentMenuButton.setTooltip (tr ("Choose Instrument"));
 
+    takesShownButton.drawFace = [this] (juce::Graphics& g, juce::Rectangle<float> r, bool, bool)
+    {
+        auto* t = track();
+        if (t == nullptr)
+            return;
+        // Down while the takes are shown, right while they are hidden.
+        const auto c = r.getCentre();
+        juce::Path p;
+        if (t->areTakesShown)
+            p.addTriangle (c.x - 4.0f, c.y - 3.0f, c.x + 4.0f, c.y - 3.0f, c.x, c.y + 3.0f);
+        else
+            p.addTriangle (c.x - 3.0f, c.y - 4.0f, c.x + 3.0f, c.y, c.x - 3.0f, c.y + 4.0f);
+        g.setColour (white (0.75));
+        g.fillPath (p);
+    };
+    takesShownButton.onClick = [this] { projectState.toggleTakesShown (id); };
+    takeModeButton.drawFace = [this] (juce::Graphics& g, juce::Rectangle<float> r, bool, bool)
+    {
+        const bool on = projectState.hasTakes (id);
+        g.setColour (on ? orange : white (0.08));
+        g.fillRoundedRectangle (r, 3.0f);
+        centredText (g, "TAKE", r, on ? juce::Colours::black : white (0.5), font (10.0f, true));
+    };
+    takeModeButton.onClick = [this] { projectState.confirmTurnOnTakeMode (id); };
+    addTakeButton.drawFace = [] (juce::Graphics& g, juce::Rectangle<float> r, bool, bool)
+    {
+        g.setColour (white (0.12));
+        g.fillRoundedRectangle (r, 3.0f);
+        icon (g, Icons::add, r, white (0.8), 8.0f);
+    };
+    addTakeButton.onClick = [this] { projectState.addTake (id); };
+    addTakeButton.setTooltip (tr ("Add Take"));
+
     for (auto* b : { &modeButton, &deleteButton, &armButton, &muteButton, &soloButton, &monitorButton, &automationButton, &inputButton,
-                     &instrumentMenuButton })
+                     &instrumentMenuButton, &takesShownButton, &takeModeButton, &addTakeButton })
         addAndMakeVisible (*b);
 
     nameEditor.setFont (font (13.0f, true));
@@ -181,8 +214,14 @@ void TrackHeader::refresh()
     const bool locked = projectState.isRecordingLocked();
     modeButton.setEnabled (! (locked && t->isRecordArmed));
     deleteButton.setEnabled (! (locked && t->isRecordArmed));
-    armButton.setEnabled (! locked);
-    armButton.setAlpha (locked && ! t->isRecordArmed ? 0.5f : 1.0f);
+    // A track in take mode records into its takes only.
+    const bool takes = projectState.hasTakes (id);
+    armButton.setEnabled (! locked && ! takes);
+    armButton.setAlpha ((locked || takes) && ! t->isRecordArmed ? 0.5f : 1.0f);
+    // Take mode cannot be turned off.
+    takeModeButton.setEnabled (! takes);
+    takeModeButton.setTooltip (takes ? tr ("Take Mode (On)") : tr ("Turn On Take Mode"));
+    takesShownButton.setTooltip (t->areTakesShown ? tr ("Hide Takes") : tr ("Show Takes"));
     muteButton.setEnabled (! projectState.isMutedByFolder (*t));
     soloButton.setEnabled (! projectState.isSoloedByFolder (*t));
     const bool instrumentTrack = t->kind == "instrument";
@@ -190,7 +229,8 @@ void TrackHeader::refresh()
     inputButton.setTooltip (instrumentTrack ? tr ("Show Instrument") : juce::String());
     instrumentMenuButton.setEnabled (projectState.canChangeInstrument());
 
-    armButton.setTooltip (t->isRecordArmed ? tr ("Recording Mode (Armed)") : tr ("Playback Mode (Click to Arm Record)"));
+    armButton.setTooltip (takes ? tr ("Arm a take's R to record")
+                                : (t->isRecordArmed ? tr ("Recording Mode (Armed)") : tr ("Playback Mode (Click to Arm Record)")));
     muteButton.setTooltip (projectState.isMutedByFolder (*t) ? tr ("Muted by the folder") : tr ("Mute Track"));
     soloButton.setTooltip (projectState.isSoloedByFolder (*t) ? tr ("Soloed by the folder") : tr ("Solo Track"));
     monitorButton.setTooltip (t->isInputMonitoring ? (t->isRecordArmed ? tr ("Input Monitoring (On)")
@@ -339,6 +379,27 @@ void TrackHeader::resized()
         : 0;
     modeButton.setVisible (t->kind == "audio");
     modeButton.setBounds (nameRow.removeFromRight (modeWidth).withSizeKeepingCentre (modeWidth, 16));
+    // Take mode, before Mono / Stereo (an instrument track has no takes).
+    const bool audio = t->kind == "audio", takes = audio && projectState.hasTakes (id);
+    takesShownButton.setVisible (takes);
+    takeModeButton.setVisible (audio);
+    addTakeButton.setVisible (takes);
+    if (audio)
+    {
+        nameRow.removeFromRight (6);
+        if (takes)
+        {
+            addTakeButton.setBounds (nameRow.removeFromRight (16).withSizeKeepingCentre (16, 16));
+            nameRow.removeFromRight (3);
+        }
+        const int takeWidth = juce::roundToInt (juce::GlyphArrangement::getStringWidth (font (10.0f, true), "TAKE")) + 8;
+        takeModeButton.setBounds (nameRow.removeFromRight (takeWidth).withSizeKeepingCentre (takeWidth, 16));
+        if (takes)
+        {
+            nameRow.removeFromRight (3);
+            takesShownButton.setBounds (nameRow.removeFromRight (16).withSizeKeepingCentre (16, 16));
+        }
+    }
     nameRow.removeFromRight (6);
     nameBounds = nameRow;
     nameEditor.setBounds (nameRow.translated (-4, 0).withWidth (nameRow.getWidth() + 4));

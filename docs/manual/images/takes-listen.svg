@@ -1,0 +1,59 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 232" font-family="-apple-system, 'Hiragino Sans', Helvetica, Arial, sans-serif">
+  <style>
+    .num { fill:#e98225; }
+    .numt { fill:#fff; font-weight:700; font-size:12px; text-anchor:middle; dominant-baseline:central; }
+  </style>
+  <rect width="760" height="232" rx="8" fill="#15171b"/>
+<rect x="14" y="14" width="360" height="204" fill="#1c1f24" rx="6" stroke="#3a3f46"/>
+<text x="194" y="38" fill="#ddd" font-size="13" text-anchor="middle" font-weight="700">S off on every take</text>
+<g opacity="1"><rect x="26" y="56" width="176" height="42" fill="#191b1f" stroke="#40d99a" stroke-width="2" rx="3"/>
+<text x="34" y="81" fill="#fff" font-size="11" text-anchor="start" font-weight="700">Track</text>
+<path d="M97.5 75.8V78.2M100.5 75.8V78.2M103.5 75.8V78.2M106.5 75.7V78.3M109.5 75.8V78.2M112.5 75.8V78.2M115.5 74.7V79.3M118.5 75.1V78.9M121.5 74.2V79.8M124.5 74.6V79.4M127.5 74.0V80.0M130.5 74.8V79.2M133.5 73.4V80.6M136.5 72.5V81.5M139.5 73.1V80.9M142.5 72.3V81.7M145.5 72.2V81.8M148.5 74.1V79.9M151.5 71.6V82.4M154.5 72.1V81.9M157.5 73.0V81.0M160.5 74.0V80.0M163.5 71.1V82.9M166.5 72.6V81.4M169.5 71.9V82.1M172.5 71.6V82.4M175.5 72.4V81.6M178.5 72.1V81.9M181.5 73.9V80.1M184.5 73.2V80.8M187.5 74.4V79.6M190.5 73.9V80.1M193.5 74.5V79.5M196.5 75.8V78.2" stroke="#40d99a" stroke-width="2" opacity="0.95"/>
+</g>
+<g opacity="0.3"><rect x="26" y="108" width="176" height="42" fill="#191b1f" stroke="#3a3f46" stroke-width="1" rx="3"/>
+<text x="34" y="133" fill="#fff" font-size="11" text-anchor="start" font-weight="700">TAKE 01</text>
+<path d="M97.5 127.8V130.2M100.5 127.8V130.2M103.5 127.8V130.2M106.5 127.5V130.5M109.5 127.8V130.2M112.5 127.6V130.4M115.5 125.5V132.5M118.5 125.8V132.2M121.5 124.2V133.8M124.5 126.1V131.9M127.5 123.8V134.2M130.5 121.9V136.1M133.5 123.7V134.3M136.5 119.2V138.8M139.5 118.6V139.4M142.5 123.5V134.5M145.5 123.3V134.7M148.5 119.3V138.7M151.5 116.1V141.9M154.5 120.0V138.0M157.5 121.1V136.9M160.5 119.5V138.5M163.5 122.5V135.5M166.5 121.2V136.8" stroke="#ffb347" stroke-width="2" opacity="0.95"/>
+</g>
+<rect x="176" y="120" width="22" height="18" fill="#3a3f46" rx="3"/>
+<text x="187.0" y="133.0" fill="#fc3" font-size="11" text-anchor="middle" font-weight="800">S</text>
+<g opacity="0.3"><rect x="26" y="160" width="176" height="42" fill="#191b1f" stroke="#3a3f46" stroke-width="1" rx="3"/>
+<text x="34" y="185" fill="#fff" font-size="11" text-anchor="start" font-weight="700">TAKE 02</text>
+<path d="M97.5 179.3V182.7M100.5 179.8V182.2M103.5 179.8V182.2M106.5 179.8V182.2M109.5 179.8V182.2M112.5 179.8V182.2M115.5 179.8V182.2M118.5 179.8V182.2M121.5 179.8V182.2M124.5 179.8V182.2M127.5 179.8V182.2M130.5 179.5V182.5M133.5 178.9V183.1M136.5 178.9V183.1M139.5 178.5V183.5M142.5 178.4V183.6M145.5 178.6V183.4M148.5 178.3V183.7M151.5 176.3V185.7M154.5 176.3V185.7M157.5 175.6V186.4M160.5 172.7V189.3M163.5 174.0V188.0M166.5 173.5V188.5" stroke="#ffb347" stroke-width="2" opacity="0.95"/>
+</g>
+<rect x="176" y="172" width="22" height="18" fill="#3a3f46" rx="3"/>
+<text x="187.0" y="185.0" fill="#fc3" font-size="11" text-anchor="middle" font-weight="800">S</text>
+<path d="M204 77 H220 V98 H232" fill="none" stroke="#40d99a" stroke-width="3"/><path d="M230 91 l10 7 l-10 7 Z" fill="#40d99a"/>
+<rect x="242" y="72" width="72" height="52" fill="#2b3038" rx="4" stroke="#5b626b"/>
+<text x="278" y="94" fill="#fff" font-size="10" text-anchor="middle" font-weight="700">Effects</text>
+<text x="278" y="110" fill="#fff" font-size="10" text-anchor="middle" font-weight="700">Volume</text>
+<line x1="314" y1="98" x2="328" y2="98" stroke="#40d99a" stroke-width="3"/>
+<path d="M326 91 l10 7 l-10 7 Z" fill="#40d99a"/>
+<path d="M340 91 h6 l9 -8 v30 l-9 -8 h-6 Z" fill="#fff"/><path d="M359 89 q6 9 0 18" stroke="#fff" stroke-width="2" fill="none"/>
+<text x="286" y="152" fill="#40d99a" font-size="11" text-anchor="middle" font-weight="700">You hear the track</text>
+<rect x="386" y="14" width="360" height="204" fill="#1c1f24" rx="6" stroke="#3a3f46"/>
+<text x="566" y="38" fill="#fc3" font-size="13" text-anchor="middle" font-weight="700">S on for TAKE 01</text>
+<g opacity="0.3"><rect x="398" y="56" width="176" height="42" fill="#191b1f" stroke="#3a3f46" stroke-width="1" rx="3"/>
+<text x="406" y="81" fill="#fff" font-size="11" text-anchor="start" font-weight="700">Track</text>
+<path d="M469.5 75.8V78.2M472.5 75.8V78.2M475.5 75.8V78.2M478.5 75.8V78.2M481.5 75.8V78.2M484.5 75.8V78.2M487.5 75.8V78.2M490.5 75.8V78.2M493.5 75.8V78.2M496.5 75.8V78.2M499.5 75.8V78.2M502.5 75.8V78.2M505.5 75.8V78.2M508.5 75.8V78.2M511.5 75.8V78.2M514.5 75.8V78.2M517.5 75.8V78.2M520.5 75.8V78.2M523.5 75.8V78.2M526.5 75.8V78.2M529.5 75.8V78.2M532.5 75.8V78.2M535.5 75.1V78.9M538.5 75.2V78.8M541.5 74.4V79.6M544.5 73.5V80.5M547.5 73.3V80.7M550.5 72.2V81.8M553.5 73.2V80.8M556.5 71.4V82.6M559.5 72.2V81.8M562.5 69.7V84.3M565.5 69.3V84.7M568.5 72.6V81.4" stroke="#40d99a" stroke-width="2" opacity="0.95"/>
+</g>
+<g opacity="1"><rect x="398" y="108" width="176" height="42" fill="#191b1f" stroke="#ffb347" stroke-width="2" rx="3"/>
+<text x="406" y="133" fill="#fff" font-size="11" text-anchor="start" font-weight="700">TAKE 01</text>
+<path d="M469.5 122.5V135.5M472.5 122.9V135.1M475.5 122.3V135.7M478.5 122.2V135.8M481.5 125.4V132.6M484.5 126.0V132.0M487.5 123.7V134.3M490.5 125.5V132.5M493.5 125.2V132.8M496.5 127.3V130.7M499.5 126.9V131.1M502.5 127.0V131.0M505.5 127.8V130.2M508.5 127.8V130.2M511.5 127.8V130.2M514.5 127.8V130.2M517.5 127.8V130.2M520.5 127.8V130.2M523.5 127.8V130.2M526.5 127.8V130.2M529.5 127.8V130.2M532.5 127.8V130.2M535.5 127.8V130.2M538.5 127.8V130.2" stroke="#ffb347" stroke-width="2" opacity="0.95"/>
+</g>
+<rect x="548" y="120" width="22" height="18" fill="#fc3" rx="3"/>
+<text x="559.0" y="133.0" fill="#000" font-size="11" text-anchor="middle" font-weight="800">S</text>
+<g opacity="0.3"><rect x="398" y="160" width="176" height="42" fill="#191b1f" stroke="#3a3f46" stroke-width="1" rx="3"/>
+<text x="406" y="185" fill="#fff" font-size="11" text-anchor="start" font-weight="700">TAKE 02</text>
+<path d="M469.5 169.1V192.9M472.5 169.6V192.4M475.5 169.9V192.1M478.5 172.5V189.5M481.5 170.4V191.6M484.5 170.5V191.5M487.5 170.9V191.1M490.5 174.2V187.8M493.5 172.7V189.3M496.5 173.4V188.6M499.5 171.9V190.1M502.5 171.2V190.8M505.5 172.3V189.7M508.5 174.9V187.1M511.5 176.0V186.0M514.5 177.3V184.7M517.5 178.5V183.5M520.5 178.9V183.1M523.5 178.5V183.5M526.5 179.2V182.8M529.5 179.6V182.4M532.5 179.6V182.4M535.5 179.8V182.2M538.5 179.8V182.2" stroke="#ffb347" stroke-width="2" opacity="0.95"/>
+</g>
+<rect x="548" y="172" width="22" height="18" fill="#3a3f46" rx="3"/>
+<text x="559.0" y="185.0" fill="#fc3" font-size="11" text-anchor="middle" font-weight="800">S</text>
+<path d="M576 129 H592 V98 H604" fill="none" stroke="#ffb347" stroke-width="3"/><path d="M602 91 l10 7 l-10 7 Z" fill="#ffb347"/>
+<rect x="614" y="72" width="72" height="52" fill="#2b3038" rx="4" stroke="#5b626b"/>
+<text x="650" y="94" fill="#fff" font-size="10" text-anchor="middle" font-weight="700">Effects</text>
+<text x="650" y="110" fill="#fff" font-size="10" text-anchor="middle" font-weight="700">Volume</text>
+<line x1="686" y1="98" x2="700" y2="98" stroke="#ffb347" stroke-width="3"/>
+<path d="M698 91 l10 7 l-10 7 Z" fill="#ffb347"/>
+<path d="M712 91 h6 l9 -8 v30 l-9 -8 h-6 Z" fill="#fff"/><path d="M731 89 q6 9 0 18" stroke="#fff" stroke-width="2" fill="none"/>
+<text x="658" y="152" fill="#ffb347" font-size="11" text-anchor="middle" font-weight="700">You hear TAKE 01</text>
+</svg>

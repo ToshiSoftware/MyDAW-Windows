@@ -274,17 +274,18 @@ void ProjectState::removeInstrumentOutputs (const juce::String& parentID, std::o
         doc.selectedTrackId = parentID;
 }
 
-std::vector<ProjectState::Row> ProjectState::withInstrumentOutputsInPlace (const std::vector<Row>& list)
+std::vector<ProjectState::Row> ProjectState::withChildTracksInPlace (const std::vector<Row>& list)
 {
     // Each instrument output right after its instrument track, in bus order,
-    // in its folder; an output whose track is gone is dropped.
+    // in its folder; an output whose track is gone is dropped. The same for
+    // takes and their audio track, in number order.
     std::map<juce::String, std::vector<TrackDocument*>> outputs;
     std::vector<Row> result;
     bool any = false;
     for (const auto& row : list)
     {
         auto* t = row.isFolder ? nullptr : track (row.id);
-        if (t != nullptr && t->kind == "instrumentOutput" && t->parentTrackID.has_value())
+        if (t != nullptr && (t->kind == "instrumentOutput" || t->kind == "take") && t->parentTrackID.has_value())
         {
             outputs[*t->parentTrackID].push_back (t);
             any = true;

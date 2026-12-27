@@ -2,7 +2,7 @@
 
 **Version 4.0** · [English README](README.md)
 
-Mac 版 [MyDAW](https://github.com/ToshiSoftware/MyDAW)（v5.0）の Windows 版です。機能は Mac 版と同じです。
+Mac 版 [MyDAW](https://github.com/ToshiSoftware/MyDAW)（v5.2）の Windows 版です。機能は Mac 版と同じです。
 
 - 技術: C++20 + [JUCE](https://juce.com/) 8、CMake、Visual Studio（MSVC x64）
 - オーディオ: ASIO® と WASAPI
@@ -94,7 +94,7 @@ MP3 の書き出しに使う `libmp3lame.dll`（LAME 3.100、LGPL）は、`scrip
 - 編集: クリップの移動（トラック間も）、トリム、ゲイン、フェードとカーブ、分割、複製、削除、ミュート、複数選択（Shift／Ctrl クリック、マーキー、Ctrl+A）、Ctrl ドラッグの範囲選択（削除／クロップ／分割）、カット／コピー／ペースト、Alt ドラッグで複製、ノーマライズ、逆再生、無音部分のトリム、右クリックメニュー、UNDO／REDO（Ctrl+Z／Ctrl+Y）
 - トラック: ヘッダーのドラッグで並べ替え、フォルダ（開閉、M／S、格納）、トラック色の変更、トラックの削除（確認あり）、複製、WAV／AIFF のドロップ取り込み
 - ミキサー: トラック・FX・マスターのストリップ（INSERT／SEND／コントロール）、フェーダー（+6 dB まで）、パン、M／S、ステレオメーター（ピークホールド）、値のダブルクリック入力、FX チャンネル（追加・名前変更・削除、センド、FX ソロ）、Shift／Ctrl クリックでのまとめて操作、ミキサーの高さ変更とたたむ／開く、ヘッダーメニューの「ミキサーに表示」
-- ボリュームオートメーション: トラックとマスターの [A]（+12 dB 〜 -∞、点の追加・移動・削除・値の入力、Alt ドラッグで曲線、「直線に戻す」）
+- ボリュームオートメーション: トラックとマスターの [A]（+12 dB 〜 -∞、点の追加・移動・削除・値の入力、Alt ドラッグで曲線、「直線に戻す」、複数選択、まとめて移動、Ctrl+C／Ctrl+V で別のトラックへもコピー）
 - コードトラック: ルーラーの下のコード名の行（「＋」→「コードトラックを追加」、1 プロジェクトに 1 つ）。ルーラーの拍の番号
 - プラグイン（VST3 エフェクト）: 起動時に別プロセスで検出してキャッシュ（`%APPDATA%\MyDAW\vst3-scan-cache.json`）、INSERT／POST の「＋」で挿入、● で ON／OFF（OFF でも遅延をそろえたまま切り替え）、× で削除、ドラッグで並べ替え（別のチャンネルへは設定ごとコピー）、名前のクリックでプラグイン画面（専用画面がなければ汎用画面）、遅延補正、プロジェクトへの状態の保存。この PC で使えないプラグイン（Mac の AU など）は赤字で表示し、理由をツールチップに出します
 - 内蔵エフェクト: MyReverb、MyDelay、MyChorusPan、MyChannelStrip、MyDeEsser、MyMaximizer（INSERT／POST の「＋」から挿入。MyMaximizer は CLASSIC／MODERN の 2 モード。Mac 版と同じ専用画面。Mac 版で保存した設定をそのまま読み書き）

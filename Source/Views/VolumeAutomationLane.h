@@ -4,9 +4,11 @@
 // The [A] line of a lane (VolumeAutomationViews.swift): the dB scale, the blue
 // line through the dots (flat before the first and after the last) and the
 // dots. Pressing on the line adds a dot there (with the grid snap) and drags
-// it; a dot can be dragged (kept between its neighbours); the bottom two
+// it. A click selects a dot (Shift adds or takes out) and a drag moves every
+// selected dot with it, on other lanes too (kept between the dots that are not
+// selected); the bottom two
 // pixels mean silence; the value is shown while dragging. Right-click on a dot:
-// "Enter Value…" and "Delete". Alt-dragging the line up or down bends the
+// "Enter Value…", "Copy", "Paste at Playhead" and "Delete". Alt-dragging the line up or down bends the
 // segment under the mouse (V5.0); right-click on a curved segment: "Straighten
 // Curve". A drag is one undo step with the clips.
 //
@@ -60,6 +62,7 @@ private:
     Geometry dragGeometry;
     double startTime = 0.0, startLevel = 0.0;
     bool started = false, waitingForMove = false;
+    bool pressedSelected = false;   // on a dot already selected: without a drag, it alone stays so
     std::optional<std::pair<juce::String, double>> bendStart;   // Alt-drag: the segment's first dot and its curve
     std::optional<std::pair<juce::Point<float>, juce::String>> label;
 

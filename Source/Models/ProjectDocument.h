@@ -1,7 +1,7 @@
 // MyDAW for Windows — Copyright (C) 2026 ToshiSoftware
 // SPDX-License-Identifier: AGPL-3.0-only
 //
-// The .mydaw file (JSON, version 7). Mirrors ../MyDAW/Sources/Models/
+// The .mydaw file (JSON, version 8). Mirrors ../MyDAW/Sources/Models/
 // ProjectDocument.swift and the Codable types it contains: the same keys,
 // the same defaults for absent keys, the same clamping on reading, and the
 // same rules for what makes a file unreadable. A project saved here opens in
@@ -108,6 +108,9 @@ struct ClipDocument
     double fadeOutDuration = 0.0;
     FadeCurve fadeInCurve;
     FadeCurve fadeOutCurve;
+    /** The number of the take a clip on a track was copied or moved from, shown on
+        the clip. Absent for clips in takes and all others (V5.2). */
+    std::optional<int> sourceTakeNumber;
     juce::String filePath;           // relative to the project folder, "/" separators
 };
 
@@ -157,9 +160,11 @@ struct ExportSettings
 struct TrackDocument
 {
     static constexpr double defaultTrackHeight = 170.0;
+    static constexpr double defaultTakeHeight = 85.0;
+    double defaultHeight() const { return kind == "take" ? defaultTakeHeight : defaultTrackHeight; }
 
     juce::String id;
-    juce::String kind = "audio";     // audio, instrument, instrumentOutput, bus
+    juce::String kind = "audio";     // audio, instrument, instrumentOutput, bus, take (Takes.h)
     juce::String name;
     juce::String channelMode = "Stereo";   // Mono, Stereo
     juce::int64 inputChannelIndex = 0;
@@ -184,6 +189,10 @@ struct TrackDocument
     bool areOutputChannelsHidden = false;
     bool isVolumeAutomationEnabled = false;
     std::vector<VolumeAutomationPoint> volumeAutomation;
+    /** An audio track's takes are shown (V5.2). */
+    bool areTakesShown = false;
+    /** In the file only: the number of the take whose R is on (Takes::forSaving). */
+    std::optional<int> armedTakeNumber;
 };
 
 struct TrackFolderDocument
@@ -231,7 +240,7 @@ struct SongRangeDocument
 
 struct ProjectDocument
 {
-    static constexpr int currentVersion = 7;
+    static constexpr int currentVersion = 8;
 
     int version = currentVersion;    // as read; always written as currentVersion
     double pixelsPerSecond = 80.0;

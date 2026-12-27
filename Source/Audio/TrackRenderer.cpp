@@ -4,6 +4,7 @@
 #include "TrackRenderer.h"
 #include "../Models/ProjectState.h"
 
+#include <algorithm>
 #include <cmath>
 
 namespace mydaw
@@ -75,8 +76,8 @@ TrackPlaybackPlan TrackPlaybackPlan::make (const TrackDocument& track, const juc
 // MARK: - Clip reader
 
 /** Reads a file as stereo at the output rate, converting the rate when the
-    file has another one. Used by the streamer thread only. */
-class TrackRenderer::ClipReader
+    file has another one. Used by one thread at a time. */
+class ClipReader
 {
 public:
     static std::unique_ptr<ClipReader> open (const juce::File& file, double outputRate)
@@ -88,6 +89,7 @@ public:
     }
 
     int lastUsed = 0;
+    bool isMono() const { return reader->numChannels == 1; }
 
     /** Fills count frames from output-rate position; returns how many were filled. */
     int read (juce::int64 position, int count, float* left, float* right)
@@ -158,6 +160,112 @@ private:
     juce::int64 sourcePosition = 0;
     juce::int64 nextOutputFrame = std::numeric_limits<juce::int64>::min();
 };
+
+// MARK: - Mixing
+
+void TrackPlaybackPlan::mix (juce::int64 blockStart, int count, double rate, float* left, float* right,
+                             float* scratchLeft, float* scratchRight,
+                             const std::function<ClipReader* (const juce::File&)>& reader) const
+{
+    juce::FloatVectorOperations::clear (left, count);
+    juce::FloatVectorOperations::clear (right, count);
+    const auto blockEnd = blockStart + count;
+    for (const auto& clip : clips)
+    {
+        const auto offset = framesFor (clip.sourceStartTime - clip.startTime, rate);
+        for (const auto& piece : clip.pieces)
+        {
+            const auto start = std::max (framesFor (piece.start, rate), blockStart);
+            const auto end = std::min (framesFor (piece.end, rate), blockEnd);
+            if (end <= start)
+                continue;
+            auto* r = reader (clip.file);
+            if (r == nullptr)
+                continue;
+            const auto filled = r->read (start + offset, (int) (end - start), scratchLeft, scratchRight);
+            const auto destination = (int) (start - blockStart);
+            for (int i = 0; i < filled; ++i)
+            {
+                auto g = clip.gain;
+                if (piece.isShaped && clip.envelope)
+                    g *= clip.envelope->gain ((double) (start + i) / rate);
+                left[destination + i] += scratchLeft[i] * (float) g;
+                right[destination + i] += scratchRight[i] * (float) g;
+            }
+        }
+    }
+}
+
+const TrackPlaybackPlan::Clip* TrackPlaybackPlan::untouchedClip (double start, double end, double tolerance) const
+{
+    const Clip* found = nullptr;
+    for (const auto& clip : clips)
+        for (const auto& piece : clip.pieces)
+        {
+            if (! (piece.end > start + tolerance && piece.start < end - tolerance))
+                continue;
+            if (found != nullptr || piece.isShaped || clip.gain != 1.0
+                || piece.start > start + tolerance || piece.end < end - tolerance)
+                return nullptr;
+            found = &clip;
+        }
+    return found;
+}
+
+juce::Result TrackPlaybackPlan::write (double start, double end, double rate, const juce::File& destination) const
+{
+    // Opened beforehand: playback skips a file it cannot read, but here that
+    // would leave silence in the new file unnoticed.
+    std::map<juce::String, std::unique_ptr<ClipReader>> readers;
+    bool isMono = true;
+    for (const auto& clip : clips)
+    {
+        const auto key = clip.file.getFullPathName();
+        if (readers.count (key) != 0
+            || std::none_of (clip.pieces.begin(), clip.pieces.end(), [&] (const Piece& p) { return p.end > start && p.start < end; }))
+            continue;
+        auto reader = ClipReader::open (clip.file, rate);
+        if (reader == nullptr)
+            return juce::Result::fail (key);
+        isMono = isMono && reader->isMono();
+        readers[key] = std::move (reader);
+    }
+
+    destination.deleteFile();
+    std::unique_ptr<juce::OutputStream> stream (destination.createOutputStream());
+    if (stream == nullptr)
+        return juce::Result::fail (destination.getFullPathName());
+    const int channels = isMono ? 1 : 2;
+    auto writer = juce::WavAudioFormat().createWriterFor (stream, juce::AudioFormatWriterOptions()
+                                                                      .withSampleRate (rate)
+                                                                      .withNumChannels (channels)
+                                                                      .withBitsPerSample (32)
+                                                                      .withSampleFormat (juce::AudioFormatWriterOptions::SampleFormat::floatingPoint));
+    if (writer == nullptr)
+        return juce::Result::fail (destination.getFullPathName());
+
+    constexpr int blockFrames = TrackRenderer::blockFrames;
+    juce::AudioBuffer<float> mixed (2, blockFrames), scratch (2, blockFrames);
+    auto position = framesFor (start, rate);
+    // One frame more than the range, so that rounding never leaves the file
+    // shorter than the clip that uses it.
+    const auto last = framesFor (end, rate) + 1;
+    while (position < last)
+    {
+        const auto count = (int) std::min<juce::int64> (blockFrames, last - position);
+        mix (position, count, rate, mixed.getWritePointer (0), mixed.getWritePointer (1),
+             scratch.getWritePointer (0), scratch.getWritePointer (1), [&] (const juce::File& file) -> ClipReader*
+             {
+                 const auto it = readers.find (file.getFullPathName());
+                 return it == readers.end() ? nullptr : it->second.get();
+             });
+        juce::AudioBuffer<float> out (mixed.getArrayOfWritePointers(), channels, count);
+        if (! writer->writeFromAudioSampleBuffer (out, 0, count))
+            return juce::Result::fail (destination.getFullPathName());
+        position += count;
+    }
+    return writer->flush() ? juce::Result::ok() : juce::Result::fail (destination.getFullPathName());
+}
 
 // MARK: - Renderer
 
@@ -397,45 +505,21 @@ void TrackRenderer::writeBlock (juce::int64 block, int slotIndex, const TrackPla
     sequences[s].store (sequence + 1, std::memory_order_release);
     std::atomic_thread_fence (std::memory_order_seq_cst);
 
-    auto* outLeft = leftData + s * blockFrames;
-    auto* outRight = rightData + s * blockFrames;
-    juce::FloatVectorOperations::clear (outLeft, blockFrames);
-    juce::FloatVectorOperations::clear (outRight, blockFrames);
-    const auto blockStart = block << blockShift;
-    const auto blockEnd = blockStart + blockFrames;
-
-    for (const auto& clip : p.clips)
-    {
-        const auto offset = framesFor (clip.sourceStartTime - clip.startTime, rate);
-        for (const auto& piece : clip.pieces)
-        {
-            const auto start = std::max (framesFor (piece.start, rate), blockStart);
-            const auto end = std::min (framesFor (piece.end, rate), blockEnd);
-            if (end <= start)
-                continue;
-            auto* r = reader (clip.file);
-            if (r == nullptr)
-                continue;
-            r->lastUsed = blockCounter;
-            const auto filled = r->read (start + offset, (int) (end - start), scratchLeft, scratchRight);
-            const auto destination = (int) (start - blockStart);
-            for (int i = 0; i < filled; ++i)
-            {
-                auto g = clip.gain;
-                if (piece.isShaped && clip.envelope)
-                    g *= clip.envelope->gain ((double) (start + i) / rate);
-                outLeft[destination + i] += scratchLeft[i] * (float) g;
-                outRight[destination + i] += scratchRight[i] * (float) g;
-            }
-        }
-    }
+    p.mix (block << blockShift, blockFrames, rate, leftData + s * blockFrames, rightData + s * blockFrames,
+           scratchLeft, scratchRight, [this] (const juce::File& file)
+           {
+               auto* r = reader (file);
+               if (r != nullptr)
+                   r->lastUsed = blockCounter;
+               return r;
+           });
 
     std::atomic_thread_fence (std::memory_order_seq_cst);
     blockIDs[s].store (block, std::memory_order_release);
     sequences[s].store (sequence + 2, std::memory_order_release);
 }
 
-TrackRenderer::ClipReader* TrackRenderer::reader (const juce::File& file)
+ClipReader* TrackRenderer::reader (const juce::File& file)
 {
     const auto key = file.getFullPathName();
     if (auto it = readers.find (key); it != readers.end())

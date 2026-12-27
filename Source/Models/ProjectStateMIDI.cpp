@@ -13,6 +13,7 @@
 #include "PianoRollController.h"
 #include "AppSettings.h"
 #include "ClipEditing.h"
+#include "ClipLayering.h"
 #include "Localization.h"
 #include "MIDITiming.h"
 #include "StandardMIDIFile.h"
@@ -474,6 +475,7 @@ void ProjectState::beginMIDIClipDrag (bool copy)
 {
     beginClipEdit();
     midiDragStarts.clear();
+    dragCopyIDs.clear();
     const auto selected = selectedMIDIClips();
     for (const auto& [trackID, clipID] : selected)
         midiDragStarts.emplace (clipID, midiClip (trackID, clipID)->startTick);
@@ -485,6 +487,7 @@ void ProjectState::beginMIDIClipDrag (bool copy)
         auto& clips = track (trackID)->midiClips;
         const auto index = indexOf (clips, clipID);
         auto stay = duplicateClip (clips[index], clips[index].startTick);
+        dragCopyIDs.insert (stay.id);
         clips.insert (clips.begin() + (std::ptrdiff_t) index, stay);
     }
 }
@@ -507,6 +510,10 @@ void ProjectState::updateMIDIClipDrag (juce::int64 deltaTicks)
 
 void ProjectState::endMIDIClipDrag (int trackDelta)
 {
+    bool isMoved = false;
+    for (const auto& [trackID, clipID] : selectedMIDIClips())
+        if (auto it = midiDragStarts.find (clipID); it != midiDragStarts.end() && it->second != midiClip (trackID, clipID)->startTick)
+            isMoved = true;
     if (trackDelta != 0)
     {
         std::vector<juce::String> lanes;
@@ -529,6 +536,7 @@ void ProjectState::endMIDIClipDrag (int trackDelta)
         }
         if (possible)
         {
+            isMoved = isMoved || ! moves.empty();
             std::vector<std::pair<juce::String, MIDIClipDocument>> removed;
             for (const auto& m : moves)
             {
@@ -549,7 +557,14 @@ void ProjectState::endMIDIClipDrag (int trackDelta)
                 doc.selectedTrackId = moves.front().to;
         }
     }
+    // As for audio clips: no copy exactly under its original.
+    if (! isMoved && ! dragCopyIDs.empty())
+        for (auto& t : doc.tracks)
+            t.midiClips.erase (std::remove_if (t.midiClips.begin(), t.midiClips.end(),
+                                               [this] (const MIDIClipDocument& c) { return dragCopyIDs.count (c.id) > 0; }),
+                               t.midiClips.end());
     midiDragStarts.clear();
+    dragCopyIDs.clear();
     endClipEdit();
 }
 
@@ -700,6 +715,37 @@ void ProjectState::deleteMIDIClips (const juce::String& trackID, const juce::Str
     beginClipEdit();
     removeSelectedMIDIClips();
     endClipEdit();
+}
+
+bool ProjectState::canBringMIDIClipsToTop (const juce::String& clipID) const
+{
+    // Asked for a menu, whose clip is already selected.
+    for (const auto& t : doc.tracks)
+    {
+        auto targets = selectedClipIDs (t.id);
+        targets.insert (clipID);
+        if (auto clips = t.midiClips; ClipLayering::raiseClips (clips, targets, clipID))
+            return true;
+    }
+    return false;
+}
+
+void ProjectState::bringMIDIClipsToTop (const juce::String& trackID, const juce::String& clipID)
+{
+    if (isEditLocked() || midiMenuTargets (trackID, clipID).empty() || ! canBringMIDIClipsToTop (clipID))
+        return;
+    beginClipEdit();
+    for (auto& t : doc.tracks)
+        ClipLayering::raiseClips (t.midiClips, selectedClipIDs (t.id), clipID);
+    endClipEdit();
+}
+
+void ProjectState::bringHiddenMIDIClipToTop (const juce::String& trackID, const juce::String& clipID)
+{
+    if (isEditLocked() || midiClip (trackID, clipID) == nullptr)
+        return;
+    selectClip (trackID, clipID);
+    bringMIDIClipsToTop (trackID, clipID);
 }
 
 void ProjectState::removeSelectedMIDIClips()

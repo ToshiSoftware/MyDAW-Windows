@@ -50,7 +50,7 @@ pre { background: #f3f5f7; padding: 8px 12px; border-radius: 4px; font-size: 9.5
 <div class="cover">
   <h1>MyDAW for Windows Operation Manual</h1>
   <div class="sub">From your first recording to editing, mixing and exporting</div>
-  <div><span class="ver">Version 5.1</span></div>
+  <div><span class="ver">Version 5.2</span></div>
   <div class="box">
     MyDAW is software (a DAW) for recording sound from a microphone or audio interface and for playing back, editing and mixing many tracks together. This manual describes the Windows version. Projects are shared with the Mac version: a project made on either one opens on the other.<br>
     This manual follows the order in which you actually work, so that even first-time DAW users will not get lost. Start by reading chapters 2 to 5 in order while you record your first song.<br>
@@ -324,6 +324,7 @@ pre { background: #f3f5f7; padding: 8px 12px; border-radius: 4px; font-size: 9.5
 <li><span class="key">Ctrl+X</span> (cut), <span class="key">Ctrl+C</span> (copy): take the selected clips (or, with a range selected, the audio in the range).</li>
 <li><span class="key">Ctrl+V</span> (paste): pastes at the <b>playhead</b>. Material copied from several tracks keeps its layout, with its top track landing on the <b>selected track</b>.</li>
 <li><span class="key">Alt</span>-drag a clip: leaves a copy in place while you move it (applies to every selected clip).</li>
+<li><span class="key">Shift</span>-drag a clip: moves it to a track above or below without changing its time. Hold <span class="key">Alt</span> as well to copy.</li>
 <li>Cut / Copy / Paste at Playhead are also in the right-click menu.</li>
 </ul>
 <div class="note"><b>While typing a name</b>When you are typing in a text field (such as a track name), <span class="key">Ctrl+X</span>, <span class="key">Ctrl+C</span>, <span class="key">Ctrl+V</span> and <span class="key">Ctrl+A</span> edit the text instead.</div>
@@ -342,7 +343,7 @@ pre { background: #f3f5f7; padding: 8px 12px; border-radius: 4px; font-size: 9.5
 <li><b>Duplicate Recording</b>: copies the selected clips as one block whose start lands on the playhead (spacing and tracks kept). The copies become the selection.</li>
 <li><b>Split at Cursor</b>: splits the clips the playhead is inside in two. Unavailable when the playhead is inside none of them.</li>
 <li><b>Bring This Clip to Top</b>: puts the clip you right-clicked above the others. Where clips overlap, the top one plays (chapter 7, “Clip layers”). Unavailable when it is already on top.</li>
-<li><b>Bring Hidden Clip to Top</b>: shown only when a clip lies completely hidden under the one you right-clicked. Choose it from the list (file name and start position) to put it on top.</li>
+<li><b>Bring Hidden Clip to Top</b>: shown only when a clip lies completely hidden under the one you right-clicked. Choose it from the list (“[number] file name” and start position) to put it on top.</li>
 <li><b>Delete Recording</b>: deletes it.</li>
 </ul>
 
@@ -374,6 +375,7 @@ pre { background: #f3f5f7; padding: 8px 12px; border-radius: 4px; font-size: 9.5
 <h3>Clip layers (which clip is on top)</h3>
 <ul>
 <li>At first the layer order is <b>the order in which clips were added to the track</b>: the later a clip was recorded, the higher it is. After a split, the right part is on top.</li>
+<li>Each clip shows a small number at its top left for its layer order, counted through the whole track: <b>1 is the bottom, and higher layers have higher numbers</b>.</li>
 <li>To change it, right-click the clip you want on top and choose <b>Bring This Clip to Top</b>. The crossfade lies at the edge of the clip that is on top. For example, where the end of one clip overlaps the start of the next, the change comes at the end of the overlap with the first clip on top, and at its start with the second on top.</li>
 <li>With several clips selected, they all move up together and the one you right-clicked ends on top.</li>
 <li>When clips newly overlap because you moved one, extended an edge or changed the order, a join without a fade automatically gets a 10 ms fade. Existing fades are not changed.</li>
@@ -381,6 +383,54 @@ pre { background: #f3f5f7; padding: 8px 12px; border-radius: 4px; font-size: 9.5
 <li>Clips made with <b>Duplicate Recording</b> or paste (<span class="key">Ctrl+V</span>), and clips moved to another track, are placed on <b>top</b> of that track.</li>
 <li>With <span class="key">Alt</span>-drag, the copy left behind sits directly below the clip you moved.</li>
 </ul>
+
+<h3>Using takes (record several versions and join the best parts)</h3>
+<p>You can record several performances on one track and collect the best parts on the track. Each version is called a “take”. Takes are available on audio tracks.</p>
+<figure><img src="images/takes-idea.svg" alt="Collecting the best parts of the takes"><figcaption>Figure 7-2 Choosing the best parts of the takes and collecting them on the track</figcaption></figure>
+
+<h4>The takes on screen</h4>
+<figure><img src="images/takes-screen.svg" alt="Takes on screen"><figcaption>Figure 7-3 A track with its takes below it</figcaption></figure>
+<table>
+<tr><td class="n">1</td><td><b>TAKE</b>: turn it on and takes appear below the track.</td></tr>
+<tr><td class="n">2</td><td><b>▼ / ▶</b>: hides or shows the takes. Hiding them turns their S off.</td></tr>
+<tr><td class="n">3</td><td><b>＋</b>: adds a take (up to 99).</td></tr>
+<tr><td class="n">4</td><td><b>R</b>: records into this take. Only one can be on.</td></tr>
+<tr><td class="n">5</td><td><b>S</b>: plays this take instead of the track. Only one can be on.</td></tr>
+<tr><td class="n">6</td><td><b>↑</b>: copies the selected range to the track.</td></tr>
+<tr><td class="n">7</td><td><b>✕</b>: deletes the take. The last one cannot be deleted. Deleting cannot be undone with <span class="key">Ctrl+Z</span>.</td></tr>
+<tr><td class="n">8</td><td><b>Upper half</b>: edit clips as usual (moving, fades, volume and so on). The pointer is a hand.</td></tr>
+<tr><td class="n">9</td><td><b>Lower half</b>: drag to select a range. Click to clear the selection.</td></tr>
+<tr><td class="n">10</td><td><b>Selected range</b>: shown in inverted colours.</td></tr>
+<tr><td class="n">11</td><td><b>Clip copied to the track</b>: shows the number of the take it came from (left out when the clip is too narrow).</td></tr>
+</table>
+
+<h4>Recording</h4>
+<ol class="steps">
+<li>Press <span class="btn">TAKE</span> (1 in Figure 7-3), then <b>Turn On</b> in the message. TAKE 01 and TAKE 02 appear. Clips that were on the track move to TAKE 01, and the track becomes empty.</li>
+<li>Press <b>R</b> (4 in Figure 7-3) on the take you want to record and record as usual. Punch-in and rollback work too.</li>
+<li>When the recording ends, <b>S</b> of that take turns on by itself, so you can play it back at once.</li>
+<li>Press R on the next take and record again.</li>
+</ol>
+
+<h4>Comparing</h4>
+<p>Press <b>S</b> (5 in Figure 7-3) on the take you want to hear. You can switch while playing. Every take plays through the track's effects and volume.</p>
+<figure><img src="images/takes-listen.svg" alt="S of the takes and what you hear"><figcaption>Figure 7-4 S on or off, and what you hear</figcaption></figure>
+
+<h4>Collecting the best parts on the track</h4>
+<ol class="steps">
+<li>Drag over the <b>lower half</b> (9 in Figure 7-3) of a take to select the range you want.</li>
+<li>Press <b>↑</b> (6 in Figure 7-3), or right-click the range and choose <b>Copy to Track</b>. The range becomes one clip at the same position on the track.</li>
+<li>Do the same for the other parts, choosing the best take for each.</li>
+<li>Turn S off on every take and listen to the finished track.</li>
+</ol>
+<ul>
+<li>A copied clip is separate from the take: editing it does not change the take.</li>
+<li>If you changed the volume or fades in the take, the result is copied. Silence in the range is copied too, and the new clip lies on top of the clips already on the track.</li>
+<li>You can also drag clips up or down to another take or track. While you hold <span class="key">Shift</span>, their time does not change.</li>
+</ul>
+<div class="note"><b>TAKE cannot be turned off again</b>Turning it on cannot be reversed, and it clears the undo (<span class="key">Ctrl+Z</span>) history. To keep the track as it was, duplicate it or save the project under another name first.</div>
+<div class="note"><b>Before exporting</b>An export contains what you hear. If S is on for a take, that take is exported instead of the track.</div>
+<div class="note"><b>In MyDAW 5.1 or earlier</b>Takes appear as ordinary, muted tracks. Even if you save there, they are takes again when you open the project in a newer version.</div>
 
 <h2 class="chapter" id="ch8">8. Recording through effects (input monitoring)</h2>
 <p>Use this, for example, to hear your guitar through an amp simulator while recording.</p>
@@ -455,6 +505,9 @@ pre { background: #f3f5f7; padding: 8px 12px; border-radius: 4px; font-size: 9.5
 <li>Drag a dot to set the level (up and down) and the position (left and right). The dB value is shown while you drag. With snap on, the position follows the grid.</li>
 </ol>
 <ul>
+<li>Several dots can be moved together. Click a dot to select it (it turns white); <span class="key">Shift</span>-click to add a dot to the selection or take it out. You can also drag a box around dots from an empty part of the lane. For dots over clips, hold <span class="key">Ctrl</span> and drag to select a time range. Drag any selected dot and all of them move by the same amount, on other tracks too. They cannot pass a dot that is not selected. A dot at -∞ stays at -∞ unless it is the one you drag. MASTER dots work the same way.</li>
+<li>Press <span class="key">Ctrl+C</span> to copy the selected dots and <span class="key">Ctrl+V</span> to paste them at the playhead (<span class="key">Ctrl+X</span> cuts; Copy and Paste are in a dot's right-click menu too). The first dot lands on the playhead, and the spacing and levels stay the same. Dots already in that stretch of time are replaced. To paste on another track, copy, click that track's header to select it, then press <span class="key">Ctrl+V</span>. For MASTER, click the MASTER row (its name is shown reversed). Nothing is pasted where <b>A</b> is off. If clips, or a time range with audio in it, are selected as well, <span class="key">Ctrl+C</span> copies the audio; to copy only the dots, right-click a selected dot and choose <b>Copy</b>.</li>
+<li>Press <span class="key">Delete</span> to delete the selected dots. If clips or a time range are selected as well, the clips are deleted instead; to delete only the dots, right-click a selected dot and choose <b>Delete Selected Points</b>.</li>
 <li>Right-click a dot for <b>Enter Value…</b> (+12 dB down to -∞) and <b>Delete</b>.</li>
 <li>The line between two dots can be curved. Hold <span class="key">Alt</span> and drag the line up or down to bend it (the amount is shown while you drag, such as "Curve +35 %"). Drag up for a fade-in that rises quickly, down for a fade-out that drops quickly. Right-click a curved line and choose <b>Straighten Curve</b> to make it straight again. Adding a dot on a curve keeps its shape.</li>
 <li>The display next to <b>A</b> shows the level at the playhead.</li>
@@ -806,7 +859,8 @@ pre { background: #f3f5f7; padding: 8px 12px; border-radius: 4px; font-size: 9.5
 <tr><td>Move</td><td>Drag (on beats while snap is on). Drag up or down to move it to another instrument track.</td></tr>
 <tr><td>Copy</td><td><span class="key">Alt</span>-drag, or <span class="key">Ctrl+C</span> then <span class="key">Ctrl+V</span> (at the playhead).</td></tr>
 <tr><td>Trim</td><td>Drag the clip's left or right edge. Hidden notes do not play, and come back when the edge is moved back.</td></tr>
-<tr><td>Right-click menu</td><td>Mute Clip / Unmute Clip, Duplicate Clip (at the playhead), Split at Cursor, <b>Merge Clips</b>, Delete Clip, cut, copy and paste.</td></tr>
+<tr><td>Right-click menu</td><td>Mute Clip / Unmute Clip, Duplicate Clip (at the playhead), Split at Cursor, <b>Merge Clips</b>, <b>Bring This Clip to Top</b>, Delete Clip, cut, copy and paste.</td></tr>
+<tr><td>Change the layer order</td><td>Each clip shows its layer number at the top left, counted through the whole track (1 is the bottom). Right-click and choose <b>Bring This Clip to Top</b> or <b>Bring Hidden Clip to Top</b>. Overlapping MIDI clips all play, so this only changes which one is drawn and clicked first.</td></tr>
 <tr><td>Merge clips</td><td>Select two or more clips on one track, right-click and choose <b>Merge Clips</b>: they become one clip that plays the same.</td></tr>
 <tr><td>Delete</td><td><span class="key">Delete</span></td></tr>
 <tr><td>Open in the piano roll</td><td>Double-click a selected clip</td></tr>
@@ -1104,6 +1158,7 @@ pre { background: #f3f5f7; padding: 8px 12px; border-radius: 4px; font-size: 9.5
 <ul>
 <li>"Make an audio track called Audio 1 and put test.wav from the Desktop at bar 9."</li>
 <li>"Set the tempo to 100 and the time signature to 3/4."</li>
+<li>"Copy bars 9 to 13 of take 2 of Vocal to the track."</li>
 <li>"Write C, Am, F, G on the chord track, one bar each from bar 1."</li>
 <li>"Put four bars of C major chords on MIDI 1." / "Quantize the selected MIDI clip to sixteenth notes."</li>
 <li>"Insert MyChannelStrip on Vocal and show me its parameters."</li>
@@ -1203,6 +1258,8 @@ gemini mcp list</pre>
 <tr><td>Drag (empty spot) / <span class="key">Shift</span>-drag</td><td>Marquee select / add with a marquee</td></tr>
 <tr><td><span class="key">Ctrl</span>-drag (tracks)</td><td>Select a time range</td></tr>
 <tr><td><span class="key">Alt</span>-drag (clip)</td><td>Duplicate while moving</td></tr>
+<tr><td><span class="key">Shift</span>-drag (clip)</td><td>Move to a track above or below without changing the time (with <span class="key">Alt</span>: copy)</td></tr>
+<tr><td>Drag (lower half of a take)</td><td>Select a range in the take</td></tr>
 <tr><td>Double-click (fade diamond)</td><td>Reset the fade shape to Auto</td></tr>
 <tr><td>Mouse wheel over the ruler / <span class="key">Ctrl</span> + mouse wheel / pinch</td><td>Horizontal zoom</td></tr>
 <tr><td><span class="key">Alt</span> + mouse wheel</td><td>Track height</td></tr>
@@ -1259,6 +1316,7 @@ gemini mcp list</pre>
 <tr><td>Track</td><td>A lane that records and plays one instrument or part.</td></tr>
 <tr><td>Clip</td><td>One recorded piece of audio that you can move and edit.</td></tr>
 <tr><td>Record arm</td><td>Making a track ready to record with its R button.</td></tr>
+<tr><td>Take</td><td>One of several performances recorded on the same track. The best parts can be collected on the track.</td></tr>
 <tr><td>Punch in/out</td><td>Re-recording only a chosen range.</td></tr>
 <tr><td>Crossfade</td><td>Joining two sounds by fading one out while fading the other in.</td></tr>
 <tr><td>Fade curve</td><td>The shape in which the level changes during a fade: linear, equal power, bowed up, sagging, and so on.</td></tr>

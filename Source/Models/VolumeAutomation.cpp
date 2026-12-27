@@ -2,6 +2,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 #include "VolumeAutomation.h"
+#include "ClipEditing.h"
+
+#include <limits>
 
 #include <cmath>
 
@@ -130,5 +133,56 @@ std::pair<double, double> splitCurve (double curve, double fraction) noexcept
 {
     fraction = std::min (1.0, std::max (0.0, fraction));
     return { curve * fraction, curve * (1.0 - fraction) };
+}
+double groupTimeOffset (double offset, const std::set<juce::String>& ids,
+                        const std::vector<const std::vector<VolumeAutomationPoint>*>& lines, double spacing)
+{
+    double earliest = -std::numeric_limits<double>::infinity(), latest = std::numeric_limits<double>::infinity();
+    for (const auto* line : lines)
+    {
+        const auto& points = *line;
+        for (size_t i = 0; i < points.size(); ++i)
+        {
+            if (ids.count (points[i].id) == 0)
+                continue;
+            if (i == 0)
+                earliest = std::max (earliest, -points[i].time);
+            else if (ids.count (points[i - 1].id) == 0)
+                earliest = std::max (earliest, points[i - 1].time + spacing - points[i].time);
+            if (i + 1 < points.size() && ids.count (points[i + 1].id) == 0)
+                latest = std::min (latest, points[i + 1].time - spacing - points[i].time);
+        }
+    }
+    // Dots already closer than the spacing must not be pushed apart.
+    return std::min (std::max (0.0, latest), std::max (std::min (0.0, earliest), offset));
+}
+
+std::vector<VolumeAutomationPoint> copies (const std::set<juce::String>& ids, const std::vector<VolumeAutomationPoint>& points)
+{
+    std::vector<VolumeAutomationPoint> result;
+    for (size_t i = 0; i < points.size(); ++i)
+    {
+        if (ids.count (points[i].id) == 0)
+            continue;
+        const bool leadsToCopy = i + 1 < points.size() && ids.count (points[i + 1].id) > 0;
+        result.push_back ({ ClipEdit::newID(), points[i].time, points[i].level, leadsToCopy ? points[i].curve : 0.0 });
+    }
+    return result;
+}
+
+std::vector<VolumeAutomationPoint> lineReplacedBy (const std::vector<VolumeAutomationPoint>& points,
+                                                   const std::vector<VolumeAutomationPoint>& copies, double spacing)
+{
+    if (copies.empty())
+        return points;
+    std::vector<VolumeAutomationPoint> result;
+    for (const auto& p : points)
+        if (p.time <= copies.front().time - spacing)
+            result.push_back (p);
+    result.insert (result.end(), copies.begin(), copies.end());
+    for (const auto& p : points)
+        if (p.time >= copies.back().time + spacing)
+            result.push_back (p);
+    return result;
 }
 } // namespace mydaw::VolumeAutomationScale

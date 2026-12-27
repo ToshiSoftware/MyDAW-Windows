@@ -5,6 +5,7 @@
 #include "../Models/Audibility.h"
 #include "../Models/ProjectState.h"
 #include "../Models/RecordingFileName.h"
+#include "../Models/Takes.h"
 #include "../Models/VolumeAutomation.h"
 #include "../Models/Vst3Preset.h"
 
@@ -140,6 +141,8 @@ void AudioEngine::syncTracks (const ProjectDocument& doc, const juce::File& proj
     std::map<juce::String, std::shared_ptr<Channel>> next;
     for (const auto& track : doc.tracks)
     {
+        if (Takes::isTake (track))
+            continue;   // no channel: a take only holds clips for its track
         const auto source = track.kind == "audio" ? Source::clips
                           : track.kind == "instrument" ? Source::instrument
                           : track.kind == "instrumentOutput" ? Source::instrumentOutput
@@ -166,10 +169,11 @@ void AudioEngine::syncTracks (const ProjectDocument& doc, const juce::File& proj
         channel->outputBus = (int) juce::jlimit<juce::int64> (0, 255, track.outputBus);
         if (channel->renderer != nullptr)
         {
-            const auto key = planKey (track, projectFolder);
+            const auto& played = Takes::playedTrack (doc, track);
+            const auto key = planKey (played, projectFolder);
             if (key != channel->planKey)
             {
-                channel->plan = TrackPlaybackPlan::make (track, projectFolder);
+                channel->plan = TrackPlaybackPlan::make (played, projectFolder);
                 channel->planKey = key;
                 channel->renderer->setPlan (channel->plan);
             }
@@ -1454,7 +1458,7 @@ void AudioEngine::setRecordingMuted (const std::set<juce::String>& trackIDs)
             r->setMuted (trackIDs.count (id) != 0);
 }
 
-std::unique_ptr<AudioEngine::RecordSession> AudioEngine::createSession (const ProjectDocument&,
+std::unique_ptr<AudioEngine::RecordSession> AudioEngine::createSession (const ProjectDocument& doc,
                                                                         const std::vector<const TrackDocument*>& armed,
                                                                         const juce::File& folder)
 {
@@ -1469,7 +1473,9 @@ std::unique_ptr<AudioEngine::RecordSession> AudioEngine::createSession (const Pr
     {
         auto take = std::make_unique<RecordSession::Take>();
         take->trackID = track->id;
-        take->file = RecordingFileName::nextFileForTrack (folder, track->name);
+        // The armed take of a track in take mode, else the track itself.
+        const auto* armedTake = Takes::armedTake (doc, track->id);
+        take->file = RecordingFileName::nextFileForTrack (folder, Takes::recordingName (doc, armedTake != nullptr ? *armedTake : *track));
         int first = (int) track->inputChannelIndex;
         if (first < 0 || first >= inputs)
             first = 0;

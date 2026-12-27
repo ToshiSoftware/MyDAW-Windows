@@ -208,6 +208,8 @@ ClipDocument readClip (const Reader& r, const juce::var& v)
     c.fadeOutDuration = std::max (0.0, r.optionalDouble (v, "fadeOutDuration").value_or (0.0));
     c.fadeInCurve = readFadeCurve (Reader::get (v, "fadeInCurve"));
     c.fadeOutCurve = readFadeCurve (Reader::get (v, "fadeOutCurve"));
+    if (const auto take = Reader::get (v, "sourceTakeNumber"); take.isInt() || take.isInt64())   // try?
+        c.sourceTakeNumber = (int) take;
     c.filePath = r.requireString (v, "filePath");
     return c;
 }
@@ -298,7 +300,7 @@ TrackDocument readTrack (const Reader& r, const juce::var& v)
     // A kind from a newer MyDAW is read as audio rather than failing (try?).
     {
         const auto kind = Reader::get (v, "kind");
-        static const juce::StringArray kinds { "audio", "instrument", "instrumentOutput", "bus" };
+        static const juce::StringArray kinds { "audio", "instrument", "instrumentOutput", "bus", "take" };
         t.kind = (kind.isString() && kinds.contains (kind.toString())) ? kind.toString() : juce::String ("audio");
     }
     t.name = r.requireString (v, "name");
@@ -346,6 +348,9 @@ TrackDocument readTrack (const Reader& r, const juce::var& v)
     t.isVolumeAutomationEnabled = r.optionalBool (v, "isVolumeAutomationEnabled").value_or (false);
     if (auto points = r.optionalArray (v, "volumeAutomation"))
         t.volumeAutomation = readAutomation (r.child ("volumeAutomation"), *points);
+    t.areTakesShown = r.optionalBool (v, "areTakesShown").value_or (false);
+    if (const auto take = r.optionalInt (v, "armedTakeNumber"))
+        t.armedTakeNumber = (int) *take;
     return t;
 }
 
@@ -596,6 +601,7 @@ juce::var clipVar (const ClipDocument& c)
     set (o, "fadeOutDuration", std::max (0.0, c.fadeOutDuration));
     set (o, "fadeInCurve", fadeCurveVar (c.fadeInCurve));
     set (o, "fadeOutCurve", fadeCurveVar (c.fadeOutCurve));
+    if (c.sourceTakeNumber) set (o, "sourceTakeNumber", json::integer (*c.sourceTakeNumber));
     set (o, "filePath", c.filePath);
     return o;
 }
@@ -679,6 +685,8 @@ juce::var trackVar (const TrackDocument& t)
     set (o, "areOutputChannelsHidden", t.areOutputChannelsHidden);
     set (o, "isVolumeAutomationEnabled", t.isVolumeAutomationEnabled);
     set (o, "volumeAutomation", automationVar (t.volumeAutomation));
+    set (o, "areTakesShown", t.areTakesShown);
+    if (t.armedTakeNumber) set (o, "armedTakeNumber", json::integer (*t.armedTakeNumber));
     return o;
 }
 } // namespace

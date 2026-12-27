@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.22)
 
-project(MyDAW VERSION 5.1 LANGUAGES C CXX)
+project(MyDAW VERSION 5.2 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -105,6 +105,8 @@ set(MYDAW_MODEL_SOURCES
     Source/Models/ClipLayering.h
     Source/Models/ClipEditing.cpp
     Source/Models/ClipEditing.h
+    Source/Models/Takes.cpp
+    Source/Models/Takes.h
     Source/Models/RecordingFileName.cpp
     Source/Models/RecordingFileName.h
     Source/Models/Audibility.cpp
@@ -202,6 +204,7 @@ target_sources(MyDAW PRIVATE
     Source/Control/ExportCommands.cpp
     Source/Control/MIDICommands.cpp
     Source/Control/PluginCommands.cpp
+    Source/Control/TakeCommands.cpp
     Source/Control/TrackCommands.cpp
     Source/Control/TransportCommands.cpp
     Source/Main.cpp
@@ -241,6 +244,7 @@ target_sources(MyDAW PRIVATE
     Source/Models/ProjectStatePlugins.cpp
     Source/Models/ProjectStateRouting.cpp
     Source/Models/ProjectStateRows.cpp
+    Source/Models/ProjectStateTakes.cpp
     Source/Models/PianoRollController.cpp
     Source/Models/PianoRollController.h
     Source/Models/RecentProjects.cpp
@@ -283,6 +287,8 @@ target_sources(MyDAW PRIVATE
     Source/Views/StartupSplash.cpp
     Source/Views/StartupSplash.h
     Source/Views/Theme.h
+    Source/Views/TakeHeader.cpp
+    Source/Views/TakeHeader.h
     Source/Views/TrackHeader.cpp
     Source/Views/TrackHeader.h
     Source/Views/TransportBar.cpp
@@ -383,7 +389,7 @@ target_link_libraries(MyDAW
 # ---------------------------------------------------------------------------
 juce_add_console_app(MyDAWTests PRODUCT_NAME "MyDAWTests")
 target_sources(MyDAWTests PRIVATE ${MYDAW_MODEL_SOURCES} ${MYDAW_DSP_SOURCES}
-    tests/ProjectDocumentRoundTrip.cpp tests/MixingTests.cpp tests/PluginTests.cpp tests/BuiltInTests.cpp tests/MIDITests.cpp tests/ExportTests.cpp tests/LayeringTests.cpp)
+    tests/ProjectDocumentRoundTrip.cpp tests/MixingTests.cpp tests/PluginTests.cpp tests/BuiltInTests.cpp tests/MIDITests.cpp tests/ExportTests.cpp tests/LayeringTests.cpp tests/TakeTests.cpp)
 target_compile_definitions(MyDAWTests PRIVATE
     JUCE_WEB_BROWSER=0
     JUCE_USE_CURL=0

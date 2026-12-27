@@ -92,6 +92,7 @@ CommandRegistry::CommandRegistry()
     registerTransportCommands (*this);
     registerTrackCommands (*this);
     registerClipCommands (*this);
+    registerTakeCommands (*this);
     registerMIDICommands (*this);
     registerChordCommands (*this);
     registerSettingsCommands (*this);
@@ -263,6 +264,11 @@ Clips and notes
 - Chord names: the chord track under the ruler (one per project). chord.add writes names over spans (one bar by default), chord.list reads them.
 - Several edits as one Undo step: batch.
 - Track and mixer changes are not in Undo (as in MyDAW's UI); clip, MIDI, chord and automation edits are.
+
+Takes
+- An audio track in take mode has takes: "track" plus "take" (the number shown, e.g. 1 for TAKE 01). Takes are not counted in track numbers; a track's "takes" in project.get_state and take.list show them.
+- The track itself plays its own clips. One take per track can be soloed (take.set_solo): it then plays instead of the track, also in exports.
+- To build the best version ("comping"), copy ranges of takes to the track with take.copy_to_track. clip.* commands edit clips in takes by clip ID, or by number with "track" and "take".
 
 Plug-ins
 - Inserts are addressed by "track" / "fx" / "master": true plus "plugin" (ID, slot from 1, or name); a track's instrument by "track" + "instrument": true.

@@ -24,13 +24,17 @@
 // Chord track (V5.0): its row (ChordLane) sits under the ruler, outside the
 // vertical scroll; the "+" menu adds it (one per project).
 //
+// Takes of an audio track (V5.2) lie under it, with headers of their own
+// (TakeHeader). The upper half of a take's lane edits clips; dragging across
+// the lower half selects a time range in that take, to copy to the track.
+//
 // Volume automation: a track's [A] line lies over its lane; the master's has a
 // lane of its own under the tracks while the master's [A] is on.
 //
 // MIDI clips (instrument tracks) are drawn as their notes. A click selects
 // (Shift adds), dragging moves the selection on the beat grid (Alt copies; up
 // or down to other instrument tracks), the 6 px edges trim, right-click has
-// the MIDI clip menu. A MIDI file dropped on a lane is imported. The "+" and
+// the MIDI clip menu. Shift while dragging clips keeps their time (audio and MIDI). A MIDI file dropped on a lane is imported. The "+" and
 // header menus add instrument tracks, one per scanned instrument.
 
 #pragma once

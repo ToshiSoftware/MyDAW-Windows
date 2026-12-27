@@ -67,3 +67,6 @@
 "Larger Text" = "文字を大きく";
 "In PowerShell:" = "PowerShell で：";
 "Open PowerShell" = "PowerShell を開く";
+
+/* Take mode (V5.2): the Mac string names ⌘Z */
+"The track's clips move to take 01 and the track becomes empty. Take mode cannot be turned off again, and the undo history (Ctrl+Z) is cleared." = "トラックのクリップはテイク 01 へ移り、トラックは空になります。テイクモードは OFF に戻せません。取り消し（Ctrl+Z）の履歴も消えます。";

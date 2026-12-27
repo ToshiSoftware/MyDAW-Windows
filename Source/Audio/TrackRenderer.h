@@ -22,11 +22,14 @@
 
 #include <array>
 #include <atomic>
+#include <functional>
 #include <map>
 #include <memory>
 
 namespace mydaw
 {
+class ClipReader;
+
 /** What one track plays, copied from its clips on the message thread so the
     streamer never touches the document. */
 struct TrackPlaybackPlan
@@ -49,8 +52,23 @@ struct TrackPlaybackPlan
 
     std::vector<Clip> clips;
 
-    /** The unmuted clips whose files exist, with parts covered by upper clips left out. */
+    /** The unmuted clips of track (its soloed take, when it has one: Takes::playedTrack)
+        whose files exist, with parts covered by upper clips left out. */
     static TrackPlaybackPlan make (const TrackDocument& track, const juce::File& projectFolder);
+
+    /** Mixes the clips' audio from output-rate frame blockStart on into left and
+        right, which are cleared first. Playback and the audio copied from a take
+        are both made here, so they sound the same. */
+    void mix (juce::int64 blockStart, int count, double rate, float* left, float* right,
+              float* scratchLeft, float* scratchRight, const std::function<ClipReader* (const juce::File&)>& reader) const;
+
+    /** The clip that alone fills the range and plays untouched there (no fade,
+        gain or overlap), or nullptr; its file can be used as it is. */
+    const Clip* untouchedClip (double start, double end, double tolerance) const;
+
+    /** Writes what the range sounds like to a new 32-bit float WAV at rate,
+        silence included; mono when every file heard in it is mono. */
+    juce::Result write (double start, double end, double rate, const juce::File& destination) const;
 };
 
 /** Lets TrackRenderer::render wait for the disk (an offline export, which can
@@ -107,8 +125,6 @@ public:
     bool service();
 
 private:
-    class ClipReader;
-
     const double rate;
 
     // Shared with the audio thread.

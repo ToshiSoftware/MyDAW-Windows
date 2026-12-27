@@ -84,6 +84,20 @@ void automationScale()
     check (near (S::levelAt (0.0, points), 0.2), "held before the first dot");
     check (near (S::levelAt (2.0, points), 0.4), "linear between dots");
     check (near (S::levelAt (9.0, points), 0.6), "held after the last dot");
+
+    // Several dots together.
+    const std::vector<VolumeAutomationPoint> line { { "a", 1.0, 0.2, 0.5 }, { "b", 3.0, 0.6, -0.4 }, { "c", 5.0, 0.4, 0.3 }, { "d", 8.0, 0.1, 0.0 } };
+    check (near (S::groupTimeOffset (10.0, { "b", "c" }, { &line }, 0.001), 2.999), "stops before the next dot not selected");
+    check (near (S::groupTimeOffset (-10.0, { "b", "c" }, { &line }, 0.001), -1.999), "and after the one before");
+    check (near (S::groupTimeOffset (-10.0, { "a", "b" }, { &line }, 0.001), -1.0), "and at the start of the song");
+    check (near (S::groupTimeOffset (10.0, { "a", "b", "c", "d" }, { &line }, 0.001), 10.0), "free when all are selected");
+    const auto copied = S::copies ({ "a", "b", "d" }, line);
+    check (copied.size() == 3 && copied[0].curve == 0.5 && copied[1].curve == 0.0 && copied[2].curve == 0.0, "a curve is copied only with the dot it leads to");
+    check (copied[0].id != "a" && copied[0].id != copied[1].id && copied[1].level == 0.6, "copies are new dots");
+    const std::vector<VolumeAutomationPoint> pasted { { "x", 3.0, 0.9, 0.0 }, { "y", 6.0, 0.8, 0.0 } };
+    const auto replaced = S::lineReplacedBy (line, pasted, 0.001);
+    check (replaced.size() == 4 && replaced[0].id == "a" && replaced[1].id == "x" && replaced[2].id == "y" && replaced[3].id == "d", "a paste replaces the dots in its time");
+    check (near (S::laneY (1.0, 100.0), 6.0) && near (S::laneY (0.0, 100.0), 94.0), "place in the lane");
 }
 
 mydaw::TrackDocument makeTrack (const juce::String& id)

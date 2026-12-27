@@ -8,7 +8,9 @@
 #include "../Models/AppSettings.h"
 #include "../Models/ClipLayering.h"
 #include "../Models/Localization.h"
+#include "../Models/Takes.h"
 #include "../Models/VolumeAutomation.h"
+#include "TakeHeader.h"
 #include "VolumeAutomationLane.h"
 #include "WaveformCache.h"
 
@@ -24,7 +26,7 @@ bool blinkLit() { return (juce::Time::currentTimeMillis() / 500) % 2 == 0; }
 
 bool isArrangerTrack (const TrackDocument& t)
 {
-    // Buses and instrument outputs live in the mixer only.
+    // Buses and instrument outputs live in the mixer only; takes belong to their track.
     return t.kind == "audio" || t.kind == "instrument";
 }
 
@@ -453,7 +455,6 @@ public:
         const double pps = owner.pixelsPerSecond();
         const double scroll = owner.scrollX();
         const float width = (float) getWidth();
-        const double timelineWidth = owner.timelineWidth();
         const auto folder = state.isProjectOpen() ? state.projectFolder() : juce::File();
         const auto clipBounds = g.getClipBounds();
 
@@ -464,46 +465,7 @@ public:
             const int top = rowLocalTop (row);
             if (top > clipBounds.getBottom() || top + row.height < clipBounds.getY())
                 continue;
-            const auto lane = juce::Rectangle<float> (0.0f, (float) top, width, (float) row.height);
-            const float laneRight = std::min (width, (float) (timelineWidth - scroll));
-
-            if (row.row.isFolder)
-            {
-                // A folder's lane: empty, with the edges of a track's lane.
-                g.setColour (laneBackground);
-                g.fillRect (lane.withRight (laneRight));
-                continue;
-            }
-            auto* track = state.track (row.row.id);
-            if (track == nullptr)
-                continue;
-
-            // Lane, tinted red while the track is armed.
-            g.setColour (track->isRecordArmed ? laneArmedBackground : laneBackground);
-            g.fillRect (lane.withRight (laneRight));
-
-            // Grid lines every second (or every 5 s zoomed out).
-            const double step = pps > 60 ? 1.0 : 5.0;
-            g.setColour (white (0.04));
-            for (double t = std::floor (scroll / pps / step) * step; t * pps - scroll < width; t += step)
-                g.fillRect ((float) (t * pps - scroll), lane.getY(), 1.0f, lane.getHeight());
-
-            const auto liveStart = state.engine().recordingTakeStart();
-            const bool isLive = liveStart.has_value() && track->isRecordArmed && track->kind == "audio"
-                             && state.engine().liveTake (track->id) != nullptr;
-            if (! track->clips.empty() || isLive)
-                paintClips (g, *track, lane, folder);
-            else if (! track->midiClips.empty())
-                paintMIDIClips (g, *track, lane);
-            else
-                paintPlaceholder (g, *track, lane, timelineWidth - scroll);
-
-            // The [A] line over the clips.
-            if (track->isVolumeAutomationEnabled)
-                automation.paint (g, track->id, automationGeometry (row));
-
-            g.setColour (white (0.06));
-            g.drawRect (lane, 0.5f);
+            paintRow (g, row, folder);
         }
 
         paintTimeSelection (g);
@@ -527,6 +489,66 @@ public:
 
         paintHandleTooltip (g);
         automation.paintDragLabel (g);
+    }
+
+    /** One row's lane with its clips. */
+    void paintRow (juce::Graphics& g, const RowLayout& row, const juce::File& folder)
+    {
+        auto& state = owner.projectState;
+        const double pps = owner.pixelsPerSecond();
+        const double scroll = owner.scrollX();
+        const float width = (float) getWidth();
+        const double timelineWidth = owner.timelineWidth();
+        const auto lane = juce::Rectangle<float> (0.0f, (float) rowLocalTop (row), width, (float) row.height);
+        const float laneRight = std::min (width, (float) (timelineWidth - scroll));
+
+        if (row.row.isFolder)
+        {
+            // A folder's lane: empty, with the edges of a track's lane.
+            g.setColour (laneBackground);
+            g.fillRect (lane.withRight (laneRight));
+            return;
+        }
+        auto* track = state.track (row.row.id);
+        if (track == nullptr)
+            return;
+        const bool isTake = Takes::isTake (*track);
+        const bool hasTakes = state.hasTakes (track->id);
+
+        // Lane, tinted red while the track is armed. Not a track in take mode: its armed take is.
+        g.setColour (track->isRecordArmed && ! hasTakes ? laneArmedBackground : laneBackground);
+        g.fillRect (lane.withRight (laneRight));
+
+        // Grid lines every second (or every 5 s zoomed out).
+        const double step = pps > 60 ? 1.0 : 5.0;
+        g.setColour (white (0.04));
+        for (double t = std::floor (scroll / pps / step) * step; t * pps - scroll < width; t += step)
+            g.fillRect ((float) (t * pps - scroll), lane.getY(), 1.0f, lane.getHeight());
+
+        const bool isLive = state.engine().recordingTakeStart().has_value() && liveTakeOf (*track) != nullptr;
+        if (! track->clips.empty() || isLive)
+            paintClips (g, *track, lane, folder);
+        else if (! track->midiClips.empty())
+            paintMIDIClips (g, *track, lane);
+        else if (isTake ? track->isRecordArmed : ! hasTakes)
+            paintPlaceholder (g, *track, lane, timelineWidth - scroll);
+
+        // The lower half of a take selects ranges.
+        if (isTake)
+        {
+            const auto area = lane.withTrimmedTop (lane.getHeight() / 2.0f).withRight (laneRight);
+            g.setColour (black (0.12));
+            g.fillRect (area);
+            g.setColour (white (0.18));
+            g.fillRect (area.withHeight (0.5f));
+        }
+
+        // The [A] line over the clips.
+        if (track->isVolumeAutomationEnabled)
+            automation.paint (g, track->id, automationGeometry (row));
+
+        g.setColour (white (0.06));
+        g.drawRect (lane, 0.5f);
     }
 
     // Mouse ------------------------------------------------------------------------
@@ -559,6 +581,11 @@ public:
             return;   // a folder's lane takes no clicks
         hitTrackID = hit.trackID;
         hitClipID = hit.clipID;
+        if (hit.takeRange)
+        {
+            mode = Mode::pendingTakeRange;
+            return;
+        }
         if (hit.midi)
         {
             if (hit.target == Target::trimLeft || hit.target == Target::trimRight)
@@ -632,6 +659,12 @@ public:
                     mode = Mode::marquee;
                 }
                 break;
+            case Mode::pendingTakeRange:
+                if (distance < 3)
+                    return;
+                state.beginTimeSelection (pressContent.x / pps, pressContent.y);
+                mode = Mode::timeRange;
+                break;
             case Mode::pendingClip:
                 // As SwiftUI's DragGesture: from 10 points.
                 if (distance < 10 || c == nullptr)
@@ -685,7 +718,8 @@ public:
             case Mode::clipMove:
             {
                 const double raw = initialStart + (current.x - pressContent.x) / pps;
-                state.updateGroupDrag (state.snappedTimelineTime (raw) - initialStart);
+                // Shift keeps the clips at their time, to move them straight up or down.
+                state.updateGroupDrag (e.mods.isShiftDown() ? 0.0 : state.snappedTimelineTime (raw) - initialStart);
                 dragTrackDelta = trackDelta (state.trackIDAtY (current.y));
                 state.updateClipDragPreview (current.y - pressContent.y, dragTrackDelta);
                 break;
@@ -758,6 +792,11 @@ public:
         {
             case Mode::pendingEmpty:
                 state.clearSelection();
+                state.setMasterAutomationTarget (false);
+                break;
+            case Mode::pendingTakeRange:
+                state.clearSelection();
+                state.selectTrack (hitTrackID);
                 break;
             case Mode::pendingClip:
             case Mode::pendingTrimLeft:
@@ -844,7 +883,16 @@ public:
             setMouseCursor (Cursor::PointingHandCursor);
             return;
         }
-        switch (hitTest (e.position).target)
+        const auto hit = hitTest (e.position);
+        if (hit.takeRange)
+        {
+            setMouseCursor (Cursor::IBeamCursor);
+            return;
+        }
+        const auto* t = hit.onTrack ? owner.projectState.track (hit.trackID) : nullptr;
+        // An open hand over the upper half of a take, where clips are moved.
+        const auto plain = t != nullptr && Takes::isTake (*t) ? Cursor::DraggingHandCursor : Cursor::NormalCursor;
+        switch (hit.target)
         {
             case Target::trimLeft:  setMouseCursor (Cursor::LeftEdgeResizeCursor); break;
             case Target::trimRight: setMouseCursor (Cursor::RightEdgeResizeCursor); break;
@@ -854,7 +902,7 @@ public:
             case Target::curveIn:
             case Target::curveOut:  setMouseCursor (Cursor::PointingHandCursor); break;
             case Target::body:
-            case Target::none:      setMouseCursor (Cursor::NormalCursor); break;
+            case Target::none:      setMouseCursor (plain); break;
         }
     }
 
@@ -896,7 +944,7 @@ public:
 
 private:
     enum class Target { none, body, trimLeft, trimRight, gain, fadeIn, fadeOut, curveIn, curveOut };
-    enum class Mode { none, pendingEmpty, marquee, timeRange, pendingClip, missingClip, clipMove,
+    enum class Mode { none, pendingEmpty, pendingTakeRange, marquee, timeRange, pendingClip, missingClip, clipMove,
                       pendingTrimLeft, pendingTrimRight, trimLeft, trimRight, gain, fadeIn, fadeOut, curveIn, curveOut,
                       automation, midiPending, midiMove, midiPendingTrimLeft, midiPendingTrimRight, midiTrimLeft, midiTrimRight };
 
@@ -907,6 +955,7 @@ private:
         Target target = Target::none;
         bool fileMissing = false;
         bool midi = false;   // clipID is a MIDI clip's
+        bool takeRange = false;   // the lower half of a take, which selects ranges
     };
 
     struct ClipGeometry
@@ -1004,6 +1053,24 @@ private:
         return ClipLayering::spans (present);
     }
 
+    /** Middle of a curve handle, from the clip's top. In a take it stays in the
+        upper half, off the fade line when the curve is low: the lower half
+        selects ranges. */
+    static float curveHandleY (const FadeCurve& curve, float boxHeight, bool isTake)
+    {
+        const float y = boxHeight * (float) (1.0 - Fade::midpointGain (curve));
+        return isTake ? std::min (y, std::max (0.0f, boxHeight / 2.0f - 8.0f)) : y;
+    }
+
+    /** What is being recorded into this lane: a track in take mode records into its armed take. */
+    const AudioEngine::LiveTake* liveTakeOf (const TrackDocument& track) const
+    {
+        const auto& state = owner.projectState;
+        if (! track.isRecordArmed || ! Takes::holdsAudioClips (track) || state.hasTakes (track.id))
+            return nullptr;
+        return owner.projectState.engine().liveTake (Takes::isTake (track) ? track.parentTrackID.value_or (juce::String()) : track.id);
+    }
+
     static float boxHeightFor (float laneHeight) { return std::max (20.0f, laneHeight - 4.0f); }
 
     ClipGeometry geometry (const ClipDocument& c, float laneTop, float laneHeight, const std::vector<ClipLayerSpan>& spans) const
@@ -1035,6 +1102,12 @@ private:
         hit.onTrack = true;
         hit.trackID = track->id;
         const float laneTop = (float) rowLocalTop (*row);
+        const bool isTake = Takes::isTake (*track);
+        if (isTake && p.y >= laneTop + (float) row->height / 2.0f)
+        {
+            hit.takeRange = true;
+            return hit;
+        }
         const auto spans = laneSpans (*track);
         // The topmost clip under the pointer (later clips lie on top).
         for (auto it = track->clips.rbegin(); it != track->clips.rend(); ++it)
@@ -1053,9 +1126,9 @@ private:
             const float w = g.box.getWidth(), h = g.box.getHeight();
             auto near = [&] (float cx, float cy, float half) { return std::abs (lx - cx) <= half && std::abs (ly - cy) <= half; };
             // From the top of the clip's overlays down.
-            if (! g.fadeOutLocked && g.fadeOutWidth >= 16.0f && near (w - g.fadeOutWidth / 2.0f, h * (float) (1.0 - Fade::midpointGain (g.fadeOutCurve)), 10.0f))
+            if (! g.fadeOutLocked && g.fadeOutWidth >= 16.0f && near (w - g.fadeOutWidth / 2.0f, curveHandleY (g.fadeOutCurve, h, isTake), 10.0f))
                 hit.target = Target::curveOut;
-            else if (! g.fadeInLocked && g.fadeInWidth >= 16.0f && near (g.fadeInWidth / 2.0f, h * (float) (1.0 - Fade::midpointGain (g.fadeInCurve)), 10.0f))
+            else if (! g.fadeInLocked && g.fadeInWidth >= 16.0f && near (g.fadeInWidth / 2.0f, curveHandleY (g.fadeInCurve, h, isTake), 10.0f))
                 hit.target = Target::curveIn;
             else if (! g.fadeOutLocked && near (w - g.fadeOutWidth, 0.0f, 8.0f))
                 hit.target = Target::fadeOut;
@@ -1278,7 +1351,8 @@ private:
         const double edgeSeconds = state.secondsOfTick (midiDragStartTick);
         if (mode == Mode::midiMove)
         {
-            state.updateMIDIClipDrag (state.snappedTick (edgeSeconds + dx) - midiDragStartTick);
+            // Shift keeps the time, as for audio clips.
+            state.updateMIDIClipDrag (e.mods.isShiftDown() ? 0 : state.snappedTick (edgeSeconds + dx) - midiDragStartTick);
             const auto pointerTrack = state.trackIDAtY (current.y);
             dragTrackDelta = midiTrackDelta (pointerTrack);
             // Off its own track the clip follows the pointer, also over an
@@ -1343,8 +1417,49 @@ private:
         g.drawRoundedRectangle (box.reduced (selected ? 0.75f : 0.5f), 3.0f, selected ? 1.5f : 1.0f);
     }
 
+    /** The width of a badge's box with this text. */
+    static float badgeWidth (const juce::String& text)
+    {
+        return std::max (12.0f, std::ceil (juce::GlyphArrangement::getStringWidth (font (9.0f, true), text)) + 6.0f);
+    }
+
+    static float paintBadge (juce::Graphics& g, const juce::String& text, float x, float y)
+    {
+        const auto box = juce::Rectangle<float> (x, y, badgeWidth (text), 11.0f);
+        g.setColour (juce::Colour::greyLevel (0.12f));
+        g.fillRoundedRectangle (box, 2.5f);
+        g.setColour (white (0.45));
+        g.drawRoundedRectangle (box.reduced (0.25f), 2.5f, 0.5f);
+        centredText (g, text, box, juce::Colours::white, font (9.0f, true));
+        return box.getRight();
+    }
+
+    /** At a clip's top left: its place in the track's layer order (1 = bottom),
+        then in a box of its own the take it was copied from, unless that would
+        reach past the clip (ClipLayerBadge, ClipTakeBadge). */
+    static void paintBadges (juce::Graphics& g, juce::Rectangle<float> clipBox, float offsetY, const std::map<juce::String, int>& numbers,
+                             const juce::String& clipID, std::optional<int> sourceTake = {})
+    {
+        constexpr float margin = 4.0f, spacing = 3.0f;
+        float x = clipBox.getX() + margin;
+        const float y = clipBox.getY() + offsetY;
+        if (const auto it = numbers.find (clipID); it != numbers.end())
+        {
+            const juce::String number (it->second);
+            if (clipBox.getWidth() >= 20.0f)
+                paintBadge (g, number, x, y);
+            x += badgeWidth (number) + spacing;
+        }
+        if (! sourceTake.has_value())
+            return;
+        const auto text = "TAKE " + juce::String (*sourceTake).paddedLeft ('0', 2);
+        if (x + badgeWidth (text) + margin <= clipBox.getRight())
+            paintBadge (g, text, x, y);
+    }
+
     void paintMIDIClips (juce::Graphics& g, const TrackDocument& track, juce::Rectangle<float> lane)
     {
+        const auto numbers = ClipLayering::layerNumbers (ClipLayering::spans (track.midiClips));
         auto& state = owner.projectState;
         const float width = (float) getWidth();
         const auto trackColour = colour (track.color);
@@ -1358,6 +1473,7 @@ private:
             if (box.getX() > width || box.getRight() < 0.0f)
                 continue;
             paintMIDIClip (g, c, box, trackColour, selected);
+            paintBadges (g, box, 3.0f, numbers, c.id);
         }
     }
 
@@ -1399,7 +1515,7 @@ private:
         // Centred in the timeline, as on the Mac.
         const float centre = (float) (timelineRight - owner.timelineWidth() / 2.0);
         const auto r = juce::Rectangle<float> (centre - 300.0f, lane.getY(), 600.0f, lane.getHeight());
-        if (track.isRecordArmed && track.kind == "audio")
+        if (track.isRecordArmed && Takes::holdsAudioClips (track))
         {
             const auto text = tr ("Ready to Record: Press Start / Spacebar");
             const auto f = font (11.0f);
@@ -1445,6 +1561,7 @@ private:
         const auto trackColour = colour (track.color);
         const bool stereo = track.channelMode != "Mono";
         const auto spans = laneSpans (track);
+        const auto numbers = ClipLayering::layerNumbers (spans);
         const auto& preview = state.clipDragPreview();
 
         for (const auto& c : track.clips)
@@ -1471,6 +1588,7 @@ private:
                              white (0.9), font (11.0f, true));
                 centredText (g, file.getFileName(), text.withHeight (14.0f).withCentre ({ box.getCentreX(), box.getCentreY() + 16.0f }),
                              white (0.7), monoFont (10.0f));
+                paintBadges (g, box, 8.0f, numbers, c.id, c.sourceTakeNumber);
                 continue;
             }
 
@@ -1500,7 +1618,9 @@ private:
 
             g.setColour (selected ? juce::Colours::white : trackColour.withAlpha (0.9f));
             g.drawRoundedRectangle (box.reduced (selected ? 1.0f : 0.5f), 3.0f, selected ? 2.0f : 1.0f);
-            paintHandles (g, geo);
+            // Under the handles, so all of them stay visible.
+            paintBadges (g, box, 8.0f, numbers, c.id, c.sourceTakeNumber);
+            paintHandles (g, geo, Takes::isTake (track));
             if (c.isMuted)
                 g.endTransparencyLayer();
             g.restoreState();
@@ -1510,7 +1630,7 @@ private:
     }
 
     /** Gain capsule, fade dots and curve diamonds (WaveformLaneView's clip overlays). */
-    void paintHandles (juce::Graphics& g, const ClipGeometry& geo)
+    void paintHandles (juce::Graphics& g, const ClipGeometry& geo, bool isTake)
     {
         const auto box = geo.box;
         auto shadowed = [&g] (const juce::Path& p)
@@ -1543,7 +1663,7 @@ private:
                 continue;
             const auto& curve = in ? geo.fadeInCurve : geo.fadeOutCurve;
             const float x = in ? box.getX() + fadeWidth / 2.0f : box.getRight() - fadeWidth / 2.0f;
-            const float y = box.getY() + box.getHeight() * (float) (1.0 - Fade::midpointGain (curve));
+            const float y = box.getY() + curveHandleY (curve, box.getHeight(), isTake);
             juce::Path diamond;
             diamond.addRectangle (-4.0f, -4.0f, 8.0f, 8.0f);
             diamond.applyTransform (juce::AffineTransform::rotation (juce::MathConstants<float>::pi / 4.0f).translated (x, y));
@@ -1680,7 +1800,40 @@ private:
         }
     }
 
-    /** Shaded band over each track in the time selection. */
+    /** The range selected in a take, shown inverted. JUCE has no blend mode for
+        it: the visible part of the lane is painted again into an image. */
+    void paintInverted (juce::Graphics& g, const RowLayout& row, juce::Rectangle<float> range)
+    {
+        const auto area = range.getIntersection (getLocalBounds().toFloat()).getSmallestIntegerContainer().getIntersection (g.getClipBounds());
+        if (area.isEmpty())
+            return;
+        const float scale = g.getInternalContext().getPhysicalPixelScaleFactor();
+        juce::Image image (juce::Image::RGB, (int) std::ceil (area.getWidth() * scale), (int) std::ceil (area.getHeight() * scale), true,
+                           juce::SoftwareImageType());
+        {
+            juce::Graphics lane (image);
+            lane.addTransform (juce::AffineTransform::translation ((float) -area.getX(), (float) -area.getY()).scaled (scale));
+            const auto& state = owner.projectState;
+            paintRow (lane, row, state.isProjectOpen() ? state.projectFolder() : juce::File());
+        }
+        {
+            // The Mac's "difference" with a 90 % white.
+            const juce::Image::BitmapData data (image, juce::Image::BitmapData::readWrite);
+            for (int y = 0; y < data.height; ++y)
+                for (int x = 0; x < data.width; ++x)
+                {
+                    auto* pixel = data.getPixelPointer (x, y);
+                    for (int i = 0; i < 3; ++i)
+                        pixel[i] = (juce::uint8) std::abs (230 - (int) pixel[i]);
+                }
+        }
+        juce::Graphics::ScopedSaveState saved (g);
+        g.reduceClipRegion (range.toNearestInt());
+        g.setOpacity (1.0f);
+        g.drawImageTransformed (image, juce::AffineTransform::scale (1.0f / scale).translated ((float) area.getX(), (float) area.getY()));
+    }
+
+    /** Shaded band over each track in the time selection; a take's range is shown inverted. */
     void paintTimeSelection (juce::Graphics& g)
     {
         const auto& selection = owner.projectState.timeSelection();
@@ -1695,6 +1848,11 @@ private:
                 || std::find (selection->trackIDs.begin(), selection->trackIDs.end(), row.row.id) == selection->trackIDs.end())
                 continue;
             const auto r = juce::Rectangle<float> (x, (float) rowLocalTop (row), w, (float) row.height);
+            if (const auto* t = owner.projectState.track (row.row.id); t != nullptr && Takes::isTake (*t))
+            {
+                paintInverted (g, row, r);
+                continue;
+            }
             g.setColour (white (0.14));
             g.fillRect (r);
             g.setColour (white (0.6));
@@ -1803,7 +1961,7 @@ private:
                 const float fadeWidth = in ? geo.fadeInWidth : geo.fadeOutWidth;
                 const float handleX = in ? box.getX() + fadeWidth / 2.0f : box.getRight() - fadeWidth / 2.0f;
                 paintValueTooltip (g, formatCurve (curve),
-                                   { handleX + 12.0f, box.getY() + box.getHeight() * (float) (1.0 - Fade::midpointGain (curve)) - 8.0f }, false);
+                                   { handleX + 12.0f, box.getY() + curveHandleY (curve, box.getHeight(), Takes::isTake (*track)) - 8.0f }, false);
                 break;
             }
             default:
@@ -1818,8 +1976,8 @@ private:
     {
         auto& engine = owner.projectState.engine();
         const auto fileStart = engine.recordingTakeStart();
-        const auto* live = engine.liveTake (track.id);
-        if (! fileStart.has_value() || live == nullptr || ! track.isRecordArmed)
+        const auto* live = liveTakeOf (track);
+        if (! fileStart.has_value() || live == nullptr)
             return;
         const double pps = owner.pixelsPerSecond();
         const double scroll = owner.scrollX();
@@ -1949,7 +2107,16 @@ private:
         else if (clickedMIDI != nullptr)
             buildMIDIClipMenu (menu, track->id, clickedMIDI->id);
         else
+        {
+            if (inRange && Takes::isTake (*track))
+            {
+                // In a take's range, copying it to the track comes first.
+                menu.addItem (item (tr ("Copy to Track"), state.canCopyToTrack (track->id),
+                                    [s = &state, takeID = track->id] { s->copySelectedRangeToTrack (takeID); }));
+                menu.addSeparator();
+            }
             addEditItems (menu);
+        }
         menu.showMenuAsync (juce::PopupMenu::Options().withTargetScreenArea (
             juce::Rectangle<int> (1, 1).withPosition (juce::Desktop::getMousePosition())));
     }
@@ -1970,8 +2137,8 @@ private:
         auto& state = owner.projectState;
         auto* s = &state;
         const bool isRecording = state.isEditLocked();
-        menu.addItem (item (tr ("Cut"), ! isRecording && state.hasSelection(), [s] { s->cutSelection(); }, "Ctrl+X"));
-        menu.addItem (item (tr ("Copy"), state.hasSelection(), [s] { s->copySelection(); }, "Ctrl+C"));
+        menu.addItem (item (tr ("Cut"), ! isRecording && state.canCopy(), [s] { s->cutSelection(); }, "Ctrl+X"));
+        menu.addItem (item (tr ("Copy"), state.canCopy(), [s] { s->copySelection(); }, "Ctrl+C"));
         menu.addItem (item (tr ("Paste at Playhead"), ! isRecording && state.canPaste(), [s] { s->paste(); }, "Ctrl+V"));
         if (! state.timeSelection().has_value())
             return;
@@ -1980,6 +2147,28 @@ private:
         menu.addItem (item (tr ("Delete Range"), ! isRecording, [s] { s->deleteTimeSelection(); }, "Delete"));
         menu.addItem (item (tr ("Crop to Range"), ! isRecording, [s] { s->cropToTimeSelection(); }));
         menu.addItem (item (tr ("Split at Range Edges"), ! isRecording, [s] { s->splitAtTimeSelection(); }, "Ctrl+T"));
+    }
+
+    /** The "Bring Hidden Clip to Top" submenu ("[2] Guitar_001.wav  (5:1:0)"),
+        when clips are hidden. The number is the one drawn on the clip. */
+    struct HiddenItem { juce::String id, name; double ticks; };
+    void addHiddenClipItems (juce::PopupMenu& menu, const std::vector<HiddenItem>& hidden, const std::map<juce::String, int>& numbers,
+                             std::function<void (const juce::String&)> bringToTop)
+    {
+        if (hidden.empty())
+            return;
+        auto& state = owner.projectState;
+        const bool isRecording = state.isEditLocked();
+        juce::PopupMenu hiddenMenu;
+        for (const auto& h : hidden)
+        {
+            const auto number = numbers.find (h.id);
+            // The position tells pieces of one file apart.
+            hiddenMenu.addItem (item ((number != numbers.end() ? "[" + juce::String (number->second) + "] " : juce::String())
+                                          + h.name + "  (" + control::Units::bbtText (h.ticks, state) + ")",
+                                      ! isRecording, [bringToTop, id = h.id] { bringToTop (id); }));
+        }
+        menu.addSubMenu (tr ("Bring Hidden Clip to Top"), hiddenMenu, ! isRecording);
     }
 
     /** Commands on the clicked MIDI clip, or on every selected MIDI clip when it is
@@ -2003,6 +2192,19 @@ private:
                             [s, trackID, clipID] { s->splitMIDIClips (trackID, clipID); }, range ? juce::String() : "Ctrl+T"));
         menu.addItem (item (tr ("Merge Clips"), ! isRecording && state.canMergeMIDIClips(),
                             [s] { s->mergeSelectedMIDIClips(); }, "Ctrl+J"));
+        menu.addSeparator();
+        const auto& clips = state.track (trackID)->midiClips;
+        const auto count = std::count_if (clips.begin(), clips.end(), [&] (const auto& m) { return state.isClipSelected (trackID, m.id); });
+        menu.addItem (item (count > 1 ? trFormat ("Bring These Clips to Top (%lld)", { juce::String ((int) count) }) : tr ("Bring This Clip to Top"),
+                            ! isRecording && state.canBringMIDIClipsToTop (clipID),
+                            [s, trackID, clipID] { s->bringMIDIClipsToTop (trackID, clipID); }));
+        const auto spans = ClipLayering::spans (clips);
+        std::vector<HiddenItem> hidden;
+        for (const auto& hiddenID : ClipLayering::hiddenClips (spans, clipID))
+            hidden.push_back ({ hiddenID, tr ("MIDI Clip"), (double) state.midiClip (trackID, hiddenID)->startTick });
+        addHiddenClipItems (menu, hidden, ClipLayering::layerNumbers (spans),
+                            [s, trackID] (const juce::String& hiddenID) { s->bringHiddenMIDIClipToTop (trackID, hiddenID); });
+        menu.addSeparator();
         menu.addItem (item (tr ("Delete Clip"), ! isRecording,
                             [s, trackID, clipID] { s->deleteMIDIClips (trackID, clipID); }, range ? juce::String() : "Delete"));
         menu.addSeparator();
@@ -2077,20 +2279,15 @@ private:
             menu.addItem (item (isMulti ? trFormat ("Bring These Clips to Top (%lld)", { n }) : tr ("Bring This Clip to Top"),
                                 ! isRecording && state.canBringMenuTargetsToTop (trackID, clipID),
                                 [s, trackID, clipID] { s->bringMenuTargetsToTop (trackID, clipID); }));
-            const auto hidden = ClipLayering::hiddenClips (ClipLayering::spans (state.track (trackID)->clips), clipID);
-            if (! hidden.empty())
+            const auto spans = ClipLayering::spans (state.track (trackID)->clips);
+            std::vector<HiddenItem> hidden;
+            for (const auto& hiddenID : ClipLayering::hiddenClips (spans, clipID))
             {
-                juce::PopupMenu hiddenMenu;
-                for (const auto& hiddenID : hidden)
-                {
-                    const auto* h = state.clip (trackID, hiddenID);
-                    // The position tells pieces of one file apart.
-                    const auto position = control::Units::bbtText (control::Units::ticksOfSeconds (h->startTime, state), state);
-                    hiddenMenu.addItem (item (clipFile (*h).getFileName() + "  (" + position + ")", ! isRecording,
-                                              [s, trackID, hiddenID] { s->bringHiddenClipToTop (trackID, hiddenID); }));
-                }
-                menu.addSubMenu (tr ("Bring Hidden Clip to Top"), hiddenMenu, ! isRecording);
+                const auto* h = state.clip (trackID, hiddenID);
+                hidden.push_back ({ hiddenID, clipFile (*h).getFileName(), control::Units::ticksOfSeconds (h->startTime, state) });
             }
+            addHiddenClipItems (menu, hidden, ClipLayering::layerNumbers (spans),
+                                [s, trackID] (const juce::String& hiddenID) { s->bringHiddenClipToTop (trackID, hiddenID); });
             menu.addSeparator();
         }
         menu.addItem (item (isMulti ? trFormat ("Delete Recordings (%lld)", { n }) : tr ("Delete Recording"), ! isRecording,
@@ -2218,7 +2415,14 @@ public:
         // Header.
         g.setColour (rgb (0.15, 0.16, 0.18));
         g.fillRect (0, 0, headerColumnWidth, getHeight());
-        g.setColour (white (0.85));
+        // The name is shown reversed, like the current track's, while copied dots would be pasted here.
+        const bool isTarget = owner.projectState.isMasterAutomationTarget();
+        if (isTarget)
+        {
+            g.setColour (juce::Colours::white);
+            g.fillRoundedRectangle (titleBounds.toFloat().expanded (4.0f, 0.0f), 3.0f);
+        }
+        g.setColour (isTarget ? juce::Colours::black : white (0.85));
         g.setFont (font (11.0f, true));
         g.drawText ("MASTER", titleBounds, juce::Justification::centredLeft);
         g.setColour (black (0.3));
@@ -2231,6 +2435,16 @@ public:
         g.setColour (lanesBackground);
         g.fillRect (lane);
         automation.paint (g, ProjectState::masterAutomationID, geometry());
+        if (marquee.has_value())
+        {
+            juce::Graphics::ScopedSaveState saved (g);
+            g.reduceClipRegion (lane);
+            const auto r = marquee->translated (lane.getX() - owner.scrollX(), 0.0).toFloat();
+            g.setColour (white (0.08));
+            g.fillRect (r);
+            g.setColour (white (0.8));
+            g.drawRect (r, 1.0f);
+        }
         {
             juce::Graphics::ScopedSaveState saved (g);
             g.reduceClipRegion (lane);
@@ -2275,20 +2489,44 @@ public:
 
     void mouseDown (const juce::MouseEvent& e) override
     {
+        marquee.reset();
+        pressedEmpty = false;
         if (! laneArea().contains (e.getPosition()))
+        {
+            // Makes the master the place dots are pasted.
+            if (e.x < headerColumnWidth && ! e.mods.isPopupMenu())
+                owner.projectState.setMasterAutomationTarget (true);
             return;
+        }
         if (e.mods.isPopupMenu())
         {
             automation.showMenu (e.position, ProjectState::masterAutomationID, geometry());
             return;
         }
-        automation.mouseDown (e, ProjectState::masterAutomationID, geometry());
+        pressedEmpty = ! automation.mouseDown (e, ProjectState::masterAutomationID, geometry());
         repaint();
     }
 
     void mouseDrag (const juce::MouseEvent& e) override
     {
-        if (e.mods.isPopupMenu() || ! automation.isActive())
+        if (e.mods.isPopupMenu())
+            return;
+        if (pressedEmpty)
+        {
+            // On the empty part a drag selects the dots in the rectangle (Shift adds to the selection).
+            if (! marquee.has_value())
+            {
+                if (e.getDistanceFromDragStart() < 3)
+                    return;
+                owner.projectState.beginMasterAutomationMarquee (e.mods.isShiftDown());
+            }
+            const auto toTimeline = juce::Point<double> (owner.scrollX() - laneArea().getX(), 0.0);
+            marquee = juce::Rectangle<double> (e.mouseDownPosition.toDouble() + toTimeline, e.position.toDouble() + toTimeline);
+            owner.projectState.updateMasterAutomationMarquee (*marquee, laneArea().getHeight());
+            repaint();
+            return;
+        }
+        if (! automation.isActive())
             return;
         automation.mouseDrag (e);
         repaint();
@@ -2297,6 +2535,13 @@ public:
     void mouseUp (const juce::MouseEvent&) override
     {
         automation.mouseUp();
+        if (pressedEmpty && ! marquee.has_value())
+        {
+            owner.projectState.clearSelection();
+            owner.projectState.setMasterAutomationTarget (true);
+        }
+        pressedEmpty = false;
+        marquee.reset();
         repaint();
     }
 
@@ -2318,6 +2563,8 @@ private:
     Theme::FlatButton toggle, foldButton;
     juce::Rectangle<int> readoutBounds, titleBounds;
     juce::String readoutText;
+    bool pressedEmpty = false;                          // the press was off the line and the dots
+    std::optional<juce::Rectangle<double>> marquee;     // x in timeline pixels, y from the lane's top
 
     VolumeAutomationLane::Geometry geometry() const
     {
@@ -2450,9 +2697,20 @@ void ArrangerView::showHeaderMenu (const ProjectState::Row& row)
     auto* s = &projectState;
     const auto id = row.id;
     juce::PopupMenu menu;
+    auto* t = row.isFolder ? nullptr : projectState.track (id);
+    if (t != nullptr && Takes::isTake (*t))
+    {
+        const auto parentID = t->parentTrackID.value_or (juce::String());
+        menu.addItem (juce::PopupMenu::Item (tr ("Add Take")).setEnabled (projectState.canAddTake (parentID))
+                          .setAction ([s, parentID] { s->addTake (parentID); }));
+        menu.addItem (juce::PopupMenu::Item (tr ("Delete Take")).setEnabled (projectState.canDeleteTake (id))
+                          .setAction ([s, id] { s->confirmDeleteTake (id); }));
+        menu.showMenuAsync (juce::PopupMenu::Options().withTargetScreenArea (
+            juce::Rectangle<int> (1, 1).withPosition (juce::Desktop::getMousePosition())));
+        return;
+    }
     menu.addItem (tr ("Add Audio Track"), [s, id] { s->addTrackAbove (id); });
     addInstrumentSubmenu (menu, id);
-    auto* t = row.isFolder ? nullptr : projectState.track (id);
     if (row.isFolder || (t != nullptr && ! t->folderID.has_value()))
         menu.addItem (tr ("Add Folder"), [s, id] { s->addFolderAbove (id); });
     menu.addSeparator();
@@ -2483,6 +2741,8 @@ void ArrangerView::rebuildRows()
             auto* h = dynamic_cast<FolderHeader*> (headers[i].get());
             same = h != nullptr && h->folderID() == visible[i].id;
         }
+        else if (auto* take = dynamic_cast<TakeHeader*> (headers[i].get()))
+            same = take->takeID() == visible[i].id;
         else
         {
             auto* h = dynamic_cast<TrackHeader*> (headers[i].get());
@@ -2504,6 +2764,12 @@ void ArrangerView::rebuildRows()
                 h->hooks = hooks;
                 headers.push_back (std::move (h));
             }
+            else if (const auto* t = projectState.track (row.id); t != nullptr && Takes::isTake (*t))
+            {
+                auto h = std::make_unique<TakeHeader> (projectState, row.id);
+                h->hooks = hooks;
+                headers.push_back (std::move (h));
+            }
             else
             {
                 auto h = std::make_unique<TrackHeader> (projectState, row.id);
@@ -2520,6 +2786,8 @@ void ArrangerView::rebuildRows()
                 th->refresh();
             else if (auto* fh = dynamic_cast<FolderHeader*> (h.get()))
                 fh->refresh();
+            else if (auto* take = dynamic_cast<TakeHeader*> (h.get()))
+                take->refresh();
         }
     layoutRows();
 }
@@ -2545,12 +2813,21 @@ void ArrangerView::setScrollY (double y)
     for (size_t i = 0; i < headers.size() && i < rows.size(); ++i)
     {
         const auto& r = rows[i];
-        int x = 0;
+        int x = 0, width = headerWidth;
         if (! r.row.isFolder)
-            if (auto* t = projectState.track (r.row.id); t != nullptr && t->folderID.has_value())
-                x = folderIndent;
+            if (auto* t = projectState.track (r.row.id))
+            {
+                if (t->folderID.has_value())
+                    x = folderIndent;
+                if (Takes::isTake (*t))
+                {
+                    // Under its track: one step further in, to the same right edge.
+                    x += folderIndent;
+                    width -= folderIndent;
+                }
+            }
         const int offset = reorderOffset (r.row.id);
-        headers[i]->setBounds (x, r.top - juce::roundToInt (scrollY) + offset, headerWidth, r.height);
+        headers[i]->setBounds (x, r.top - juce::roundToInt (scrollY) + offset, width, r.height);
         if (offset != 0)
             headers[i]->toFront (false);
     }
@@ -2592,6 +2869,11 @@ std::set<juce::String> ArrangerView::reorderMovingIDs() const
     if (projectState.folder (reorderRowID) != nullptr)
         for (const auto& id : projectState.trackIDsIn (reorderRowID))
             ids.insert (id);
+    // A track takes its takes along.
+    const auto& tracks = projectState.document().tracks;
+    for (const auto& t : tracks)
+        if (Takes::isTake (t) && ids.count (t.parentTrackID.value_or (juce::String())) > 0)
+            ids.insert (t.id);
     return ids;
 }
 
@@ -2601,8 +2883,9 @@ int ArrangerView::reorderOffset (const juce::String& rowID) const
         return 0;
     if (rowID == reorderRowID)
         return juce::roundToInt (reorderTranslation);
-    if (projectState.folder (reorderRowID) != nullptr)
-        if (auto* t = const_cast<ProjectState&> (projectState).track (rowID); t != nullptr && t->folderID == reorderRowID)
+    if (auto* t = const_cast<ProjectState&> (projectState).track (rowID))
+        if (projectState.folder (reorderRowID) != nullptr ? t->folderID == reorderRowID
+                                                          : Takes::isTake (*t) && t->parentTrackID == reorderRowID)
             return juce::roundToInt (reorderTranslation);
     return 0;
 }
@@ -2645,6 +2928,9 @@ std::optional<ArrangerView::DropTarget> ArrangerView::reorderDropTarget() const
     {
         const RowLayout* above = gap > 0 ? others[gap - 1] : nullptr;
         const RowLayout* below = gap < others.size() ? others[gap] : nullptr;
+        // Nothing goes between a track and its takes.
+        if (const auto* t = below != nullptr && ! below->row.isFolder ? state.track (below->row.id) : nullptr; t != nullptr && Takes::isTake (*t))
+            continue;
         const double lineY = below != nullptr ? below->top - 0.5
                            : (! others.empty() ? others.back()->top + others.back()->height + 0.5 : 0.0);
         juce::String folderID;
@@ -2751,8 +3037,12 @@ void ArrangerView::transportStateChanged()
         playheadExtentTime = 0.0;
     }
     for (auto& h : headers)
+    {
         if (auto* th = dynamic_cast<TrackHeader*> (h.get()))
             th->refresh();
+        else if (auto* take = dynamic_cast<TakeHeader*> (h.get()))
+            take->refresh();
+    }
     lanes->repaint();
     ruler->repaint();
     updateScrollBars();
@@ -2867,8 +3157,12 @@ void ArrangerView::timerCallback()
     if (tick % 2 == 0)
     {
         for (auto& h : headers)
+        {
             if (auto* th = dynamic_cast<TrackHeader*> (h.get()))
                 th->blink();
+            else if (auto* take = dynamic_cast<TakeHeader*> (h.get()))
+                take->blink();
+        }
         if (projectState.document().punchRange.enabled && engine.isRecordPass())
             ruler->repaint (0, 0, ruler->getWidth(), 12);
     }

@@ -7,6 +7,7 @@
 #include "../BuiltIn/BuiltInCatalog.h"
 #include "../Models/MIDITiming.h"
 #include "../Models/ProjectState.h"
+#include "../Models/Takes.h"
 
 #include <cmath>
 
@@ -201,7 +202,7 @@ std::vector<TrackDocument*> arrangerTracks (ProjectState& state)
     std::vector<TrackDocument*> result;
     for (const auto& row : state.rows())
         if (! row.isFolder)
-            if (auto* t = state.track (row.id))
+            if (auto* t = state.track (row.id); t != nullptr && ! Takes::isTake (*t))
                 result.push_back (t);
     return result;
 }
@@ -252,7 +253,7 @@ TrackDocument& track (const juce::var& value, ProjectState& state, const juce::S
     if (isUUID (text))
     {
         for (auto& t : state.document().tracks)
-            if (t.id.equalsIgnoreCase (text))
+            if (t.id.equalsIgnoreCase (text) && ! Takes::isTake (t))
                 return t;
         throw ControlError (ControlError::Reason::notFound, "No track with ID " + text + ".", field);
     }
@@ -264,7 +265,7 @@ TrackDocument& track (const juce::var& value, ProjectState& state, const juce::S
     }
     std::vector<TrackDocument*> matches;
     for (auto& t : state.document().tracks)
-        if (t.name == text)
+        if (t.name == text && ! Takes::isTake (t))
             matches.push_back (&t);
     if (matches.size() == 1)
         return *matches.front();
@@ -288,6 +289,34 @@ TrackDocument& track (const Params& params, ProjectState& state, const juce::Str
     if (value.isVoid())
         throw ControlError::missing (key);
     return track (value, state, key);
+}
+
+TrackDocument& take (const Params& params, ProjectState& state, const juce::String& key)
+{
+    if (! params.has (key))
+        throw ControlError::missing (key);
+    return take (params, key, track (params, state), state);
+}
+
+TrackDocument& take (const Params& params, const juce::String& key, const TrackDocument& parent, ProjectState& state)
+{
+    auto& doc = state.document();
+    const auto takes = Takes::indicesOf (doc, parent.id);
+    if (takes.empty())
+        throw ControlError (ControlError::Reason::invalidParams, "Track \"" + parent.name + "\" is not in take mode.", "track",
+                            "take.enable turns it on.");
+    const auto number = params.integer (key);
+    if (! number)
+        throw ControlError::missing (key);
+    auto numbers = arr();
+    for (const auto index : takes)
+    {
+        if (Takes::number (doc.tracks[index]) == *number)
+            return doc.tracks[index];
+        append (numbers, Takes::number (doc.tracks[index]));
+    }
+    throw ControlError (ControlError::Reason::notFound, "Track \"" + parent.name + "\" has no take " + juce::String (*number) + ".", key, {},
+                        obj ({ { "takes", numbers } }));
 }
 
 FXChannelDocument& fxChannel (const juce::var& value, ProjectState& state, const juce::String& field)
@@ -481,7 +510,7 @@ std::optional<std::pair<double, double>> contentRange (const TrackDocument& t, P
 
 juce::var audioClip (const ClipDocument& clip, int index, ProjectState& state)
 {
-    return obj ({ { "index", index },
+    auto entry = obj ({ { "index", index },
                   { "id", clip.id },
                   { "start", Units::positionJSON (clip.startTime, state) },
                   { "end", Units::positionJSON (clip.startTime + clip.duration, state) },
@@ -491,6 +520,9 @@ juce::var audioClip (const ClipDocument& clip, int index, ProjectState& state)
                   { "fadeInSec", clip.fadeInDuration },
                   { "fadeOutSec", clip.fadeOutDuration },
                   { "file", clip.filePath.fromLastOccurrenceOf ("/", false, false).fromLastOccurrenceOf ("\\", false, false) } });
+    if (clip.sourceTakeNumber)
+        set (entry, "sourceTake", *clip.sourceTakeNumber);
+    return entry;
 }
 
 juce::var midiClip (const MIDIClipDocument& clip, int index, ProjectState& state)
@@ -523,6 +555,19 @@ juce::var track (const TrackDocument& t, std::optional<int> index, ProjectState&
         set (entry, "recordArmed", t.isRecordArmed);
         set (entry, "inputMonitor", t.isInputMonitoring);
         set (entry, "clips", (int) t.clips.size());
+        const auto& doc = std::as_const (state).document();
+        if (const auto indices = Takes::indicesOf (doc, t.id); ! indices.empty())
+        {
+            auto numbers = arr();
+            for (const auto i : indices)
+                append (numbers, Takes::number (doc.tracks[i]));
+            auto takes = obj ({ { "numbers", numbers } });
+            if (const auto* armed = Takes::armedTake (doc, t.id))
+                set (takes, "recordArmed", Takes::number (*armed));
+            if (const auto* soloed = Takes::soloedTake (doc, t.id))
+                set (takes, "solo", Takes::number (*soloed));
+            set (entry, "takes", takes);
+        }
     }
     if (t.kind == "instrument")
     {

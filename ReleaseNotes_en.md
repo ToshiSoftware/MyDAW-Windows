@@ -4,6 +4,15 @@
 
 Download: [Releases](https://github.com/ToshiSoftware/MyDAW-Windows/releases) (`MyDAW-<version>-Setup.exe`) · Mac version: [MyDAW](https://github.com/ToshiSoftware/MyDAW)
 
+## Changes in 5.2 (in development, not released)
+
+- Audio tracks now have **takes**: record several versions on one track and collect the best parts. Turn on TAKE in the track header and the takes appear below the track (it cannot be turned off again). A take's R chooses where to record, and its S lets you compare takes. Drag over the lower half of a take to select a range, then copy it to the track with “Copy to Track” in the right-click menu or the ↑ button. A copied clip shows the take it came from, such as “TAKE 01”.
+- Dragging clips with Shift held moves them to another track or take without changing their time. Hold Alt as well to copy (MIDI clips too).
+- The AI can work with takes too: list, add and delete them, set R and S, and copy a range to the track.
+- Clips now show a small number at their top left for their layer order, counted through the whole track (1 is the bottom, and higher layers have higher numbers). The Bring Hidden Clip to Top list shows the same number, as “[number] file name”. MIDI clips have the numbers and the Bring to Top commands too.
+- Several volume automation dots can be selected and moved or deleted together. Click a dot to select it and Shift-click to add more, drag a box around them from an empty part of the lane, or Ctrl-drag to select a time range. Ctrl+C and Ctrl+V copy the selected dots to the playhead, on another track or MASTER too.
+- Fixed: duplicating a track or folder lost the curves of its volume automation line, leaving straight lines.
+
 ## Changes in 5.1 (Latest)
 
 Released: 2026-12-26

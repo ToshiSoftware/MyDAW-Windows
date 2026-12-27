@@ -6,6 +6,7 @@
 #include "Localization.h"
 #include "MIDITiming.h"
 #include "PianoRollController.h"
+#include "Takes.h"
 #include "../Audio/AudioDeviceService.h"
 #include "../Audio/AudioEngine.h"
 
@@ -248,6 +249,7 @@ bool ProjectState::loadProject (const juce::File& file)
     }
 
     doc = std::move (*loaded);
+    Takes::prepareLoaded (doc);
     currentProjectFile = file;
     projectOpen = true;
     // The rows as the Mac version reads them (positions made consecutive).
@@ -300,7 +302,7 @@ bool ProjectState::saveProject (juce::String& error)
     capturePluginStates();
 
     // replaceWithText writes a temporary file and then swaps it in (atomic).
-    if (! currentProjectFile.replaceWithText (doc.toJSON(), false, false, nullptr))
+    if (! currentProjectFile.replaceWithText (Takes::forSaving (doc).toJSON(), false, false, nullptr))
     {
         error = trFormat ("Could not save project: %@", { currentProjectFile.getFullPathName() });
         return false;
@@ -624,6 +626,7 @@ void ProjectState::addRecordedTakes (std::vector<RecordedTake> takes)
         recordClipEdit();
     recordingUndoStepTaken = false;
 
+    juce::StringArray recordedTakeIDs;
     for (const auto& take : takes)
     {
         auto track = std::find_if (doc.tracks.begin(), doc.tracks.end(), [&] (const TrackDocument& t) { return t.id == take.trackID; });
@@ -676,8 +679,18 @@ void ProjectState::addRecordedTakes (std::vector<RecordedTake> takes)
                 continue;
             }
         }
-        track->clips.push_back (clip);   // on top of the track's other clips
+        // On top of the other clips of the track, or of its armed take in take
+        // mode (R is locked while recording, so it is still the one recorded into).
+        auto* target = Takes::armedTake (doc, track->id);
+        (target != nullptr ? *target : *track).clips.push_back (clip);
+        if (target != nullptr)
+            recordedTakeIDs.add (target->id);
     }
+    // S of the recorded take goes on, so that playing back is what was just
+    // recorded. Not for a hidden take, whose S could not be seen.
+    for (const auto& id : recordedTakeIDs)
+        if (const auto* target = this->track (id); target != nullptr && isTrackVisible (*target))
+            Takes::setSoloed (doc, *target->parentTrackID, id);
     syncEngine();
     sendChangeMessage();
 }
@@ -720,6 +733,7 @@ bool ProjectState::isRecordingLocked() const
 
 void ProjectState::selectTrack (const juce::String& id)
 {
+    setMasterAutomationTarget (false);
     if (doc.selectedTrackId == id)
         return;
     doc.selectedTrackId = id;
@@ -731,6 +745,9 @@ void ProjectState::toggleRecordArm (const juce::String& id)
     // What is recorded is fixed for the whole take (also the R key).
     auto* t = track (id);
     if (t == nullptr || isRecordingLocked())
+        return;
+    // A track in take mode records into its takes only.
+    if (Takes::isTake (*t) || hasTakes (id))
         return;
     t->isRecordArmed = ! t->isRecordArmed;
     syncMixer();
@@ -802,6 +819,7 @@ void ProjectState::setChannelMode (const juce::String& id, bool stereo)
         const bool exists = std::any_of (options.begin(), options.end(), [&] (const InputOption& o) { return o.channel == pairStart; });
         t->inputChannelIndex = exists ? pairStart : (options.empty() ? 0 : options.front().channel);
     }
+    Takes::followTracks (doc);
     syncMixer();
     sendChangeMessage();
 }
@@ -840,6 +858,7 @@ void ProjectState::setTrackColor (const juce::String& id, ColorDocument color)
     if (auto* t = track (id))
     {
         t->color = color;
+        Takes::followTracks (doc);
         sendChangeMessage();
     }
 }

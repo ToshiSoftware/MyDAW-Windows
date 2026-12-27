@@ -147,6 +147,22 @@ std::vector<ClipLayerSpan> spans (const std::vector<ClipDocument>& clips)
     return result;
 }
 
+std::vector<ClipLayerSpan> spans (const std::vector<MIDIClipDocument>& clips)
+{
+    std::vector<ClipLayerSpan> result;
+    result.reserve (clips.size());
+    for (const auto& clip : clips)
+    {
+        ClipLayerSpan span;
+        span.id = clip.id;
+        span.start = (double) clip.startTick;
+        span.end = (double) (clip.startTick + clip.lengthTicks);
+        span.isMuted = clip.isMuted;
+        result.push_back (std::move (span));
+    }
+    return result;
+}
+
 double gain (const std::vector<ClipLayerSpan>& spans, const juce::String& clipID, double t)
 {
     const auto index = indexOf (spans, clipID);
@@ -249,7 +265,10 @@ std::vector<juce::String> raising (const std::set<juce::String>& targets, const 
     return result;
 }
 
-bool raiseClips (std::vector<ClipDocument>& clips, const std::set<juce::String>& targets, const juce::String& primary)
+namespace
+{
+template <typename Clip>
+bool raise (std::vector<Clip>& clips, const std::set<juce::String>& targets, const juce::String& primary)
 {
     std::vector<juce::String> ids;
     for (const auto& c : clips)
@@ -257,12 +276,31 @@ bool raiseClips (std::vector<ClipDocument>& clips, const std::set<juce::String>&
     const auto order = raising (targets, primary, ids);
     if (order == ids)
         return false;
-    std::vector<ClipDocument> reordered;
+    std::vector<Clip> reordered;
     reordered.reserve (clips.size());
     for (const auto& id : order)
-        reordered.push_back (*std::find_if (clips.begin(), clips.end(), [&] (const ClipDocument& c) { return c.id == id; }));
+        reordered.push_back (*std::find_if (clips.begin(), clips.end(), [&] (const Clip& c) { return c.id == id; }));
     clips = std::move (reordered);
     return true;
+}
+} // namespace
+
+bool raiseClips (std::vector<ClipDocument>& clips, const std::set<juce::String>& targets, const juce::String& primary)
+{
+    return raise (clips, targets, primary);
+}
+
+bool raiseClips (std::vector<MIDIClipDocument>& clips, const std::set<juce::String>& targets, const juce::String& primary)
+{
+    return raise (clips, targets, primary);
+}
+
+std::map<juce::String, int> layerNumbers (const std::vector<ClipLayerSpan>& spans)
+{
+    std::map<juce::String, int> result;
+    for (size_t i = 0; i < spans.size(); ++i)
+        result[spans[i].id] = (int) i + 1;
+    return result;
 }
 
 std::vector<juce::String> hiddenClips (const std::vector<ClipLayerSpan>& spans, const juce::String& clipID)

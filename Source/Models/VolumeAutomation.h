@@ -11,7 +11,9 @@
 
 #include "ProjectDocument.h"
 
+#include <algorithm>
 #include <optional>
+#include <set>
 
 namespace mydaw::VolumeAutomationScale
 {
@@ -22,6 +24,10 @@ double gain (double level);
 double levelForDB (double db);
 /** Level of 0 dB. */
 double unityLevel();
+
+/** Where a level lies in a lane of this height, from its top, with room for a dot at the top and bottom. */
+constexpr double laneInset = 6.0;
+inline double laneY (double level, double height) { return laneInset + (1.0 - level) * std::max (1.0, height - laneInset * 2.0); }
 
 /** "+3.2 dB", "0.0 dB", "-∞ dB". */
 juce::String text (double level);
@@ -37,6 +43,16 @@ double segmentLevel (const VolumeAutomationPoint& start, const VolumeAutomationP
 /** The curves of the two halves when a dot is added fraction of the way along
     a segment with curve: together they keep its exact shape. */
 std::pair<double, double> splitCurve (double curve, double fraction) noexcept;
+
+/** offset limited so that no dot of ids passes the start of the song or a
+    neighbour that stays where it is, on any of lines. */
+double groupTimeOffset (double offset, const std::set<juce::String>& ids,
+                        const std::vector<const std::vector<VolumeAutomationPoint>*>& lines, double spacing);
+/** New dots like those of ids in points. A curve is kept only where the dot it leads to is copied too. */
+std::vector<VolumeAutomationPoint> copies (const std::set<juce::String>& ids, const std::vector<VolumeAutomationPoint>& points);
+/** points with copies (in time order) in place of the dots in the time they cover. */
+std::vector<VolumeAutomationPoint> lineReplacedBy (const std::vector<VolumeAutomationPoint>& points,
+                                                   const std::vector<VolumeAutomationPoint>& copies, double spacing);
 
 /** The line's height at time: held before the first dot and after the last;
     without dots, 0 dB. Also used on the audio thread: no allocation, no locks. */

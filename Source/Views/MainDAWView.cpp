@@ -6,6 +6,7 @@
 #include "../AppInfo.h"
 #include "../Models/Localization.h"
 #include "../Models/PianoRollController.h"
+#include "../Models/Takes.h"
 #include "../Models/UpdateChecker.h"
 #include "../Platform/ProcessUtils.h"
 #include "AboutDialog.h"
@@ -63,7 +64,11 @@ void MainDAWView::toggleTuner()
     const auto& doc = projectState.document();
     for (const auto& track : doc.tracks)
         if (doc.selectedTrackId.has_value() && track.id == *doc.selectedTrackId && track.isRecordArmed)
-            tuner->select ((int) track.inputChannelIndex);
+        {
+            // An armed take is played into its track's input.
+            const auto* parent = Takes::parentOf (doc, track);
+            tuner->select ((int) (parent != nullptr ? *parent : track).inputChannelIndex);
+        }
     tuner->show();
 }
 
@@ -519,8 +524,10 @@ bool MainDAWView::perform (const InvocationInfo& invocation)
                 projectState.toggleMuteSelectedClips();
             return true;
         case deleteClips:
-            // The piano roll first (above), then the chords, then the clips.
-            if (! projectState.deleteSelectedChords())
+            // The piano roll first (above), then the chords, then the clips, then the automation dots
+            // (dots over the clips of a time range may be selected with them).
+            if (! projectState.deleteSelectedChords()
+                && (projectState.hasSelection() || ! projectState.deleteSelectedAutomationPoints()))
                 projectState.deleteSelectedClip();
             return true;
         case clearSelection:

@@ -30,6 +30,10 @@ struct EditStep
 };
 
 juce::var clipSchema();
+/** The "take" that goes with a clip number. */
+juce::var takeSchema();
+/** A required on / off parameter (TrackCommands.cpp). */
+bool requiredBool (const Params& params, const juce::String& key);
 juce::var midiClipSchema();
 /** {"anyOf": [string, number, object]} with a description. */
 juce::var anyValue (const juce::String& description, const juce::StringArray& types = { "string", "number", "object" });

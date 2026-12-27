@@ -216,7 +216,8 @@ public:
 
     /** Every row in order, the mixer-only tracks too. */
     std::vector<Row> rows() const;
-    /** The rows drawn in the arranger: no mixer-only tracks, no tracks of closed folders. */
+    /** The rows drawn in the arranger: no mixer-only tracks, no tracks of closed
+        folders, no hidden takes. */
     std::vector<Row> visibleRows() const;
     /** The tracks of visibleRows, top to bottom. Editing across tracks works on these only. */
     std::vector<juce::String> visibleTrackIDs() const;
@@ -253,6 +254,36 @@ public:
     /** Moves a folder with its tracks before the row beforeRowID (to the end when empty). */
     void moveFolder (const juce::String& id, const juce::String& beforeRowID);
 
+    // Takes of audio tracks (ProjectState+Takes.swift; ProjectStateTakes.cpp, Takes.h) -----
+
+    /** Whether the track is in take mode. */
+    bool hasTakes (const juce::String& trackID) const;
+    /** Takes come and go only while stopped. */
+    bool canChangeTakes() const;
+    /** Asks before turning take mode on, since it cannot be turned off. */
+    void confirmTurnOnTakeMode (const juce::String& trackID);
+    /** Gives the track its first takes and moves its clips to take 01. */
+    void turnOnTakeMode (const juce::String& trackID);
+    void toggleTakesShown (const juce::String& trackID);
+    /** R of a take: turns it on instead of any other take's, or off. */
+    void toggleTakeRecordArm (const juce::String& takeID);
+    /** S of a take: it plays instead of the track, through the track's plug-ins
+        and fader. Works while playing. */
+    void toggleTakeSolo (const juce::String& takeID);
+    /** Whether the selected range lies in the take and has anything to hear. */
+    bool canCopyToTrack (const juce::String& takeID) const;
+    /** Copies the selected range to the take's track as one new clip on top of
+        the clips there. The clip is independent of the take. */
+    void copySelectedRangeToTrack (const juce::String& takeID);
+    /** The copy itself, one undo step; when it fails, the message names the file. */
+    juce::Result copyToTrack (const juce::String& takeID, double start, double end, juce::String& clipID);
+    bool canAddTake (const juce::String& trackID) const;
+    /** Adds an empty take and shows the takes. */
+    void addTake (const juce::String& trackID);
+    bool canDeleteTake (const juce::String& takeID) const;
+    void confirmDeleteTake (const juce::String& takeID);
+    void deleteTake (const juce::String& takeID);
+
     // Clip selection and editing (ProjectState+Editing.swift) ------------------------
 
     /** A time range across adjacent tracks (top to bottom). */
@@ -274,6 +305,8 @@ public:
     std::set<juce::String> selectedClipIDs (const juce::String& trackID) const;
     const std::optional<TimeSelection>& timeSelection() const { return timeRange; }
     bool hasSelection() const;
+    /** Clips, a time range or automation dots are selected. */
+    bool canCopy() const { return hasSelection() || ! automationSelection.empty(); }
     bool canPaste() const;
     bool isEditLocked() const;   // recording: clip edits wait
 
@@ -453,6 +486,28 @@ public:
     /** Moves a dot, kept between its neighbours. */
     void moveVolumeAutomationPoint (const juce::String& ownerID, const juce::String& pointID, double time, double level);
     void deleteVolumeAutomationPoint (const juce::String& ownerID, const juce::String& pointID);
+    // Selected dots, of every track and the master.
+    const std::set<juce::String>& selectedAutomationPoints() const { return automationSelection; }
+    /** Selects one dot, or with toggle adds it or takes it out. Clips are deselected, so that the keys mean the dots;
+        its track becomes the current one, as with a click on a clip. */
+    void selectAutomationPoint (const juce::String& ownerID, const juce::String& pointID, bool toggle = false);
+    /** Rubber band in the master's lane, which holds only dots (rect from the lane's top left, x in timeline pixels). */
+    void beginMasterAutomationMarquee (bool additive);
+    void updateMasterAutomationMarquee (juce::Rectangle<double> rect, double laneHeight);
+    /** The master's lane was clicked after any track: copied dots are pasted there. */
+    bool isMasterAutomationTarget() const { return masterTarget && masterTargetCurrentTrack == doc.selectedTrackId; }
+    void setMasterAutomationTarget (bool isTarget);
+    /** Starts dragging the selected dots; the caller has begun the edit. */
+    void beginAutomationDrag();
+    /** Moves the selected dots by this much from where the drag began. In time they stop together at the first dot
+        that is not selected (or the song's start); in level each stops at the top or bottom by itself. A dot at -inf
+        stays silent (the end of a fade-out) unless it is the one dragged. */
+    void dragAutomationSelection (const juce::String& draggedID, double timeOffset, double levelOffset);
+    void endAutomationDrag();
+    /** Delete key, or a selected dot's menu; false when no dot is selected. */
+    bool deleteSelectedAutomationPoints();
+    /** Copies the selected dots, in place of any copied clips. */
+    void copySelectedAutomationPoints();
     /** From a dot's menu: asks for the level in dB. */
     void enterVolumeAutomationLevel (const juce::String& ownerID, const juce::String& pointID);
 
@@ -571,6 +626,11 @@ public:
     void deleteMIDIClips (const juce::String& trackID, const juce::String& clipID);
     bool canMergeMIDIClips() const;
     void mergeSelectedMIDIClips();   // Ctrl+J
+    /** The layer order of MIDI clips decides what is drawn on top and clicked;
+        overlapping MIDI clips all sound. As for audio clips otherwise. */
+    bool canBringMIDIClipsToTop (const juce::String& clipID) const;
+    void bringMIDIClipsToTop (const juce::String& trackID, const juce::String& clipID);
+    void bringHiddenMIDIClipToTop (const juce::String& trackID, const juce::String& clipID);
 
     // Piano roll (the bottom panel's second tab) ----------------------------------------
     enum class BottomPanel { mixer, pianoRoll };
@@ -694,6 +754,9 @@ private:
     std::map<juce::String, std::set<juce::String>> marqueeBase;
     std::vector<ClipboardClip> clipboard;
     std::map<juce::String, double> groupDragStarts;
+    /** The copies an Alt-drag left in place, audio and MIDI. They are taken away
+        again when the drag ends where it began. */
+    std::set<juce::String> dragCopyIDs;
     std::optional<ClipDragPreview> dragPreview;
     std::vector<EditSnapshot> undoStack, redoStack;
     std::optional<EditSnapshot> activeEdit;
@@ -716,8 +779,9 @@ private:
     void releaseSelectionOfHiddenTracks();
 
     void applyRows (const std::vector<Row>& rows);
-    /** rows with each instrument output right after its instrument track (rowsWithInstrumentOutputsInPlace). */
-    std::vector<Row> withInstrumentOutputsInPlace (const std::vector<Row>& rows);
+    /** rows with each instrument output and each take right after its track (rowsWithChildTracksInPlace). */
+    std::vector<Row> withChildTracksInPlace (const std::vector<Row>& rows);
+    void insertTakes (std::vector<TrackDocument> takes, const juce::String& trackID);
     bool reaches (const TrackDocument& start, const juce::String& trackID);
     void addInstrumentOutputs (const std::vector<InstrumentOutputChoice>& outputBuses, const juce::String& parentID);
     /** All of the track's output channels, or the one of busIndex. */
@@ -736,6 +800,8 @@ private:
     juce::String insertNewTrack (int rowIndex, const juce::String& folderID) { return insertNewTrack (rowIndex, folderID, NewTrack {}); }
     void insertNewFolder (int rowIndex);
     TrackDocument makeTrackCopy (const TrackDocument& track, std::set<juce::String>& takenNames, const std::optional<juce::String>& folderID) const;
+    /** Copies of a track's takes, with their clips, for its copy. */
+    std::vector<TrackDocument> makeTakeCopies (const juce::String& trackID, const TrackDocument& trackCopy) const;
     /** Asks before a deletion that cannot be undone; Return and Escape both cancel. */
     static void confirmDeletion (const juce::String& name, const juce::String& detail, std::function<void()> onDelete);
     void finishStripSilence (std::vector<std::pair<juce::String, juce::String>> targets,
@@ -760,6 +826,34 @@ private:
     void updateMixerAfterControlChange();
     std::vector<VolumeAutomationPoint>* volumeAutomationPoints (const juce::String& ownerID);
     void automationChanged();
+
+    // Selected automation dots (AutomationSelection on the Mac).
+    struct AutomationLine
+    {
+        std::optional<int> trackOffset;   // below the top track copied; nullopt for the master's line
+        std::vector<VolumeAutomationPoint> points;
+    };
+    struct AutomationClipboard
+    {
+        double origin = 0.0;   // the first dot's time
+        std::vector<AutomationLine> lines;
+    };
+    std::set<juce::String> automationSelection, automationMarqueeBase;
+    std::vector<std::pair<juce::String, std::vector<VolumeAutomationPoint>>> automationDragStarts;
+    std::optional<AutomationClipboard> automationClipboard;   // empty once clips are copied instead
+    bool masterTarget = false;
+    std::optional<juce::String> masterTargetCurrentTrack;     // the current track then: choosing another ends it
+    /** The lines in view, whose dots can be selected. */
+    std::vector<juce::String> shownAutomationOwners() const;
+    std::vector<juce::String> automationPointsIn (const juce::String& ownerID, juce::Rectangle<double> rect, double laneHeight) const;
+    bool copiesAutomationPoints() const;
+    /** The tracks dots can be pasted on: takes have no line. */
+    std::vector<juce::String> automationPasteLanes() const;
+    /** Where each copied line would go: one line to the current track, or to the master when that was clicked last;
+        several to the current track and those below it, the master's own to the master. Lines whose [A] is off take nothing. */
+    std::vector<std::pair<juce::String, const AutomationLine*>> automationPasteTargets() const;
+    void pasteAutomationPoints();
+    void clearClipSelection();
 
     // Phase 5.
     std::vector<TrackPluginDescriptor>* pluginList (const PluginChain& chain);

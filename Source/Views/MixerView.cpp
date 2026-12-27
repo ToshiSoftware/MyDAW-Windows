@@ -1519,8 +1519,8 @@ juce::String MixerView::makeStructureKey() const
             continue;
         }
         auto* t = const_cast<ProjectState&> (projectState).track (row.id);
-        if (t == nullptr || t->kind == "bus")
-            continue;
+        if (t == nullptr || t->kind == "bus" || t->kind == "take")
+            continue;   // a take plays through its track's strip
         if (t->parentTrackID && hiddenParents.count (*t->parentTrackID) > 0)
             continue;
         key << "t:" << row.id << ";";

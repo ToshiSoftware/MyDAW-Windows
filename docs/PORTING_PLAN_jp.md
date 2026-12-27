@@ -10,7 +10,7 @@ Mac 版 MyDAW v4.0（`../MyDAW`）の機能をそのまま Windows で動かす�
 | 言語・基盤 | C++20 + JUCE 8（CMake でビルド、MSVC x64） |
 | オーディオ I/O | WASAPI（標準）と ASIO（任意。Steinberg ASIO SDK が必要） |
 | プラグイン | VST3（エフェクトと**インストゥルメント**）。Audio Unit は Windows に存在しないため対象外 |
-| プロジェクトファイル | `.mydaw`（JSON、version 7）と `Recordings/` を **Mac 版と共通**にする。どちらの OS でも同じプロジェクトを開けること |
+| プロジェクトファイル | `.mydaw`（JSON、version 8）と `Recordings/` を **Mac 版と共通**にする。どちらの OS でも同じプロジェクトを開けること |
 | 画面 | 同じ配置・同じ操作。修飾キーは ⌘ → Ctrl、⌥ → Alt、⇧ → Shift に置き換える |
 | 表示言語 | 日本語・英語。翻訳は Mac 版の `Localizable.strings` から変換して共通化する |
 
@@ -279,3 +279,15 @@ Mac 版の V4.2（コードトラック、ルーラーの拍の番号、外部�
 - **終了の確認とタイトルバーのアイコン**（2026-12-26、Windows 版だけ）: アイコンのダブルクリックで閉じると、ボタンが押されたまま閉じる要求が届き、離した通知は MyDAW に届かない。JUCE がボタンを押したままと思い込み、確認のダイアログがマウスの動きをドラッグとして受けてカーソルについて動いた。`systemRequestedQuit` は、ボタンが実際に離されるまで待ってから（`ModifierKeys::getCurrentModifiersRealtime` で読み直し、古い状態も消える）ダイアログを出す。
 - **バージョン 5.1**（2026-12-26）: 5.0 の公開（2026-12-23）のあとに入れたオフライン書き出し、AI の書き出し中のカーソル、終了の確認の修正を 5.1 として出す（`CMakeLists.txt` の `project(... VERSION 5.1)`、リリースノートの 5.1 の節、マニュアルの表紙）。Mac 版は 5.0 のまま（オフライン書き出しと書き出し中のカーソルは Mac 版の 5.0 に入っている。終了の確認の修正は Windows 版だけ）。
 - **クリップの上下の順**（2026-12-26、Mac 版 Update3 for V5.1 に合わせた。`docs/HANDOVER_2026-12-26_ClipLayerOrder_jp.md`）: 右クリックの「このクリップを最上位にする」「隠れているクリップを最上位にする」と `clip.bring_to_top`。編集で新しくできたつなぎ目にフェードがなければ、`endClipEdit` が 10 ms を同じ UNDO の手順で付ける（`ClipLayering::addSeamFades`）。分割しただけの端、編集の前からあるフェードなしのつなぎ目、すでにあるフェードは変えない。テストは `tests/LayeringTests.cpp`。
+
+## 18. 5.2 で決めたこと（2026-12-27、Mac 版 Update4 for V5.1〜Update1 for V5.2 の移植）
+
+仕様は Mac 版の `docs/TAKES_PLAN_jp.md`。Mac の上で実装した。PC では 2026-12-27 に MSVC のビルドと `-Test`、外部操作によるテイクの基本動作（録音、S の切り替え、コピー、書き出し）を確認した。マウスとキーの操作の確認は残っている（`docs/HANDOVER_2026-12-27_Takes_jp.md`）。
+
+- **テイクの持ち方**: テイクは kind `take` のトラックで、`parentTrackID` が親のトラック、`outputBus` が番号。ファイルは version 8（`areTakesShown`、`armedTakeNumber`、クリップの `sourceTakeNumber`）。保存するときは「Vocal 01」という名前のミュートしたトラックにするので、5.1 以前で開いても音は変わらず、保存して戻ってきてもテイクに戻る（`Takes::prepareLoaded`／`forSaving`）。
+- **エンジン**: テイクはチャンネルを持たない。親のトラックの再生計画を、S が ON のテイクのクリップから作る（`Takes::playedTrack`）。そのためエフェクト、フェーダー、書き出しは親のトラックのものがそのまま使われる。録音先のファイル名だけ「Vocal_02_001.wav」のようにテイクの番号が付く。
+- **トラックへのコピー**: 再生と同じ計算（`TrackPlaybackPlan::mix`）で範囲を 32-bit float の WAV に書く。編集していない 1 つのクリップだけの範囲なら、ファイルを作らず元のファイルを参照する（`untouchedClip`）。
+- **範囲の反転表示**: JUCE には差の合成がないので、見えている部分のレーンを画像に描き直し、色を反転して重ねる（`Lanes::paintInverted`）。
+- **上下の順の番号**: 1 がいちばん下。オーディオと MIDI の両方に出す。MIDI クリップにも「最上位にする」を追加した。
+- **Shift＋ドラッグ**: 時間の位置を変えずに移動する（オーディオ・MIDI とも。Alt と一緒ならコピー）。
+- 外部操作は `take.*` を追加し、`clip.*`・`range.*`・`analyze.clip` に `take`、移動と複製に `to_take` を足した。

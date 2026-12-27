@@ -12,6 +12,7 @@
 #include "ExportEncoder.h"
 #include "Localization.h"
 #include "MIDITiming.h"
+#include "Takes.h"
 #include "../Audio/AudioEngine.h"
 
 #include <juce_audio_formats/juce_audio_formats.h>
@@ -116,7 +117,9 @@ double ProjectState::audioContentEndTime() const
     double end = 0.0;
     for (const auto& t : doc.tracks)
     {
-        for (const auto& c : t.clips)
+        if (Takes::isTake (t))
+            continue;   // in the mix only while its S is on
+        for (const auto& c : Takes::playedTrack (doc, t).clips)
             end = std::max (end, c.startTime + c.duration);
         for (const auto& c : t.midiClips)
             end = std::max (end, MIDITiming::seconds (c.startTick + c.lengthTicks, doc.bpm));

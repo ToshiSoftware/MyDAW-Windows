@@ -11,6 +11,7 @@
 
 #include "ProjectDocument.h"
 
+#include <map>
 #include <optional>
 #include <set>
 #include <vector>
@@ -67,6 +68,9 @@ namespace ClipLayering
     double playableDuration (const ClipDocument& clip);
 
     std::vector<ClipLayerSpan> spans (const std::vector<ClipDocument>& clips);
+    /** MIDI clips for the layer-order rules only (in ticks, without fades):
+        overlapping MIDI clips all sound. */
+    std::vector<ClipLayerSpan> spans (const std::vector<MIDIClipDocument>& clips);
 
     /** Final envelope of a clip at time t: own fades times every upper clip's pass-through. */
     double gain (const std::vector<ClipLayerSpan>& spans, const juce::String& clipID, double t);
@@ -90,6 +94,12 @@ namespace ClipLayering
 
     /** Puts the clips above all others on their track (raising). False when nothing changes. */
     bool raiseClips (std::vector<ClipDocument>& clips, const std::set<juce::String>& targets, const juce::String& primary);
+    bool raiseClips (std::vector<MIDIClipDocument>& clips, const std::set<juce::String>& targets, const juce::String& primary);
+
+    /** The number shown on each clip: its place in the track's layer order,
+        counted through all clips of the track whether they overlap or not. 1 is
+        the bottom one; a clip in a higher layer has a higher number. */
+    std::map<juce::String, int> layerNumbers (const std::vector<ClipLayerSpan>& spans);
 
     /** The clips lying wholly under other clips and beneath clipID somewhere,
         topmost first: they cannot be clicked. Muted clips are drawn too, so they

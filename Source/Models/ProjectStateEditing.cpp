@@ -17,6 +17,7 @@
 #include "MIDITiming.h"
 #include "Localization.h"
 #include "RecordingFileName.h"
+#include "Takes.h"
 #include "../Audio/AudioDeviceService.h"
 #include "../Audio/AudioEngine.h"
 
@@ -285,6 +286,8 @@ bool ProjectState::hasSelection() const
 
 bool ProjectState::canPaste() const
 {
+    if (automationClipboard.has_value())
+        return ! automationPasteTargets().empty();
     return (! clipboard.empty() || ! midiClipboard.empty()) && ! visibleTrackIDs().empty();
 }
 
@@ -298,6 +301,8 @@ void ProjectState::selectClip (const juce::String& trackID, const juce::String& 
     clipSelection.clear();
     clipSelection[trackID] = { clipID };
     timeRange.reset();
+    automationSelection.clear();
+    setMasterAutomationTarget (false);
     doc.selectedTrackId = trackID;
     sendChangeMessage();
 }
@@ -307,6 +312,8 @@ void ProjectState::toggleClipSelection (const juce::String& trackID, const juce:
     if (track (trackID) == nullptr)
         return;
     timeRange.reset();
+    automationSelection.clear();
+    setMasterAutomationTarget (false);
     auto& set = clipSelection[trackID];
     if (set.count (clipID) > 0)
         set.erase (clipID);
@@ -319,6 +326,7 @@ void ProjectState::toggleClipSelection (const juce::String& trackID, const juce:
 void ProjectState::selectAllClips()
 {
     timeRange.reset();
+    automationSelection.clear();
     for (const auto& id : visibleTrackIDs())
     {
         auto& set = clipSelection[id];
@@ -333,6 +341,13 @@ void ProjectState::selectAllClips()
 
 void ProjectState::clearSelection()
 {
+    automationSelection.clear();
+    clearClipSelection();
+}
+
+/** Clips and the time range only; selected automation dots stay. */
+void ProjectState::clearClipSelection()
+{
     timeRange.reset();
     clipSelection.clear();
     sendChangeMessage();
@@ -341,6 +356,8 @@ void ProjectState::clearSelection()
 void ProjectState::loadSelectionFromDocument()
 {
     clipSelection.clear();
+    automationSelection.clear();
+    masterTarget = false;
     timeRange.reset();
     timeAnchor.reset();
     marquee.reset();
@@ -419,6 +436,8 @@ void ProjectState::beginMarquee (juce::Point<double> point, bool additive)
 {
     timeRange.reset();
     marqueeBase = additive ? clipSelection : std::map<juce::String, std::set<juce::String>>();
+    automationMarqueeBase = additive ? automationSelection : std::set<juce::String>();
+    setMasterAutomationTarget (false);
     if (auto id = trackIDAtY (point.y))
         doc.selectedTrackId = *id;
     marquee = juce::Rectangle<double> (point, point);
@@ -432,11 +451,15 @@ void ProjectState::updateMarquee (juce::Point<double> start, juce::Point<double>
     const double pps = std::max (0.001, doc.pixelsPerSecond);
     const double startTime = rect.getX() / pps;
     const double endTime = rect.getRight() / pps;
+    automationSelection = automationMarqueeBase;
     for (const auto& id : visibleTrackIDs())
     {
         const auto* t = track (id);
         const double top = rowTop (id);
         const double bottom = top + rowHeight ({ false, id });
+        // The automation dots in it too.
+        for (const auto& pointID : automationPointsIn (id, rect.translated (0.0, -top), bottom - top))
+            automationSelection.insert (pointID);
         auto selected = marqueeBase.count (id) > 0 ? marqueeBase[id] : std::set<juce::String>();
         if (rect.getY() < bottom && rect.getBottom() > top)
             for (const auto& c : t->clips)
@@ -463,6 +486,8 @@ void ProjectState::beginTimeSelection (double time, double contentY)
     if (! index.has_value())
         return;
     clipSelection.clear();
+    automationSelection.clear();
+    setMasterAutomationTarget (false);
     timeAnchor = std::make_pair (snappedTimelineTime (time), *index);
     timeRange.reset();
     doc.selectedTrackId = visibleTrackIDs()[(size_t) *index];
@@ -483,13 +508,27 @@ void ProjectState::updateTimeSelection (double time, double contentY)
         return;
     if (end - start >= 0.01)
     {
+        // A range stays within one take, and one over tracks leaves out the
+        // takes between them.
         TimeSelection selection { start, end, {} };
-        for (int i = std::min (anchorIndex, *index); i <= std::max (anchorIndex, *index); ++i)
-            selection.trackIDs.push_back (lanes[(size_t) i]);
+        if (const auto& anchorID = lanes[(size_t) anchorIndex]; Takes::isTake (*track (anchorID)))
+            selection.trackIDs.push_back (anchorID);
+        else
+            for (int i = std::min (anchorIndex, *index); i <= std::max (anchorIndex, *index); ++i)
+                if (! Takes::isTake (*track (lanes[(size_t) i])))
+                    selection.trackIDs.push_back (lanes[(size_t) i]);
         timeRange = selection;
     }
     else
         timeRange.reset();
+    // The dots in the range too: the way to select dots lying over clips.
+    automationSelection.clear();
+    if (timeRange.has_value())
+        for (const auto& id : timeRange->trackIDs)
+            if (isVolumeAutomationEnabled (id))
+                for (const auto& p : *volumeAutomation (id))
+                    if (p.time >= start && p.time <= end)
+                        automationSelection.insert (p.id);
     sendChangeMessage();
 }
 
@@ -644,6 +683,11 @@ void ProjectState::toggleMuteSelectedClips()
 
 void ProjectState::copySelection()
 {
+    if (copiesAutomationPoints())
+    {
+        copySelectedAutomationPoints();
+        return;
+    }
     struct Copied { int trackIndex; ClipDocument clip; };
     std::vector<Copied> copied;
     double origin = 0.0;
@@ -685,7 +729,10 @@ void ProjectState::copySelection()
     if (copied.empty())
     {
         if (! midiClipboard.empty())
+        {
             clipboard.clear();
+            automationClipboard.reset();
+        }
         sendChangeMessage();
         return;
     }
@@ -694,12 +741,15 @@ void ProjectState::copySelection()
         topIndex = std::min (topIndex, c.trackIndex);
     const auto folder = projectOpen ? projectFolder() : juce::File();
     clipboard.clear();
+    automationClipboard.reset();
     for (const auto& c : copied)
     {
         ClipboardClip item;
         item.clip = c.clip;
         // The full path, so a paste after the project moved still finds the file.
         item.clip.filePath = resolvePath (c.clip.filePath, folder).getFullPathName();
+        if (const auto* source = track (lanes[(size_t) c.trackIndex]); Takes::isTake (*source))
+            item.clip.sourceTakeNumber = Takes::number (*source);
         item.timeOffset = c.clip.startTime - origin;
         item.trackOffset = c.trackIndex - topIndex;
         clipboard.push_back (item);
@@ -711,14 +761,23 @@ void ProjectState::cutSelection()
 {
     if (isEditLocked())
         return;
+    const bool cutsDots = copiesAutomationPoints();
     copySelection();
-    deleteSelectedClip();
+    if (cutsDots)
+        deleteSelectedAutomationPoints();
+    else
+        deleteSelectedClip();
 }
 
 void ProjectState::paste()
 {
     if (isEditLocked() || ! canPaste())
         return;
+    if (automationClipboard.has_value())
+    {
+        pasteAutomationPoints();
+        return;
+    }
     const auto lanes = visibleTrackIDs();
     // The current track, or when it is hidden in a closed folder, the first track shown below it.
     int baseIndex = 0;
@@ -743,12 +802,13 @@ void ProjectState::paste()
     beginClipEdit();
     clipSelection.clear();
     timeRange.reset();
+    automationSelection.clear();
     for (const auto& item : clipboard)
     {
         const auto& trackID = lanes[(size_t) std::min ((int) lanes.size() - 1, baseIndex + item.trackOffset)];
         auto* t = track (trackID);
-        // Audio clips land only on audio tracks.
-        if (t == nullptr || t->kind != "audio")
+        // Audio clips land only on audio tracks and takes.
+        if (t == nullptr || ! Takes::holdsAudioClips (*t))
             continue;
         ClipDocument c;
         c.id = ClipEdit::newID();
@@ -762,6 +822,8 @@ void ProjectState::paste()
         ClipEdit::setFadeOut (c, item.clip.fadeOutDuration);
         c.fadeInCurve = item.clip.fadeInCurve;
         c.fadeOutCurve = item.clip.fadeOutCurve;
+        if (! Takes::isTake (*t))
+            c.sourceTakeNumber = item.clip.sourceTakeNumber;
         t->clips.push_back (c);
         clipSelection[trackID].insert (c.id);
     }
@@ -951,7 +1013,7 @@ juce::Result ProjectState::reverseClip (const juce::String& trackID, ClipDocumen
     const auto folder = projectOpen ? projectFolder() : juce::File();
     const auto recordings = takesFolder();
     auto* owner = track (trackID);
-    const auto destination = RecordingFileName::nextFile (recordings, "Reverse_" + RecordingFileName::cleanTrackName (owner != nullptr ? owner->name : juce::String()));
+    const auto destination = RecordingFileName::nextFile (recordings, "Reverse_" + RecordingFileName::cleanTrackName (owner != nullptr ? Takes::recordingName (doc, *owner) : juce::String()));
     recordings.createDirectory();
     const auto result = writeReversed (resolvePath (c.filePath, folder), c.sourceStartTime, c.duration, destination);
     if (result.failed())
@@ -1093,7 +1155,7 @@ juce::Result managedRecordingFile (const juce::File& source, const juce::File& r
 void ProjectState::importAudioFile (const juce::File& file, const juce::String& trackID)
 {
     auto* t = track (trackID);
-    if (audioEngine->isPlaying() || isEditLocked() || t == nullptr || t->kind != "audio")
+    if (audioEngine->isPlaying() || isEditLocked() || t == nullptr || ! Takes::holdsAudioClips (*t))
         return;
     juce::String clipID;
     const auto result = importAudioClip (file, trackID, currentTime(), clipID);
@@ -1205,6 +1267,7 @@ void ProjectState::locateClipFile (const juce::String& trackID, const juce::Stri
 void ProjectState::beginGroupDrag()
 {
     groupDragStarts.clear();
+    dragCopyIDs.clear();
     for (const auto& t : doc.tracks)
         for (const auto& c : t.clips)
             if (isClipSelected (t.id, c.id))
@@ -1220,7 +1283,10 @@ void ProjectState::duplicateSelectedClipsInPlace()
         for (const auto& c : t.clips)
         {
             if (isClipSelected (t.id, c.id))
+            {
                 rebuilt.push_back (ClipEdit::duplicate (c, c.startTime));
+                dragCopyIDs.insert (rebuilt.back().id);
+            }
             rebuilt.push_back (c);
         }
         t.clips = std::move (rebuilt);
@@ -1257,7 +1323,7 @@ bool ProjectState::canMoveSelectedClips (int trackDelta) const
         if (destination < 0 || destination >= (int) lanes.size())
             return false;
         auto* t = const_cast<ProjectState*> (this)->track (lanes[(size_t) destination]);
-        if (t == nullptr || t->kind != "audio")
+        if (t == nullptr || ! Takes::holdsAudioClips (*t))
             return false;
     }
     return true;
@@ -1267,9 +1333,22 @@ void ProjectState::endGroupDrag (int trackDelta)
 {
     const auto starts = std::move (groupDragStarts);
     groupDragStarts.clear();
-    juce::ignoreUnused (starts);
+    const auto copies = std::move (dragCopyIDs);
+    dragCopyIDs.clear();
     if (trackDelta == 0 || ! canMoveSelectedClips (trackDelta))
+    {
+        // A copy exactly under its original would only be hidden there.
+        bool isMoved = false;
+        for (const auto& t : doc.tracks)
+            for (const auto& c : t.clips)
+                if (auto it = starts.find (c.id); it != starts.end() && it->second != c.startTime)
+                    isMoved = true;
+        if (! isMoved && ! copies.empty())
+            for (auto& t : doc.tracks)
+                t.clips.erase (std::remove_if (t.clips.begin(), t.clips.end(),
+                                               [&] (const ClipDocument& c) { return copies.count (c.id) > 0; }), t.clips.end());
         return;
+    }
     struct Move { juce::String clipID, from, to; };
     std::vector<Move> moves;
     const auto lanes = visibleTrackIDs();
@@ -1294,6 +1373,7 @@ void ProjectState::endGroupDrag (int trackDelta)
         if (it == clips.end())
             continue;
         removed.push_back ({ m.to, *it });
+        Takes::updateSourceTake (removed.back().second, *track (m.from), *track (m.to));
         clips.erase (it);
         clipSelection[m.from].erase (m.clipID);
     }
@@ -1477,6 +1557,7 @@ void ProjectState::resetHistory()
     redoStack.clear();
     activeEdit.reset();
     groupDragStarts.clear();
+    dragCopyIDs.clear();
     chordSelection.clear();
 }
 

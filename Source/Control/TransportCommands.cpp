@@ -8,6 +8,7 @@
 #include "CommandHelpers.h"
 
 #include "../Models/PianoRollController.h"
+#include "../Models/Takes.h"
 
 namespace mydaw::control
 {
@@ -100,7 +101,7 @@ void registerProjectCommands (CommandRegistry& registry)
                     } });
 
     registry.add ({ "selection.get",
-                    "What the user has selected on screen (read only; commands never change it): current track, selected audio and MIDI clips, the time range, and the clip open in the piano roll with its selected notes.",
+                    "What the user has selected on screen (read only; commands never change it): current track, selected audio and MIDI clips, the time range (with its take number when it lies in a take), and the clip open in the piano roll with its selected notes.",
                     {}, {}, Attribute::needsProject, {},
                     [] (Context& c) -> juce::var
                     {
@@ -109,7 +110,14 @@ void registerProjectCommands (CommandRegistry& registry)
                         auto result = obj();
                         if (doc.selectedTrackId)
                             if (auto* t = state.track (*doc.selectedTrackId))
-                                set (result, "track", obj ({ { "name", t->name }, { "id", t->id } }));
+                            {
+                                const auto* parent = Takes::parentOf (doc, *t);
+                                const auto& owner = parent != nullptr ? *parent : *t;
+                                auto entry = obj ({ { "name", owner.name }, { "id", owner.id } });
+                                if (Takes::isTake (*t))
+                                    set (entry, "take", Takes::number (*t));
+                                set (result, "track", entry);
+                            }
                         auto clips = arr();
                         auto midiClips = arr();
                         for (const auto& t : doc.tracks)
@@ -126,12 +134,21 @@ void registerProjectCommands (CommandRegistry& registry)
                         if (const auto& range = state.timeSelection())
                         {
                             juce::StringArray names;
+                            std::optional<int> take;   // a range in a take lies in that take alone
                             for (const auto& t : doc.tracks)
                                 if (std::find (range->trackIDs.begin(), range->trackIDs.end(), t.id) != range->trackIDs.end())
-                                    names.add (t.name);
-                            set (result, "timeRange", obj ({ { "start", Units::positionJSON (range->start, state) },
-                                                             { "end", Units::positionJSON (range->end, state) },
-                                                             { "tracks", strings (names) } }));
+                                {
+                                    const auto* parent = Takes::parentOf (doc, t);
+                                    names.add (parent != nullptr ? parent->name : t.name);
+                                    if (Takes::isTake (t))
+                                        take = Takes::number (t);
+                                }
+                            auto entry = obj ({ { "start", Units::positionJSON (range->start, state) },
+                                                { "end", Units::positionJSON (range->end, state) },
+                                                { "tracks", strings (names) } });
+                            if (take)
+                                set (entry, "take", *take);
+                            set (result, "timeRange", entry);
                         }
                         auto& roll = state.pianoRoll();
                         if (state.bottomPanel() == ProjectState::BottomPanel::pianoRoll && roll.track() != nullptr && roll.clip() != nullptr)

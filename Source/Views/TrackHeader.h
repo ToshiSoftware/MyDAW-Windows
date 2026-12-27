@@ -41,12 +41,20 @@ public:
     void mouseMove (const juce::MouseEvent&) override;
     void mouseDoubleClick (const juce::MouseEvent&) override;
 
+    /** Face of R: blinking red while armed and standing by, lit red while recording. */
+    static void paintRecordFace (juce::Graphics&, juce::Rectangle<float>, bool isArmed, bool isRecording);
+    /** Face of M, S and the like: lit in its colour when on, grey while the folder holds it on. */
+    static void paintToggleFace (juce::Graphics&, juce::Rectangle<float>, const juce::String& title, bool isOn, bool heldByFolder, juce::Colour);
+
 private:
     ProjectState& projectState;
     const juce::String id;
     // inputButton: the input channel, or on an instrument track the instrument (click: its window).
     Theme::FlatButton modeButton, deleteButton, armButton, muteButton, soloButton, monitorButton, automationButton, inputButton,
                       instrumentMenuButton;
+    // Take mode of an audio track: TAKE turns it on (for good); then the
+    // triangle shows or hides the takes and + adds one (TakeModeControls).
+    Theme::FlatButton takesShownButton, takeModeButton, addTakeButton;
     juce::TextEditor nameEditor;
     float meterLevel = 0.0f;
     std::optional<double> resizeStartHeight;

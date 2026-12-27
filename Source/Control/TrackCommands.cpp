@@ -12,6 +12,13 @@
 
 namespace mydaw::control
 {
+bool requiredBool (const Params& params, const juce::String& key)
+{
+    if (auto value = params.boolean (key))
+        return *value;
+    throw ControlError::missing (key);
+}
+
 namespace
 {
 /** A fader level in dB, at most +6 dB (the fader's top). */
@@ -35,13 +42,6 @@ std::optional<float> panValue (const Params& params, const juce::String& key)
     if (*value < -100 || *value > 100)
         throw ControlError::invalid (key, "from -100 (left) to 100 (right)");
     return (float) (*value / 100.0);
-}
-
-bool requiredBool (const Params& params, const juce::String& key)
-{
-    if (auto value = params.boolean (key))
-        return *value;
-    throw ControlError::missing (key);
 }
 
 bool isMixerOnly (const TrackDocument& t) { return t.kind == "bus" || t.kind == "instrumentOutput"; }
@@ -362,6 +362,10 @@ void registerTrackCommands (CommandRegistry& registry)
                             throw ControlError::invalid ("track", "an audio or instrument track");
                         if (state.isRecordingLocked())
                             throw ControlError (ControlError::Reason::recording, "Not while recording.");
+                        if (state.hasTakes (t.id))
+                            throw ControlError (ControlError::Reason::invalidParams,
+                                                "Track \"" + t.name + "\" is in take mode; recording goes to one of its takes.", {},
+                                                "Arm a take with take.set_record_arm.");
                         const auto id = t.id;
                         if (t.isRecordArmed != requiredBool (c.params, "value"))
                             state.toggleRecordArm (id);
@@ -644,7 +648,7 @@ void registerTrackCommands (CommandRegistry& registry)
                         const auto& meters = state.engine().meters();
                         auto tracks = arr();
                         for (const auto& t : state.document().tracks)
-                            if (t.kind != "instrumentOutput")
+                            if (t.kind != "instrumentOutput" && t.kind != "take")
                                 append (tracks, obj ({ { "name", t.name }, { "peak", peakJSON (meters.track (t.id)) } }));
                         auto fx = arr();
                         for (const auto& channel : state.document().fxChannels)

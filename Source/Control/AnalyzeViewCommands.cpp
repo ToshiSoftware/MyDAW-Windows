@@ -176,7 +176,7 @@ void registerAnalyzeViewCommands (CommandRegistry& registry)
 
     registry.add ({ "analyze.clip",
                     "Measures the audio an audio clip plays (its part of the file, before clip gain and fades): peak, RMS, loudness, silences (positions in seconds from the clip's start).",
-                    Schema::properties ({ { "clip", clipSchema() }, { "track", Schema::track() } }),
+                    Schema::properties ({ { "clip", clipSchema() }, { "track", Schema::track() }, { "take", takeSchema() } }),
                     { "clip" }, Attribute::needsProject | Attribute::longRunning, {},
                     [] (Context& c) -> juce::var
                     {

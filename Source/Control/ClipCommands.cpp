@@ -9,6 +9,7 @@
 
 #include "../Models/ClipEditing.h"
 #include "../Models/ClipLayering.h"
+#include "../Models/Takes.h"
 
 namespace mydaw::control
 {
@@ -29,6 +30,11 @@ juce::var anyValue (const juce::String& description, const juce::StringArray& ty
 juce::var clipSchema()
 {
     return anyValue ("Clip ID (from clip.list), or its number on 'track' (from 1, as clip.list gives it).", { "string", "integer" });
+}
+
+juce::var takeSchema()
+{
+    return Schema::integer ("Take number, with 'track': the clip number is then in that take. (A clip ID finds clips in takes by itself.)");
 }
 
 TrackDocument& audioTrack (const juce::var& value, ProjectState& state, const juce::String& field)
@@ -77,9 +83,10 @@ std::pair<juce::String, juce::String> audioClipRef (const Params& params, Projec
         throw ControlError::invalid (key, "a clip ID or a clip number with 'track'");
     if (! params.has ("track"))
         throw ControlError::invalid (key, "a clip ID, or a number together with 'track'");
-    auto& t = References::track (params, state);
+    auto& t = params.has ("take") ? References::take (params, state) : References::track (params, state);
     if (*number < 1 || *number > (juce::int64) t.clips.size())
-        throw ControlError (ControlError::Reason::notFound, "Track \"" + t.name + "\" has no clip " + juce::String (*number)
+        throw ControlError (ControlError::Reason::notFound, juce::String (Takes::isTake (t) ? "Take" : "Track") + " \""
+                                                                + Takes::recordingName (state.document(), t) + "\" has no clip " + juce::String (*number)
                                                                 + " (it has " + juce::String ((int) t.clips.size()) + ").", key);
     return { t.id, t.clips[(size_t) *number - 1].id };
 }
@@ -87,13 +94,42 @@ std::pair<juce::String, juce::String> audioClipRef (const Params& params, Projec
 juce::var clipJSON (const ClipDocument& clip, const TrackDocument& t, ProjectState& state)
 {
     auto entry = StateSerializer::audioClip (clip, indexOfID (t.clips, clip.id) + 1, state);
-    set (entry, "track", t.name);
-    set (entry, "trackID", t.id);
+    // A clip in a take is named by its track and the take's number.
+    const auto* parent = Takes::parentOf (std::as_const (state).document(), t);
+    set (entry, "track", parent != nullptr ? parent->name : t.name);
+    set (entry, "trackID", parent != nullptr ? parent->id : t.id);
+    if (Takes::isTake (t))
+        set (entry, "take", Takes::number (t));
     return entry;
 }
 
 namespace
 {
+juce::var toTakeSchema()
+{
+    return Schema::integer ("Destination take number (of to_track, or of the clip's own track). From a take, to_track alone puts the clip on the track itself.");
+}
+
+/** Where a clip command puts a clip: 'to_track' and / or 'to_take' (a take of
+    'to_track', or of the clip's own track). nullopt when neither is given. */
+std::optional<juce::String> destinationOf (const Params& params, const juce::String& sourceID, ProjectState& state)
+{
+    TrackDocument* target = nullptr;
+    if (params.has ("to_track"))
+        target = &audioTrack (params.raw ("to_track"), state, "to_track");
+    if (params.has ("to_take"))
+    {
+        if (target == nullptr)
+        {
+            target = state.track (sourceID);
+            if (auto* parent = Takes::parentOf (state.document(), *target))
+                target = parent;
+        }
+        target = &References::take (params, "to_take", *target, state);
+    }
+    return target != nullptr ? std::optional<juce::String> (target->id) : std::nullopt;
+}
+
 std::optional<FadeCurve> curve (const Params& params, const juce::String& key)
 {
     const auto value = params.raw (key);
@@ -151,7 +187,7 @@ juce::var trackClipsJSON (const TrackDocument& t, ProjectState& state, bool with
     auto clips = arr();
     for (const auto& c : t.clips)
         append (clips, clipJSON (c, t, state));
-    auto entry = obj ({ { "track", t.name }, { "clips", clips } });
+    auto entry = obj ({ { "track", Takes::recordingName (state.document(), t) }, { "clips", clips } });
     if (withID)
         set (entry, "trackID", t.id);
     return entry;
@@ -172,7 +208,8 @@ Command rangeCommand (const juce::String& name, const juce::String& summary,
                  { "end", Schema::position() },
                  { "tracks", obj ({ { "type", "array" },
                                     { "description", "Audio tracks (ID, number or name). Default: every audio track." },
-                                    { "items", obj ({ { "anyOf", arr ({ obj ({ { "type", "string" } }), obj ({ { "type", "integer" } }) }) } }) } }) } }),
+                                    { "items", obj ({ { "anyOf", arr ({ obj ({ { "type", "string" } }), obj ({ { "type", "integer" } }) }) } }) } }) },
+                 { "take", Schema::integer ("Take number: works in this take of the one track given in 'tracks' instead.") } }),
              { "start", "end" }, Attribute::needsProject | Attribute::mutating, {},
              [operation] (Context& c) -> juce::var
              {
@@ -195,6 +232,12 @@ Command rangeCommand (const juce::String& name, const juce::String& summary,
                      for (const auto& t : state.document().tracks)
                          if (t.kind == "audio")
                              trackIDs.push_back (t.id);
+                 }
+                 if (c.params.has ("take"))
+                 {
+                     if (! c.params.has ("tracks") || trackIDs.size() != 1)
+                         throw ControlError::invalid ("tracks", "exactly one track together with 'take'");
+                     trackIDs = { References::take (c.params, "take", *state.track (trackIDs.front()), state).id };
                  }
                  {
                      EditStep step (state);
@@ -219,7 +262,7 @@ juce::var historyJSON (ProjectState& state)
 void registerClipCommands (CommandRegistry& registry)
 {
     registry.add ({ "clip.list",
-                    "The audio clips of a track (or of every audio track): ID, number, start / end, length, gain, fades, mute, file. Numbers are layer order (later ones lie on top).",
+                    "The audio clips of a track (or of every audio track); those in takes are listed by take.list: ID, number, start / end, length, gain, fades, mute, file. Numbers are layer order (later ones lie on top).",
                     Schema::properties ({ { "track", Schema::track() } }),
                     {}, Attribute::needsProject, {},
                     [] (Context& c) -> juce::var
@@ -239,6 +282,7 @@ void registerClipCommands (CommandRegistry& registry)
                     juce::String::fromUTF8 ("Places an audio file (WAV, AIFF, \xe2\x80\xa6) on an audio track at a position (default: the playhead). The file is copied into the project's Recordings folder (converted to 24-bit WAV at the project rate if needed), so the original may be removed afterwards. One Undo step. Returns the new clip."),
                     Schema::properties ({ { "path", Schema::string ("Absolute path of the audio file.") },
                                           { "track", Schema::track() },
+                                          { "take", Schema::integer ("Take number, to place the file in a take of the track.") },
                                           { "at", Schema::position() } }),
                     { "path", "track" },
                     Attribute::needsProject | Attribute::mutating | Attribute::stoppedOnly | Attribute::longRunning | Attribute::core, {},
@@ -250,7 +294,10 @@ void registerClipCommands (CommandRegistry& registry)
                             path = juce::File::getSpecialLocation (juce::File::userHomeDirectory).getFullPathName() + path.substring (1);
                         if (! juce::File::isAbsolutePath (path) || ! juce::File (path).existsAsFile())
                             throw ControlError (ControlError::Reason::notFound, "No file at " + path + ".", "path");
-                        const auto trackID = audioTrack (c.params.raw ("track"), state, "track").id;
+                        auto* target = &audioTrack (c.params.raw ("track"), state, "track");
+                        if (c.params.has ("take"))
+                            target = &References::take (c.params, "take", *target, state);
+                        const auto trackID = target->id;
                         const double at = Units::position (c.params, "at", state).value_or (state.currentTime());
                         juce::String clipID;
                         const auto result = state.importAudioClip (juce::File (path), trackID, at, clipID);
@@ -259,10 +306,11 @@ void registerClipCommands (CommandRegistry& registry)
                         return clipJSON (clipOf (state, { trackID, clipID }), *state.track (trackID), state);
                     } });
 
-    registry.add ({ "clip.move", "Moves a clip to a position and/or to another audio track.",
-                    Schema::properties ({ { "clip", clipSchema() }, { "track", Schema::track() },
+    registry.add ({ "clip.move", "Moves a clip to a position and/or to another audio track or take.",
+                    Schema::properties ({ { "clip", clipSchema() }, { "track", Schema::track() }, { "take", takeSchema() },
                                           { "to", Schema::position() },
-                                          { "to_track", Schema::string ("Destination audio track (ID, number or name).") } }),
+                                          { "to_track", Schema::string ("Destination audio track (ID, number or name).") },
+                                          { "to_take", toTakeSchema() } }),
                     { "clip" }, Attribute::needsProject | Attribute::mutating, {},
                     [] (Context& c) -> juce::var
                     {
@@ -270,9 +318,7 @@ void registerClipCommands (CommandRegistry& registry)
                         notRecording (state);
                         auto ref = audioClipRef (c.params, state);
                         const auto to = Units::position (c.params, "to", state);
-                        std::optional<juce::String> destination;
-                        if (c.params.has ("to_track"))
-                            destination = audioTrack (c.params.raw ("to_track"), state, "to_track").id;
+                        const auto destination = destinationOf (c.params, ref.first, state);
                         if (! to && ! destination)
                             throw ControlError::missing ("to");
                         {
@@ -283,6 +329,7 @@ void registerClipCommands (CommandRegistry& registry)
                                 const int index = indexOfID (from, ref.second);
                                 auto moved = from[(size_t) index];
                                 from.erase (from.begin() + index);
+                                Takes::updateSourceTake (moved, *state.track (ref.first), *state.track (*destination));
                                 state.track (*destination)->clips.push_back (moved);
                                 ref.first = *destination;
                             }
@@ -294,7 +341,7 @@ void registerClipCommands (CommandRegistry& registry)
 
     registry.add ({ "clip.trim",
                     "Moves a clip's start and/or end edge (the audio stays in place on the timeline; edges cannot go past the recorded audio).",
-                    Schema::properties ({ { "clip", clipSchema() }, { "track", Schema::track() },
+                    Schema::properties ({ { "clip", clipSchema() }, { "track", Schema::track() }, { "take", takeSchema() },
                                           { "start", Schema::position() }, { "end", Schema::position() } }),
                     { "clip" }, Attribute::needsProject | Attribute::mutating, {},
                     [] (Context& c) -> juce::var
@@ -328,7 +375,7 @@ void registerClipCommands (CommandRegistry& registry)
                     } });
 
     registry.add ({ "clip.split", "Splits a clip at one or more positions inside it. Returns the pieces.",
-                    Schema::properties ({ { "clip", clipSchema() }, { "track", Schema::track() },
+                    Schema::properties ({ { "clip", clipSchema() }, { "track", Schema::track() }, { "take", takeSchema() },
                                           { "at", anyValue ("A position or a list of positions.", { "string", "number", "object", "array" }) } }),
                     { "clip", "at" }, Attribute::needsProject | Attribute::mutating, {},
                     [] (Context& c) -> juce::var
@@ -366,7 +413,7 @@ void registerClipCommands (CommandRegistry& registry)
                     } });
 
     registry.add ({ "clip.delete", "Removes a clip (its file stays in Recordings, so Undo brings it back).",
-                    Schema::properties ({ { "clip", clipSchema() }, { "track", Schema::track() } }),
+                    Schema::properties ({ { "clip", clipSchema() }, { "track", Schema::track() }, { "take", takeSchema() } }),
                     { "clip" }, Attribute::needsProject | Attribute::mutating, {},
                     [] (Context& c) -> juce::var
                     {
@@ -384,7 +431,7 @@ void registerClipCommands (CommandRegistry& registry)
 
     registry.add ({ "clip.bring_to_top",
                     "Puts a clip on top of all others on its track. Where clips overlap only the top one plays, and the crossfade lies at the top clip's edges. New seams without a fade get 10 ms. Clip numbers on the track change (they are layer order).",
-                    Schema::properties ({ { "clip", clipSchema() }, { "track", Schema::track() } }),
+                    Schema::properties ({ { "clip", clipSchema() }, { "track", Schema::track() }, { "take", takeSchema() } }),
                     { "clip" }, Attribute::needsProject | Attribute::mutating, {},
                     [] (Context& c) -> juce::var
                     {
@@ -399,10 +446,11 @@ void registerClipCommands (CommandRegistry& registry)
                     } });
 
     registry.add ({ "clip.duplicate",
-                    "Copies a clip to a position (default: right after it) and optionally another audio track. Returns the copy.",
-                    Schema::properties ({ { "clip", clipSchema() }, { "track", Schema::track() },
+                    "Copies a clip to a position (default: right after it) and optionally another audio track or take. Returns the copy.",
+                    Schema::properties ({ { "clip", clipSchema() }, { "track", Schema::track() }, { "take", takeSchema() },
                                           { "at", Schema::position() },
-                                          { "to_track", Schema::string ("Destination audio track (ID, number or name).") } }),
+                                          { "to_track", Schema::string ("Destination audio track (ID, number or name).") },
+                                          { "to_take", toTakeSchema() } }),
                     { "clip" }, Attribute::needsProject | Attribute::mutating, {},
                     [] (Context& c) -> juce::var
                     {
@@ -411,10 +459,9 @@ void registerClipCommands (CommandRegistry& registry)
                         const auto ref = audioClipRef (c.params, state);
                         const auto clip = clipOf (state, ref);
                         const double at = Units::position (c.params, "at", state).value_or (clip.startTime + clip.duration);
-                        juce::String destination = ref.first;
-                        if (c.params.has ("to_track"))
-                            destination = audioTrack (c.params.raw ("to_track"), state, "to_track").id;
-                        const auto copy = ClipEdit::duplicate (clip, at);
+                        const auto destination = destinationOf (c.params, ref.first, state).value_or (ref.first);
+                        auto copy = ClipEdit::duplicate (clip, at);
+                        Takes::updateSourceTake (copy, *state.track (ref.first), *state.track (destination));
                         {
                             EditStep step (state);
                             state.track (destination)->clips.push_back (copy);
@@ -424,7 +471,7 @@ void registerClipCommands (CommandRegistry& registry)
 
     registry.add ({ "clip.set",
                     juce::String::fromUTF8 ("Changes a clip's gain (dB, \"-inf\" silent, up to +36), fade-in / fade-out length (seconds) and curve (\"auto\", \"equal_power\", \"linear\" or a midpoint gain 0.05\xe2\x80\x93" "0.95), or mute."),
-                    Schema::properties ({ { "clip", clipSchema() }, { "track", Schema::track() },
+                    Schema::properties ({ { "clip", clipSchema() }, { "track", Schema::track() }, { "take", takeSchema() },
                                           { "gain_db", Schema::number ("Clip gain in dB, or \"-inf\".") },
                                           { "fade_in_sec", Schema::number ("Fade-in length in seconds.") },
                                           { "fade_out_sec", Schema::number ("Fade-out length in seconds.") },
@@ -477,7 +524,7 @@ void registerClipCommands (CommandRegistry& registry)
                     } });
 
     registry.add ({ "clip.normalize", "Sets a clip's gain so its loudest sample reaches 0 dBFS (the file is not changed).",
-                    Schema::properties ({ { "clip", clipSchema() }, { "track", Schema::track() } }),
+                    Schema::properties ({ { "clip", clipSchema() }, { "track", Schema::track() }, { "take", takeSchema() } }),
                     { "clip" }, Attribute::needsProject | Attribute::mutating | Attribute::longRunning, {},
                     [] (Context& c) -> juce::var
                     {
@@ -494,7 +541,7 @@ void registerClipCommands (CommandRegistry& registry)
                     } });
 
     registry.add ({ "clip.reverse", "Reverses a clip's audio (written as a new file in Recordings; Undo goes back to the original).",
-                    Schema::properties ({ { "clip", clipSchema() }, { "track", Schema::track() } }),
+                    Schema::properties ({ { "clip", clipSchema() }, { "track", Schema::track() }, { "take", takeSchema() } }),
                     { "clip" }, Attribute::needsProject | Attribute::mutating | Attribute::longRunning, {},
                     [] (Context& c) -> juce::var
                     {
