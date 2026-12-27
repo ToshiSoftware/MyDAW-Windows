@@ -4,7 +4,9 @@
 
 Download: [Releases](https://github.com/ToshiSoftware/MyDAW-Windows/releases) (`MyDAW-<version>-Setup.exe`) · Mac version: [MyDAW](https://github.com/ToshiSoftware/MyDAW)
 
-## Changes in 5.2 (in development, not released)
+## Changes in 5.2 (Latest)
+
+Released: 2026-12-27
 
 - Audio tracks now have **takes**: record several versions on one track and collect the best parts. Turn on TAKE in the track header and the takes appear below the track (it cannot be turned off again). A take's R chooses where to record, and its S lets you compare takes. Drag over the lower half of a take to select a range, then copy it to the track with “Copy to Track” in the right-click menu or the ↑ button. A copied clip shows the take it came from, such as “TAKE 01”.
 - Dragging clips with Shift held moves them to another track or take without changing their time. Hold Alt as well to copy (MIDI clips too).
@@ -14,7 +16,7 @@ Download: [Releases](https://github.com/ToshiSoftware/MyDAW-Windows/releases) (`
 - Fixed: duplicating a track or folder lost the curves of its volume automation line, leaving straight lines.
 - Fixed: the playhead was hardly ever visible while playing with the timeline zoomed in a lot.
 
-## Changes in 5.1 (Latest)
+## Changes in 5.1
 
 Released: 2026-12-26
 
