@@ -286,7 +286,7 @@ bool ProjectState::hasSelection() const
 
 bool ProjectState::canPaste() const
 {
-    if (automationClipboard.has_value())
+    if (automationClipboard.has_value() && clipboard.empty() && midiClipboard.empty())
         return ! automationPasteTargets().empty();
     return (! clipboard.empty() || ! midiClipboard.empty()) && ! visibleTrackIDs().empty();
 }
@@ -346,10 +346,23 @@ void ProjectState::clearSelection()
 }
 
 /** Clips and the time range only; selected automation dots stay. */
-void ProjectState::clearClipSelection()
+void ProjectState::clearClipSelection (bool keepsTimeRange)
+{
+    if (! keepsTimeRange)
+        timeRange.reset();
+    clipSelection.clear();
+    sendChangeMessage();
+}
+
+bool ProjectState::isInTimeSelection (const juce::String& trackID, double time) const
+{
+    return timeRange.has_value() && time >= timeRange->start && time <= timeRange->end
+        && std::find (timeRange->trackIDs.begin(), timeRange->trackIDs.end(), trackID) != timeRange->trackIDs.end();
+}
+
+void ProjectState::clearTimeSelection()
 {
     timeRange.reset();
-    clipSelection.clear();
     sendChangeMessage();
 }
 
@@ -452,14 +465,17 @@ void ProjectState::updateMarquee (juce::Point<double> start, juce::Point<double>
     const double startTime = rect.getX() / pps;
     const double endTime = rect.getRight() / pps;
     automationSelection = automationMarqueeBase;
-    for (const auto& id : visibleTrackIDs())
+    // The dots of one track only: the first one with dots, seen from where the drag began.
+    auto lanes = visibleTrackIDs();
+    if (current.y < start.y)
+        std::reverse (lanes.begin(), lanes.end());
+    for (const auto& id : lanes)
     {
         const auto* t = track (id);
         const double top = rowTop (id);
         const double bottom = top + rowHeight ({ false, id });
         // The automation dots in it too.
-        for (const auto& pointID : automationPointsIn (id, rect.translated (0.0, -top), bottom - top))
-            automationSelection.insert (pointID);
+        addToAutomationSelection (id, automationPointsIn (id, rect.translated (0.0, -top), bottom - top));
         auto selected = marqueeBase.count (id) > 0 ? marqueeBase[id] : std::set<juce::String>();
         if (rect.getY() < bottom && rect.getBottom() > top)
             for (const auto& c : t->clips)
@@ -521,14 +537,24 @@ void ProjectState::updateTimeSelection (double time, double contentY)
     }
     else
         timeRange.reset();
-    // The dots in the range too: the way to select dots lying over clips.
+    // The dots in the range too: the way to select dots lying over clips. Of one
+    // track only: the first one with dots, seen from where the drag began.
     automationSelection.clear();
     if (timeRange.has_value())
-        for (const auto& id : timeRange->trackIDs)
+    {
+        auto ids = timeRange->trackIDs;
+        if (*index < anchorIndex)
+            std::reverse (ids.begin(), ids.end());
+        for (const auto& id : ids)
+        {
+            std::vector<juce::String> found;
             if (isVolumeAutomationEnabled (id))
                 for (const auto& p : *volumeAutomation (id))
                     if (p.time >= start && p.time <= end)
-                        automationSelection.insert (p.id);
+                        found.push_back (p.id);
+            addToAutomationSelection (id, found);
+        }
+    }
     sendChangeMessage();
 }
 
@@ -591,6 +617,27 @@ void ProjectState::deleteSelectedClip()
         deleteTimeSelection();
     else
         deleteSelectedClips();
+}
+
+void ProjectState::deleteSelection()
+{
+    if (isEditLocked())
+        return;
+    if (! automationSelectionOwner().has_value())
+    {
+        deleteSelectedClip();
+        return;
+    }
+    if (! hasSelection())
+    {
+        deleteSelectedAutomationPoints();
+        return;
+    }
+    // Clips and dots in one undo step: deleting the clips ends the edit.
+    beginClipEdit();
+    removeSelectedAutomationPoints();
+    deleteSelectedClip();
+    automationChanged();
 }
 
 void ProjectState::splitSelectionAtPlayhead()
@@ -731,7 +778,15 @@ void ProjectState::copySelection()
         if (! midiClipboard.empty())
         {
             clipboard.clear();
-            automationClipboard.reset();
+            double midiStart = std::numeric_limits<double>::max();
+            int midiTop = std::numeric_limits<int>::max();
+            for (const auto& [trackID, clipID] : selectedMIDIClips())
+                if (const int index = laneIndex (trackID); index >= 0)
+                {
+                    midiStart = std::min (midiStart, MIDITiming::seconds (midiClip (trackID, clipID)->startTick, doc.bpm));
+                    midiTop = std::min (midiTop, index);
+                }
+            copyAutomationPointsWithClips (midiStart, midiTop);
         }
         sendChangeMessage();
         return;
@@ -741,7 +796,6 @@ void ProjectState::copySelection()
         topIndex = std::min (topIndex, c.trackIndex);
     const auto folder = projectOpen ? projectFolder() : juce::File();
     clipboard.clear();
-    automationClipboard.reset();
     for (const auto& c : copied)
     {
         ClipboardClip item;
@@ -754,6 +808,7 @@ void ProjectState::copySelection()
         item.trackOffset = c.trackIndex - topIndex;
         clipboard.push_back (item);
     }
+    copyAutomationPointsWithClips (origin, topIndex);
     sendChangeMessage();
 }
 
@@ -761,42 +816,40 @@ void ProjectState::cutSelection()
 {
     if (isEditLocked())
         return;
-    const bool cutsDots = copiesAutomationPoints();
     copySelection();
-    if (cutsDots)
-        deleteSelectedAutomationPoints();
-    else
-        deleteSelectedClip();
+    deleteSelection();
+}
+
+int ProjectState::pasteBaseIndex (const std::vector<juce::String>& lanes) const
+{
+    // The current track, or when it is hidden in a closed folder, the first track shown below it.
+    if (auto it = std::find (lanes.begin(), lanes.end(), doc.selectedTrackId.value_or (juce::String())); it != lanes.end())
+        return (int) (it - lanes.begin());
+    if (! doc.selectedTrackId.has_value())
+        return 0;
+    const auto all = rows();
+    auto current = std::find_if (all.begin(), all.end(), [&] (const Row& r) { return r.id == *doc.selectedTrackId; });
+    if (current == all.end())
+        return 0;
+    std::set<juce::String> below;
+    for (auto r = current; r != all.end(); ++r)
+        if (! r->isFolder)
+            below.insert (r->id);
+    auto first = std::find_if (lanes.begin(), lanes.end(), [&] (const juce::String& id) { return below.count (id) > 0; });
+    return first != lanes.end() ? (int) (first - lanes.begin()) : std::max (0, (int) lanes.size() - 1);
 }
 
 void ProjectState::paste()
 {
     if (isEditLocked() || ! canPaste())
         return;
-    if (automationClipboard.has_value())
+    if (clipboard.empty() && midiClipboard.empty())
     {
         pasteAutomationPoints();
         return;
     }
     const auto lanes = visibleTrackIDs();
-    // The current track, or when it is hidden in a closed folder, the first track shown below it.
-    int baseIndex = 0;
-    if (auto it = std::find (lanes.begin(), lanes.end(), doc.selectedTrackId.value_or (juce::String())); it != lanes.end())
-        baseIndex = (int) (it - lanes.begin());
-    else if (doc.selectedTrackId.has_value())
-    {
-        const auto all = rows();
-        auto current = std::find_if (all.begin(), all.end(), [&] (const Row& r) { return r.id == *doc.selectedTrackId; });
-        if (current != all.end())
-        {
-            std::set<juce::String> below;
-            for (auto r = current; r != all.end(); ++r)
-                if (! r->isFolder)
-                    below.insert (r->id);
-            auto first = std::find_if (lanes.begin(), lanes.end(), [&] (const juce::String& id) { return below.count (id) > 0; });
-            baseIndex = first != lanes.end() ? (int) (first - lanes.begin()) : std::max (0, (int) lanes.size() - 1);
-        }
-    }
+    const int baseIndex = pasteBaseIndex (lanes);
     const double pasteTime = currentTime();
     const auto folder = projectOpen ? projectFolder() : juce::File();
     beginClipEdit();
@@ -828,7 +881,14 @@ void ProjectState::paste()
         clipSelection[trackID].insert (c.id);
     }
     pasteMIDIClipboard (lanes, baseIndex);
+    // Dots copied along with the clips, at the same distance from them.
+    const auto pastedPoints = insertCopiedAutomationPoints();
     endClipEdit();
+    if (! pastedPoints.empty())
+    {
+        automationSelection = pastedPoints;
+        automationChanged();
+    }
 }
 
 //==============================================================================

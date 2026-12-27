@@ -524,11 +524,9 @@ bool MainDAWView::perform (const InvocationInfo& invocation)
                 projectState.toggleMuteSelectedClips();
             return true;
         case deleteClips:
-            // The piano roll first (above), then the chords, then the clips, then the automation dots
-            // (dots over the clips of a time range may be selected with them).
-            if (! projectState.deleteSelectedChords()
-                && (projectState.hasSelection() || ! projectState.deleteSelectedAutomationPoints()))
-                projectState.deleteSelectedClip();
+            // The piano roll first (above), then the chords, then the clips and the automation dots.
+            if (! projectState.deleteSelectedChords())
+                projectState.deleteSelection();
             return true;
         case clearSelection:
             projectState.clearSelection();

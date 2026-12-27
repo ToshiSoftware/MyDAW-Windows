@@ -156,7 +156,7 @@ public:
         }
 
         // The playhead's ball: bounces once per beat while the transport runs.
-        const double now = state.currentTime();
+        const double now = owner.playheadTime();
         const float ballX = (float) (now * pps - scroll);
         float lift = 0.0f;
         if (engine.isPlaying())
@@ -482,7 +482,7 @@ public:
         }
 
         // Playhead line (its ball is in the ruler).
-        const float x = (float) (state.currentTime() * pps - scroll);
+        const float x = (float) (owner.playheadTime() * pps - scroll);
         g.setColour (owner.playheadColour());
         g.fillRect (x - 1.0f, 0.0f, 2.0f, (float) std::max (getHeight(), 300));
         lastPlayheadX = x;
@@ -567,6 +567,14 @@ public:
             if (rowTrack != nullptr && automation.showMenu (p, rowTrack->id, automationGeometry (*row)))
                 return;
             showLaneMenu (p);
+            return;
+        }
+        // Shift-click in the time range lets go of it, the selected dots staying; on a dot, Shift means the dot.
+        if (rowTrack != nullptr && e.mods.isShiftDown() && ! e.mods.isCtrlDown() && ! e.mods.isAltDown()
+            && state.isInTimeSelection (rowTrack->id, pressContent.x / owner.pixelsPerSecond())
+            && ! automation.hitsDot (p, rowTrack->id, automationGeometry (*row)))
+        {
+            state.clearTimeSelection();
             return;
         }
         // The [A] line and its dots lie over the clips.
@@ -1981,7 +1989,7 @@ private:
             return;
         const double pps = owner.pixelsPerSecond();
         const double scroll = owner.scrollX();
-        const double now = owner.projectState.currentTime();
+        const double now = owner.playheadTime();
         const auto punch = engine.recordingTakePunch();
         const double liveEnd = engine.isPunchRecording() || ! punch.has_value() ? now : std::min (now, punch->second);
         const double displayStart = punch.has_value() ? std::max (punch->first, *fileStart) : *fileStart;
@@ -2070,10 +2078,7 @@ private:
             return;
         const double time = content.x / owner.pixelsPerSecond();
         juce::PopupMenu menu;
-        const auto& selection = state.timeSelection();
-        const bool inRange = selection.has_value()
-                          && std::find (selection->trackIDs.begin(), selection->trackIDs.end(), track->id) != selection->trackIDs.end()
-                          && time >= selection->start && time <= selection->end;
+        const bool inRange = state.isInTimeSelection (track->id, time);
         const ClipDocument* clicked = nullptr;
         if (! inRange)
         {
@@ -2448,7 +2453,7 @@ public:
         {
             juce::Graphics::ScopedSaveState saved (g);
             g.reduceClipRegion (lane);
-            const float x = (float) lane.getX() + (float) (owner.projectState.currentTime() * owner.pixelsPerSecond() - owner.scrollX());
+            const float x = (float) lane.getX() + (float) (owner.playheadTime() * owner.pixelsPerSecond() - owner.scrollX());
             g.setColour (owner.playheadColour());
             g.fillRect (x - 1.0f, 0.0f, 2.0f, (float) getHeight());
             lastPlayheadX = x;
@@ -2618,6 +2623,7 @@ ArrangerView::ArrangerView (ProjectState& state) : projectState (state)
 
     projectState.addChangeListener (this);
     projectState.engine().addListener (this);
+    drawnPlayheadTime = projectState.currentTime();
     masterLaneShown = projectState.document().isMasterVolumeAutomationEnabled;
     rebuildRows();
     startTimerHz (60);
@@ -3050,7 +3056,7 @@ void ArrangerView::transportStateChanged()
 
 void ArrangerView::followPlayhead()
 {
-    const double time = projectState.currentTime();
+    const double time = drawnPlayheadTime;
     const double pps = pixelsPerSecond();
     const double visibleDuration = std::max (1.0, visibleWidth() / pps);
     if (time + visibleDuration + 5.0 > playheadExtentTime)
@@ -3101,12 +3107,15 @@ void ArrangerView::timerCallback()
 {
     ++tick;
     auto& engine = projectState.engine();
+    // The strips below are drawn a little later: at this time, or a playhead that
+    // moved on meanwhile (zoomed in) would be outside them and never show.
+    drawnPlayheadTime = projectState.currentTime();
     if (engine.isPlaying())
         followPlayhead();
 
     // The playhead: only the strips it leaves and enters are drawn again.
     const double pps = pixelsPerSecond();
-    const float x = (float) (projectState.currentTime() * pps - scrollX());
+    const float x = (float) (drawnPlayheadTime * pps - scrollX());
     if (std::abs (x - lanes->lastPlayheadX) >= 0.5f)
     {
         const float from = std::min (x, lanes->lastPlayheadX), to = std::max (x, lanes->lastPlayheadX);

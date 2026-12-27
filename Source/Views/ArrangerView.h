@@ -73,6 +73,9 @@ public:
     double scrollX() const;                 // timeline pixels left of the view
     double timelineWidth() const;           // the whole timeline, in pixels
     double visibleWidth() const;            // the lanes' width
+    /** Where the playhead is drawn: the time of the last timer tick, so that
+        painting matches the strips the tick marked for repainting. */
+    double playheadTime() const { return drawnPlayheadTime; }
     juce::Colour playheadColour() const;
 
     ProjectState& state() { return projectState; }
@@ -118,6 +121,7 @@ private:
     Theme::FlatButton addButton;
     juce::ScrollBar verticalBar { true }, horizontalBar { false };
     double scrollY = 0.0;
+    double drawnPlayheadTime = 0.0;    // see playheadTime()
     double playheadExtentTime = 0.0;   // while running: how far the timeline reaches for the playhead
     double parkedPlayheadTime = 0.0;   // stopped past the song's end: the playhead
     int tick = 0;

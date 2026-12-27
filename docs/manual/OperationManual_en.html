@@ -308,15 +308,15 @@ pre { background: #f3f5f7; padding: 8px 12px; border-radius: 4px; font-size: 9.5
 <p>Instead of whole clips, you can select “from this second to that second”. Use it to remove or keep just part of a clip.</p>
 <ol class="steps">
 <li>Hold <span class="key">Ctrl</span> and drag from where the range should start to where it should end. You can start on a clip or on an empty spot.</li>
-<li>The range is shown as a white band (figure 6-2, item 3). Drag up or down to extend it over several tracks.</li>
+<li>The range is shown as a white band (figure 6-2, item 3). Drag up or down to extend it over several tracks. Volume automation dots in the range are selected with it and turn white (chapter 9). <span class="key">Shift</span>-click inside the range to deselect only the range; the dots stay selected.</li>
 <li>Then use one of these:</li>
 </ol>
 <table>
 <tr><th>Action</th><th>Result</th></tr>
-<tr><td><span class="key">Delete</span> (or right-click → <b>Delete Range</b>)</td><td>Removes the audio inside the range (leaving silence). Clips are split at the range edges.</td></tr>
+<tr><td><span class="key">Delete</span> (or right-click → <b>Delete Range</b>)</td><td>Removes the audio inside the range (leaving silence). Clips are split at the range edges. <span class="key">Delete</span> also deletes the automation dots that are selected (chapter 9).</td></tr>
 <tr><td>Right-click → <b>Crop to Range</b></td><td>Keeps only the audio inside the range and removes what is before and after it.</td></tr>
 <tr><td>Right-click → <b>Split at Range Edges</b></td><td>Splits clips at both ends of the range.</td></tr>
-<tr><td><span class="key">Ctrl+C</span> / <span class="key">Ctrl+X</span></td><td>Copies / cuts only the audio inside the range.</td></tr>
+<tr><td><span class="key">Ctrl+C</span> / <span class="key">Ctrl+X</span></td><td>Copies / cuts the audio inside the range, along with the automation dots that are selected (chapter 9).</td></tr>
 </table>
 
 <h3>Cut, copy, paste and duplicate</h3>
@@ -505,9 +505,9 @@ pre { background: #f3f5f7; padding: 8px 12px; border-radius: 4px; font-size: 9.5
 <li>Drag a dot to set the level (up and down) and the position (left and right). The dB value is shown while you drag. With snap on, the position follows the grid.</li>
 </ol>
 <ul>
-<li>Several dots can be moved together. Click a dot to select it (it turns white); <span class="key">Shift</span>-click to add a dot to the selection or take it out. You can also drag a box around dots from an empty part of the lane. For dots over clips, hold <span class="key">Ctrl</span> and drag to select a time range. Drag any selected dot and all of them move by the same amount, on other tracks too. They cannot pass a dot that is not selected. A dot at -∞ stays at -∞ unless it is the one you drag. MASTER dots work the same way.</li>
-<li>Press <span class="key">Ctrl+C</span> to copy the selected dots and <span class="key">Ctrl+V</span> to paste them at the playhead (<span class="key">Ctrl+X</span> cuts; Copy and Paste are in a dot's right-click menu too). The first dot lands on the playhead, and the spacing and levels stay the same. Dots already in that stretch of time are replaced. To paste on another track, copy, click that track's header to select it, then press <span class="key">Ctrl+V</span>. For MASTER, click the MASTER row (its name is shown reversed). Nothing is pasted where <b>A</b> is off. If clips, or a time range with audio in it, are selected as well, <span class="key">Ctrl+C</span> copies the audio; to copy only the dots, right-click a selected dot and choose <b>Copy</b>.</li>
-<li>Press <span class="key">Delete</span> to delete the selected dots. If clips or a time range are selected as well, the clips are deleted instead; to delete only the dots, right-click a selected dot and choose <b>Delete Selected Points</b>.</li>
+<li>Several dots can be moved together. Click a dot to select it (it turns white); <span class="key">Shift</span>-click to add a dot to the selection or take it out. You can also drag a box around dots from an empty part of the lane. For dots over clips, hold <span class="key">Ctrl</span> and drag to select a time range. Drag any selected dot and all of them move by the same amount. Only dots of one track (or of MASTER) can be selected together: dots on a track other than that of the first selected dot are not added. After selecting a time range, <span class="key">Shift</span>-click dots to take them out or add them; the range stays. To deselect only the range, <span class="key">Shift</span>-click inside it, away from the dots. They cannot pass a dot that is not selected. A dot at -∞ stays at -∞ unless it is the one you drag. MASTER dots work the same way.</li>
+<li>Press <span class="key">Ctrl+C</span> to copy the selected dots and <span class="key">Ctrl+V</span> to paste them at the playhead (<span class="key">Ctrl+X</span> cuts; Copy and Paste are in a dot's right-click menu too). The first dot lands on the playhead, and the spacing and levels stay the same. Dots already in that stretch of time are replaced. To paste on another track, copy, click that track's header to select it, then press <span class="key">Ctrl+V</span>. For MASTER, click the MASTER row (its name is shown reversed). Nothing is pasted where <b>A</b> is off. If clips, or a time range with audio in it, are selected as well, both the audio and the dots are copied (or cut), and pasting keeps their distance from each other. The start of the range (or of the clips) then lands on the playhead, not the first dot, unless a dot before it is selected too. Where <b>A</b> is off, only the audio is pasted. To copy only the dots, first <span class="key">Shift</span>-click inside the range to deselect it.</li>
+<li>Press <span class="key">Delete</span> to delete the selected dots. If clips or a time range are selected as well, both the audio and the dots are deleted; to delete only the dots, right-click a selected dot and choose <b>Delete Selected Points</b>.</li>
 <li>Right-click a dot for <b>Enter Value…</b> (+12 dB down to -∞) and <b>Delete</b>.</li>
 <li>The line between two dots can be curved. Hold <span class="key">Alt</span> and drag the line up or down to bend it (the amount is shown while you drag, such as "Curve +35 %"). Drag up for a fade-in that rises quickly, down for a fade-out that drops quickly. Right-click a curved line and choose <b>Straighten Curve</b> to make it straight again. Adding a dot on a curve keeps its shape.</li>
 <li>The display next to <b>A</b> shows the level at the playhead.</li>
@@ -1236,7 +1236,7 @@ gemini mcp list</pre>
 <tr><td><span class="key">Space</span></td><td>Play / stop</td></tr>
 <tr><td><span class="key">R</span></td><td>Record (same as the red Record button; stops when running)</td></tr>
 <tr><td><span class="key">←</span></td><td>Go to the song start flag (on or before it: to the beginning)</td></tr>
-<tr><td><span class="key">Delete</span></td><td>Delete the selected clips (or the audio in the selected range)</td></tr>
+<tr><td><span class="key">Delete</span></td><td>Delete the selected clips (or the audio in the selected range) and automation dots</td></tr>
 <tr><td><span class="key">Ctrl+T</span></td><td>Split the selected clips at the playhead (with a range selected: at both edges of the range)</td></tr>
 <tr><td><span class="key">Ctrl+D</span></td><td>Duplicate the selected clips at the playhead</td></tr>
 <tr><td><span class="key">Ctrl+Shift+C</span></td><td>Open or close the chat with Claude</td></tr>
@@ -1256,7 +1256,8 @@ gemini mcp list</pre>
 <tr><td><span class="key">Alt+F4</span></td><td>Exit MyDAW (you are asked whether to save)</td></tr>
 <tr><td><span class="key">Shift</span>-click / <span class="key">Ctrl</span>-click (clip)</td><td>Add to / remove from the selection</td></tr>
 <tr><td>Drag (empty spot) / <span class="key">Shift</span>-drag</td><td>Marquee select / add with a marquee</td></tr>
-<tr><td><span class="key">Ctrl</span>-drag (tracks)</td><td>Select a time range</td></tr>
+<tr><td><span class="key">Ctrl</span>-drag (tracks)</td><td>Select a time range (and the automation dots in it)</td></tr>
+<tr><td><span class="key">Shift</span>-click (in the selected range)</td><td>Deselect only the range (on a dot: add or take out the dot)</td></tr>
 <tr><td><span class="key">Alt</span>-drag (clip)</td><td>Duplicate while moving</td></tr>
 <tr><td><span class="key">Shift</span>-drag (clip)</td><td>Move to a track above or below without changing the time (with <span class="key">Alt</span>: copy)</td></tr>
 <tr><td>Drag (lower half of a take)</td><td>Select a range in the take</td></tr>

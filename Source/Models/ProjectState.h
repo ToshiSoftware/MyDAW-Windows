@@ -321,6 +321,10 @@ public:
     void endMarquee();
     const std::optional<juce::Rectangle<double>>& marqueeRect() const { return marquee; }
 
+    /** Whether the time range covers this place. */
+    bool isInTimeSelection (const juce::String& trackID, double time) const;
+    /** Lets go of the time range only; selected automation dots stay. */
+    void clearTimeSelection();
     void beginTimeSelection (double time, double contentY);
     void updateTimeSelection (double time, double contentY);
     void endTimeSelection();
@@ -331,6 +335,8 @@ public:
     void deleteSelectedClips();
     /** Delete key: the time range, or else the selected clips. */
     void deleteSelectedClip();
+    /** Delete key: everything selected, i.e. the clips or the audio in the time range, and the automation dots. */
+    void deleteSelection();
     void splitSelectionAtPlayhead();      // Ctrl+T
     void duplicateSelectedClips();        // Ctrl+D
     void toggleMuteSelectedClips();       // Ctrl+M
@@ -486,9 +492,10 @@ public:
     /** Moves a dot, kept between its neighbours. */
     void moveVolumeAutomationPoint (const juce::String& ownerID, const juce::String& pointID, double time, double level);
     void deleteVolumeAutomationPoint (const juce::String& ownerID, const juce::String& pointID);
-    // Selected dots, of every track and the master.
+    // Selected dots, all on one line: a track's or the master's.
     const std::set<juce::String>& selectedAutomationPoints() const { return automationSelection; }
-    /** Selects one dot, or with toggle adds it or takes it out. Clips are deselected, so that the keys mean the dots;
+    /** Selects one dot, or with toggle adds it or takes it out; a dot on another line than the selected ones is not
+        added (nothing changes). Clips are deselected, so that the keys mean the dots (a time range stays with toggle);
         its track becomes the current one, as with a click on a clip. */
     void selectAutomationPoint (const juce::String& ownerID, const juce::String& pointID, bool toggle = false);
     /** Rubber band in the master's lane, which holds only dots (rect from the lane's top left, x in timeline pixels). */
@@ -498,13 +505,13 @@ public:
     bool isMasterAutomationTarget() const { return masterTarget && masterTargetCurrentTrack == doc.selectedTrackId; }
     void setMasterAutomationTarget (bool isTarget);
     /** Starts dragging the selected dots; the caller has begun the edit. */
-    void beginAutomationDrag();
+    void beginAutomationDrag (bool keepsTimeRange = false);
     /** Moves the selected dots by this much from where the drag began. In time they stop together at the first dot
         that is not selected (or the song's start); in level each stops at the top or bottom by itself. A dot at -inf
         stays silent (the end of a fade-out) unless it is the one dragged. */
     void dragAutomationSelection (const juce::String& draggedID, double timeOffset, double levelOffset);
     void endAutomationDrag();
-    /** Delete key, or a selected dot's menu; false when no dot is selected. */
+    /** The dots alone, from a selected dot's menu; false when no dot is selected. */
     bool deleteSelectedAutomationPoints();
     /** Copies the selected dots, in place of any copied clips. */
     void copySelectedAutomationPoints();
@@ -830,30 +837,44 @@ private:
     // Selected automation dots (AutomationSelection on the Mac).
     struct AutomationLine
     {
-        std::optional<int> trackOffset;   // below the top track copied; nullopt for the master's line
+        std::optional<int> trackOffset;   // below the top track copied (with clips: counted as theirs); nullopt for the master's line
         std::vector<VolumeAutomationPoint> points;
     };
     struct AutomationClipboard
     {
-        double origin = 0.0;   // the first dot's time
+        double origin = 0.0;   // the time that lands on the playhead: the first dot's, or the copied block's start
         std::vector<AutomationLine> lines;
     };
     std::set<juce::String> automationSelection, automationMarqueeBase;
     std::vector<std::pair<juce::String, std::vector<VolumeAutomationPoint>>> automationDragStarts;
-    std::optional<AutomationClipboard> automationClipboard;   // empty once clips are copied instead
+    std::optional<AutomationClipboard> automationClipboard;   // alone, or along with copied clips
     bool masterTarget = false;
     std::optional<juce::String> masterTargetCurrentTrack;     // the current track then: choosing another ends it
     /** The lines in view, whose dots can be selected. */
     std::vector<juce::String> shownAutomationOwners() const;
+    /** The line the selected dots are on; nullopt when none in view is selected. */
+    std::optional<juce::String> automationSelectionOwner() const;
+    /** Adds dots of one line; not while dots of another line are selected. */
+    void addToAutomationSelection (const juce::String& ownerID, const std::vector<juce::String>& pointIDs);
     std::vector<juce::String> automationPointsIn (const juce::String& ownerID, juce::Rectangle<double> rect, double laneHeight) const;
+    /** Whether Copy and Cut mean the dots alone. */
     bool copiesAutomationPoints() const;
+    /** Puts the selected dots on the clipboard along with the clips just copied, whose block starts at origin on the
+        visible track topIndex. */
+    void copyAutomationPointsWithClips (double origin, int topIndex);
+    /** Puts the copied dots on their lines, within the caller's edit; returns the new dots. */
+    std::set<juce::String> insertCopiedAutomationPoints();
+    /** Takes the selected dots away, within the caller's edit. */
+    void removeSelectedAutomationPoints();
+    /** Index in lanes of the track a paste starts on. */
+    int pasteBaseIndex (const std::vector<juce::String>& lanes) const;
     /** The tracks dots can be pasted on: takes have no line. */
     std::vector<juce::String> automationPasteLanes() const;
     /** Where each copied line would go: one line to the current track, or to the master when that was clicked last;
         several to the current track and those below it, the master's own to the master. Lines whose [A] is off take nothing. */
     std::vector<std::pair<juce::String, const AutomationLine*>> automationPasteTargets() const;
     void pasteAutomationPoints();
-    void clearClipSelection();
+    void clearClipSelection (bool keepsTimeRange = false);
 
     // Phase 5.
     std::vector<TrackPluginDescriptor>* pluginList (const PluginChain& chain);

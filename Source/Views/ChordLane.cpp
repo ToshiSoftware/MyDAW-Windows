@@ -148,7 +148,7 @@ void ChordLane::paint (juce::Graphics& g)
     }
 
     // The playhead.
-    const float x = (float) ArrangerView::headerColumnWidth + (float) (projectState.currentTime() * pps - owner.scrollX());
+    const float x = (float) ArrangerView::headerColumnWidth + (float) (owner.playheadTime() * pps - owner.scrollX());
     g.setColour (owner.playheadColour());
     g.fillRect (x - 1.0f, 0.0f, 2.0f, height);
     lastPlayheadX = x;

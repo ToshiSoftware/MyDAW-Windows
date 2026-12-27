@@ -13,6 +13,7 @@
 #include "../Audio/AudioEngine.h"
 #include "ClipEditing.h"
 #include "Localization.h"
+#include "MIDITiming.h"
 #include "MixerScale.h"
 #include "VolumeAutomation.h"
 
@@ -443,9 +444,32 @@ std::vector<juce::String> ProjectState::shownAutomationOwners() const
     return owners;
 }
 
+std::optional<juce::String> ProjectState::automationSelectionOwner() const
+{
+    for (const auto& id : shownAutomationOwners())
+        if (anySelected (*volumeAutomation (id), automationSelection))
+            return id;
+    return std::nullopt;
+}
+
+void ProjectState::addToAutomationSelection (const juce::String& ownerID, const std::vector<juce::String>& pointIDs)
+{
+    if (pointIDs.empty())
+        return;
+    const auto owner = automationSelectionOwner();
+    if (owner.has_value() && *owner != ownerID)
+        return;
+    if (! owner.has_value())
+        automationSelection.clear();   // dots out of view
+    automationSelection.insert (pointIDs.begin(), pointIDs.end());
+}
+
 void ProjectState::selectAutomationPoint (const juce::String& ownerID, const juce::String& pointID, bool toggle)
 {
-    clearClipSelection();
+    if (toggle)
+        if (const auto owner = automationSelectionOwner(); owner.has_value() && *owner != ownerID)
+            return;
+    clearClipSelection (toggle);
     if (ownerID == masterAutomationID)
         setMasterAutomationTarget (true);
     else
@@ -453,7 +477,7 @@ void ProjectState::selectAutomationPoint (const juce::String& ownerID, const juc
     if (! toggle)
         automationSelection = { pointID };
     else if (automationSelection.erase (pointID) == 0)
-        automationSelection.insert (pointID);
+        addToAutomationSelection (ownerID, { pointID });
     sendChangeMessage();
 }
 
@@ -491,14 +515,13 @@ void ProjectState::beginMasterAutomationMarquee (bool additive)
 void ProjectState::updateMasterAutomationMarquee (juce::Rectangle<double> rect, double laneHeight)
 {
     automationSelection = automationMarqueeBase;
-    for (const auto& id : automationPointsIn (masterAutomationID, rect, laneHeight))
-        automationSelection.insert (id);
+    addToAutomationSelection (masterAutomationID, automationPointsIn (masterAutomationID, rect, laneHeight));
     sendChangeMessage();
 }
 
-void ProjectState::beginAutomationDrag()
+void ProjectState::beginAutomationDrag (bool keepsTimeRange)
 {
-    clearClipSelection();
+    clearClipSelection (keepsTimeRange);
     automationDragStarts.clear();
     for (const auto& id : shownAutomationOwners())
         if (const auto& points = *volumeAutomation (id); anySelected (points, automationSelection))
@@ -543,24 +566,29 @@ bool ProjectState::deleteSelectedAutomationPoints()
     if (owners.empty() || isEditLocked())
         return false;
     beginClipEdit();
-    for (const auto& id : owners)
+    removeSelectedAutomationPoints();
+    endClipEdit();
+    automationChanged();
+    return true;
+}
+
+void ProjectState::removeSelectedAutomationPoints()
+{
+    for (const auto& id : shownAutomationOwners())
     {
         auto& points = *volumeAutomationPoints (id);
         points.erase (std::remove_if (points.begin(), points.end(),
                                       [&] (const VolumeAutomationPoint& p) { return automationSelection.count (p.id) > 0; }),
                       points.end());
     }
-    endClipEdit();
     automationSelection.clear();
-    automationChanged();
-    return true;
 }
 
 // Copying dots (Ctrl+C / Ctrl+X / Ctrl+V) ------------------------------------------------
 
 bool ProjectState::copiesAutomationPoints() const
 {
-    // Clips, or audio in the time range, go first.
+    // With clips, or audio in the time range, the dots are copied along with them.
     if (automationSelection.empty())
         return false;
     for (const auto& [id, clips] : clipSelection)
@@ -621,11 +649,67 @@ void ProjectState::copySelectedAutomationPoints()
     sendChangeMessage();
 }
 
+void ProjectState::copyAutomationPointsWithClips (double origin, int topIndex)
+{
+    automationClipboard.reset();
+    const auto owner = automationSelectionOwner();
+    if (! owner.has_value())
+        return;
+    AutomationLine line;
+    line.points = VolumeAutomationScale::copies (automationSelection, *volumeAutomation (*owner));
+    // A dot before the first clip, or on a track above it, begins the block.
+    const double timeShift = std::max (0.0, origin - line.points.front().time);
+    int trackShift = 0;
+    if (*owner != masterAutomationID)
+    {
+        const auto lanes = visibleTrackIDs();
+        const int index = (int) (std::find (lanes.begin(), lanes.end(), *owner) - lanes.begin());
+        trackShift = std::max (0, topIndex - index);
+        line.trackOffset = index - (topIndex - trackShift);
+    }
+    for (auto& item : clipboard)
+    {
+        item.timeOffset += timeShift;
+        item.trackOffset += trackShift;
+    }
+    for (auto& item : midiClipboard)
+    {
+        item.tickOffset += MIDITiming::ticks (timeShift, doc.bpm);
+        item.trackOffset += trackShift;
+    }
+    automationClipboard = AutomationClipboard { origin - timeShift, { std::move (line) } };
+}
+
 std::vector<std::pair<juce::String, const ProjectState::AutomationLine*>> ProjectState::automationPasteTargets() const
 {
     std::vector<std::pair<juce::String, const AutomationLine*>> targets;
     if (! automationClipboard.has_value())
         return targets;
+    if (! clipboard.empty() || ! midiClipboard.empty())
+    {
+        // Along with clips: on the track their part of the block lands on (a take's line is its track's).
+        const auto rowsShown = visibleTrackIDs();
+        for (const auto& line : automationClipboard->lines)
+        {
+            juce::String ownerID = masterAutomationID;
+            if (line.trackOffset.has_value())
+            {
+                if (rowsShown.empty())
+                    continue;
+                ownerID = rowsShown[(size_t) std::min ((int) rowsShown.size() - 1, pasteBaseIndex (rowsShown) + *line.trackOffset)];
+                for (const auto& t : doc.tracks)
+                    if (t.id == ownerID && Takes::isTake (t))
+                        if (const auto* parent = Takes::parentOf (doc, t))
+                        {
+                            ownerID = parent->id;
+                            break;
+                        }
+            }
+            if (isVolumeAutomationEnabled (ownerID))
+                targets.push_back ({ ownerID, &line });
+        }
+        return targets;
+    }
     const auto lanes = automationPasteLanes();
     auto currentID = doc.selectedTrackId.value_or (juce::String());
     for (const auto& t : doc.tracks)
@@ -658,13 +742,23 @@ std::vector<std::pair<juce::String, const ProjectState::AutomationLine*>> Projec
 
 void ProjectState::pasteAutomationPoints()
 {
-    const auto targets = automationPasteTargets();
-    if (isEditLocked() || targets.empty())
+    if (isEditLocked() || automationPasteTargets().empty())
         return;
-    const double offset = currentTime() - automationClipboard->origin;
-    std::set<juce::String> pasted;
     beginClipEdit();
-    for (const auto& [ownerID, line] : targets)
+    auto pasted = insertCopiedAutomationPoints();
+    endClipEdit();
+    clearClipSelection();
+    automationSelection = std::move (pasted);
+    automationChanged();
+}
+
+std::set<juce::String> ProjectState::insertCopiedAutomationPoints()
+{
+    std::set<juce::String> pasted;
+    if (! automationClipboard.has_value())
+        return pasted;
+    const double offset = currentTime() - automationClipboard->origin;
+    for (const auto& [ownerID, line] : automationPasteTargets())
     {
         std::vector<VolumeAutomationPoint> points;
         for (const auto& p : line->points)
@@ -675,10 +769,7 @@ void ProjectState::pasteAutomationPoints()
         auto& target = *volumeAutomationPoints (ownerID);
         target = VolumeAutomationScale::lineReplacedBy (target, points, minimumPointSpacing);
     }
-    endClipEdit();
-    clearClipSelection();
-    automationSelection = std::move (pasted);
-    automationChanged();
+    return pasted;
 }
 
 std::optional<juce::String> ProjectState::addVolumeAutomationPoint (const juce::String& ownerID, double time)

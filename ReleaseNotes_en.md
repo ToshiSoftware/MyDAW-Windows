@@ -10,8 +10,9 @@ Download: [Releases](https://github.com/ToshiSoftware/MyDAW-Windows/releases) (`
 - Dragging clips with Shift held moves them to another track or take without changing their time. Hold Alt as well to copy (MIDI clips too).
 - The AI can work with takes too: list, add and delete them, set R and S, and copy a range to the track.
 - Clips now show a small number at their top left for their layer order, counted through the whole track (1 is the bottom, and higher layers have higher numbers). The Bring Hidden Clip to Top list shows the same number, as “[number] file name”. MIDI clips have the numbers and the Bring to Top commands too.
-- Several volume automation dots can be selected and moved or deleted together. Click a dot to select it and Shift-click to add more, drag a box around them from an empty part of the lane, or Ctrl-drag to select a time range. Ctrl+C and Ctrl+V copy the selected dots to the playhead, on another track or MASTER too.
+- Several volume automation dots can be selected and moved or deleted together. Click a dot to select it and Shift-click to add more, drag a box around them from an empty part of the lane, or Ctrl-drag to select a time range. Only dots of one track (or of MASTER) can be selected together. After selecting a time range with its dots, Shift-click to take out or add single dots, or to deselect only the range. With both audio and dots selected, copy, cut, paste and delete take both. Ctrl+C and Ctrl+V copy the selected dots to the playhead, on another track or MASTER too.
 - Fixed: duplicating a track or folder lost the curves of its volume automation line, leaving straight lines.
+- Fixed: the playhead was hardly ever visible while playing with the timeline zoomed in a lot.
 
 ## Changes in 5.1 (Latest)
 

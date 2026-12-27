@@ -186,6 +186,14 @@ bool VolumeAutomationLane::onLine (juce::Point<float> p, const std::vector<Volum
     return false;
 }
 
+bool VolumeAutomationLane::hitsDot (juce::Point<float> p, const juce::String& ownerID, const Geometry& geo) const
+{
+    if (! projectState.isVolumeAutomationEnabled (ownerID))
+        return false;
+    const auto* points = projectState.volumeAutomation (ownerID);
+    return points != nullptr && pointAt (p, *points, geo) != nullptr;
+}
+
 bool VolumeAutomationLane::hits (juce::Point<float> p, const juce::String& ownerID, const Geometry& geo) const
 {
     if (! projectState.isVolumeAutomationEnabled (ownerID))
@@ -211,8 +219,9 @@ bool VolumeAutomationLane::mouseDown (const juce::MouseEvent& e, const juce::Str
         if (e.mods.isShiftDown())
         {
             projectState.selectAutomationPoint (ownerID, point->id, true);
-            if (wasSelected)
-                return true;   // taken out: nothing to drag
+            if (projectState.selectedAutomationPoints().count (point->id) == 0)
+                return true;   // taken out, or on another line than the selected dots: nothing to drag
+            addedWithShift = true;
         }
         else if (wasSelected)
             pressedSelected = true;
@@ -280,7 +289,7 @@ void VolumeAutomationLane::mouseDrag (const juce::MouseEvent& e)
             return;
         waitingForMove = false;
         projectState.beginClipEdit();
-        projectState.beginAutomationDrag();
+        projectState.beginAutomationDrag (addedWithShift);
         started = true;
     }
     const auto& geo = dragGeometry;
@@ -305,7 +314,7 @@ void VolumeAutomationLane::mouseUp()
     projectState.endAutomationDrag();
     if (pressedSelected && waitingForMove)
         projectState.selectAutomationPoint (activeOwner, pointID);
-    started = waitingForMove = pressedSelected = false;
+    started = waitingForMove = pressedSelected = addedWithShift = false;
     bendStart.reset();
     activeOwner.clear();
     pointID.clear();
@@ -356,7 +365,7 @@ bool VolumeAutomationLane::showMenu (juce::Point<float> p, const juce::String& o
     };
     juce::PopupMenu menu;
     menu.addItem (tr ("Enter Value…"), [s, ownerID, id] { s->enterVolumeAutomationLevel (ownerID, id); });
-    menu.addItem (item (tr ("Copy"), true, [s] { s->copySelectedAutomationPoints(); }, "Ctrl+C"));
+    menu.addItem (item (tr ("Copy"), true, [s] { s->copySelection(); }, "Ctrl+C"));
     menu.addItem (item (tr ("Paste at Playhead"), ! s->isEditLocked() && s->canPaste(), [s] { s->paste(); }, "Ctrl+V"));
     if (projectState.selectedAutomationPoints().size() > 1)
         menu.addItem (tr ("Delete Selected Points"), [s] { s->deleteSelectedAutomationPoints(); });

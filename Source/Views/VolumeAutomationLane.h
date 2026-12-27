@@ -53,6 +53,8 @@ public:
     /** A right-click on a dot: its menu (returns false off the dots). */
     bool showMenu (juce::Point<float> p, const juce::String& ownerID, const Geometry& geometry);
 
+    /** Whether p is on a dot. */
+    bool hitsDot (juce::Point<float> p, const juce::String& ownerID, const Geometry& geometry) const;
     /** Whether p is on the line or a dot (for the cursor). */
     bool hits (juce::Point<float> p, const juce::String& ownerID, const Geometry& geometry) const;
 
@@ -62,6 +64,7 @@ private:
     Geometry dragGeometry;
     double startTime = 0.0, startLevel = 0.0;
     bool started = false, waitingForMove = false;
+    bool addedWithShift = false;    // the time range stays, also when the dot is dragged on
     bool pressedSelected = false;   // on a dot already selected: without a drag, it alone stays so
     std::optional<std::pair<juce::String, double>> bendStart;   // Alt-drag: the segment's first dot and its curve
     std::optional<std::pair<juce::Point<float>, juce::String>> label;
