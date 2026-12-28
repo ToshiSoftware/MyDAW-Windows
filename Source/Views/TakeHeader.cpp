@@ -145,7 +145,7 @@ void TakeHeader::mouseDown (const juce::MouseEvent& e)
     if (isResizeHandle (e.getPosition()))
     {
         if (auto* t = take())
-            resizeStartHeight = t->trackHeight;
+            resizeStartHeight = std::max (t->trackHeight, ProjectState::minimumRowHeight / std::max (projectState.document().trackHeightScale, 0.01));
         return;
     }
     projectState.selectTrack (id);

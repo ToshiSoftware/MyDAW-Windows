@@ -169,7 +169,11 @@ int ProjectState::rowHeight (const Row& row) const
     if (row.isFolder)
         return folderRowHeight;
     auto* t = const_cast<ProjectState*> (this)->track (row.id);
-    return t == nullptr ? 1 : std::max (1, juce::roundToInt (t->trackHeight * doc.trackHeightScale));
+    if (t == nullptr)
+        return 1;
+    // A take (half a track) or a row made low is never drawn below the least
+    // height, however small the scale; its own height stays as it is.
+    return juce::roundToInt (std::max (minimumRowHeight, t->trackHeight * doc.trackHeightScale));
 }
 
 int ProjectState::rowTop (const juce::String& rowID) const
