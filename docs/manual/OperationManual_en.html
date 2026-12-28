@@ -176,7 +176,7 @@ pre { background: #f3f5f7; padding: 8px 12px; border-radius: 4px; font-size: 9.5
 <tr><td class="n">1</td><td>Settings</td><td>Opens Settings (audio devices, language and more; chapter 17).</td></tr>
 <tr><td class="n">2</td><td>Undo</td><td>Undoes the last clip edit (<span class="key">Ctrl+Z</span>).</td></tr>
 <tr><td class="n">3</td><td>Redo</td><td>Redoes an undone edit (<span class="key">Ctrl+Shift+Z</span> or <span class="key">Ctrl+Y</span>).</td></tr>
-<tr><td class="n">4</td><td>Rewind</td><td>Returns to the start, 00:00.000 (<span class="key">←</span>). With a song start flag, it first returns to the flag (chapter 13).</td></tr>
+<tr><td class="n">4</td><td>Rewind</td><td>Returns to the start, 00:00:00.000 (<span class="key">←</span>). With a song start flag, it first returns to the flag (chapter 13).</td></tr>
 <tr><td class="n">5</td><td>Play / Pause</td><td>Starts and stops playback (<span class="key">Space</span>). <b>This button does not record.</b></td></tr>
 <tr><td class="n">6</td><td>Record (red circle)</td><td>Starts recording on record-armed (R) tracks (<span class="key">R</span> key).</td></tr>
 <tr><td class="n">7</td><td>P</td><td>Turns punch in/out on (chapter 7). It cannot be pressed from the moment you click Record until you stop; with punch on, P blinks meanwhile before (and after) the punch range and stays lit while recording inside it.</td></tr>
@@ -269,7 +269,7 @@ pre { background: #f3f5f7; padding: 8px 12px; border-radius: 4px; font-size: 9.5
 <tr><td>Hear only some tracks</td><td><span class="key">S</span> (solo) on those tracks</td></tr>
 <tr><td>Silence some tracks</td><td><span class="key">M</span> (mute) on those tracks</td></tr>
 </table>
-<p>When the playhead reaches the right edge during playback, the view scrolls on automatically (turn this on or off with the Auto-scroll button in the transport bar). When stopped, drag the scroll bar below the lanes to move around freely. The position and length of its bar show which part of the song is in view. Click the empty space beside the bar to move by about one screen.</p>
+<p>When the playhead reaches the right edge during playback, the view scrolls on automatically (turn this on or off with the Auto-scroll button in the transport bar). When stopped, drag the scroll bar below the lanes to move around freely. The position and length of its bar show which part of the song is in view. Click the empty space beside the bar to move by about one screen. When the whole song is in view, no bar is shown. <span class="key">Shift</span>+mouse wheel also moves sideways.</p>
 
 <h2 class="chapter" id="ch6">6. Editing clips</h2>
 <p>One recording is called a <b>clip</b>. Editing never changes the original recording file (non-destructive editing), so feel free to experiment.</p>
@@ -451,7 +451,7 @@ pre { background: #f3f5f7; padding: 8px 12px; border-radius: 4px; font-size: 9.5
 <div class="warn"><b>Feedback</b>With a microphone and speakers you may get feedback (a loud squeal). Use headphones.</div>
 
 <h2 class="chapter" id="ch9">9. Using the mixer</h2>
-<p>The mixer at the bottom sets each track's level, left–right position (pan) and effects. Tracks come first (in the same order as the track headers), then buses and FX channels, with MASTER (the overall output) at the right. When the channels do not fit, drag the scroll bar below them to move sideways (it works as in the track view).</p>
+<p>The mixer at the bottom sets each track's level, left–right position (pan) and effects. Tracks come first (in the same order as the track headers), then buses and FX channels, with MASTER (the overall output) at the right. When the channels do not fit, drag the scroll bar below them or turn the mouse wheel to move sideways (the scroll bar works as in the track view).</p>
 <figure class="shot"><img src="images/mixer-strip.png" alt="Mixer channel strip" style="width:34%"><figcaption>Figure 9-1 One mixer channel (strip)</figcaption></figure>
 <table style="break-inside:auto;page-break-inside:auto">
 <tr><td class="n">1</td><td><b>INSERT (plug-in list)</b>: green dot turns a plug-in on/off, click the name to open its window, drag to reorder (drag to another channel to copy), ✕ removes it.</td></tr>
@@ -686,7 +686,7 @@ pre { background: #f3f5f7; padding: 8px 12px; border-radius: 4px; font-size: 9.5
 
 <h3>MyChannelStrip (EQ and compressor)</h3>
 <figure><img src="images/plugin-mychannelstrip.png" alt="MyChannelStrip" style="width:62mm"><figcaption>Figure 11-3　MyChannelStrip</figcaption></figure>
-<p>A 4-band EQ to shape the tone and a compressor to even out the level, in one effect. Insert it first on each track. When inserted, the EQ is flat (all bands at 0 dB) and the compressor is off, so the sound does not change. Parts that leave the sound unchanged are not computed, so it costs little even on many tracks.</p>
+<p>A 4-band EQ to shape the tone and a compressor to even out the level, in one effect. Insert it first on each track. When inserted, the EQ is flat (all bands at 0 dB), the compressor is off and WIDTH is 100 %, so the sound does not change. Parts that leave the sound unchanged are not computed, so it costs little even on many tracks.</p>
 <table>
 <tr><th>Part</th><th>What it does</th></tr>
 <tr><td><b>EQ ▸ COMP</b> (top right)</td><td>Processing order. Click to switch to <b>COMP ▸ EQ</b>; the EQ and compressor sections swap places on screen too (top to bottom is the signal flow).</td></tr>
@@ -728,7 +728,7 @@ pre { background: #f3f5f7; padding: 8px 12px; border-radius: 4px; font-size: 9.5
 <tr><th>On the compressor graph</th><th>Result</th></tr>
 <tr><td>Drag left or right</td><td>THR</td></tr>
 <tr><td>Drag up or down, or drag the ●</td><td>RATIO (the ● follows the mouse)</td></tr>
-<tr><td><span class="key">Alt</span>-drag up and down</td><td>KNEE</td></tr>
+<tr><td>Scroll, or <span class="key">Alt</span>-drag up and down</td><td>KNEE</td></tr>
 <tr><td>Double-click</td><td>Resets THR, RATIO and KNEE.</td></tr>
 </table>
 <div class="tip"><b>Compressor basics</b>Turn COMP on and lower THR until the vertical meter moves 3 to 6 dB on the loudest parts of the vocal. Make up the lost level with MAKE (or AUTO GAIN).</div>
@@ -1044,7 +1044,7 @@ pre { background: #f3f5f7; padding: 8px 12px; border-radius: 4px; font-size: 9.5
 <tr><td>Transpose / octave shift</td><td>Moves notes in semitones. They stop where all of them can still go, so chords keep their shape. In the piano roll, <span class="key">↑</span> / <span class="key">↓</span> also transpose (<span class="key">Shift</span>: an octave).</td></tr>
 <tr><td>Swing adjustment</td><td>Changes each note's velocity and start by a random amount within the ranges. The start is in 1/128 of a 4/4 bar (the same length in every time signature). Lengths stay and notes stay inside the clip; overlaps are removed afterwards.</td></tr>
 </table>
-<p>Type a value into a field and press <span class="key">Return</span> to confirm it.</p>
+<p>Type a value into a field and press <span class="key">Enter</span> to confirm it.</p>
 
 <h2 class="chapter" id="ch13">13. Tempo, time signature, click and ruler</h2>
 <ul>
@@ -1066,7 +1066,7 @@ pre { background: #f3f5f7; padding: 8px 12px; border-radius: 4px; font-size: 9.5
 </ul>
 <p>With flags in place:</p>
 <ul>
-<li><b>Rewind</b> (<span class="key">←</span>) goes to the start flag. If you are already on it or before it, it goes to 00:00.000.</li>
+<li><b>Rewind</b> (<span class="key">←</span>) goes to the start flag. If you are already on it or before it, it goes to 00:00:00.000.</li>
 <li><b>Stop at the end flag</b>: playback and recording stop when they reach the end flag, and recorded clips are cut at it. Playback started after the end flag does not stop.</li>
 <li><b>Export</b>: the Export Master Mix dialog starts with the flags' positions (the punch range comes first while P is on; chapter 16).</li>
 </ul>
@@ -1383,7 +1383,7 @@ gemini mcp list</pre>
 <tr><td><span class="key">Alt</span>+drag (note) / (velocity lane) / (pitch bend and other lanes, pencil)</td><td>Copy and move / set velocities along a straight line / draw a straight line</td></tr>
 <tr><td><span class="key">Ctrl</span>+wheel / <span class="key">Alt</span>+wheel</td><td>Zoom in time / zoom the rows</td></tr>
 </table>
-<p><span class="key">Space</span>, <span class="key">R</span> and <span class="key">←</span> also work while you are using a plug-in window (except while typing a value).</p>
+<p><span class="key">Space</span>, <span class="key">R</span> and <span class="key">←</span> also work in plug-in windows and the channel meter (except while typing a value).</p>
 
 <h2 class="chapter" id="ch20">20. Troubleshooting</h2>
 <table style="break-inside:auto;page-break-inside:auto">
