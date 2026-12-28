@@ -1656,6 +1656,10 @@ void AudioEngine::audioDeviceIOCallbackWithContext (const float* const* inputs, 
         if (audioPlaying && metronomeOn.load() && exporting == nullptr)
             addClicks (left, right, frames);
 
+        const bool isMetered = metered.load (std::memory_order_relaxed) == this;
+        if (isMetered)
+            meterInput.write (left, right, frames);
+
         // Master fader → master plug-ins → master automation → meter.
         const float target = masterVolume.load();
         applyRamp (left, frames, masterGain, target);
@@ -1671,6 +1675,8 @@ void AudioEngine::audioDeviceIOCallbackWithContext (const float* const* inputs, 
         applyAutomation (masterAutomation, left, right, frames, time);
         updatePeak (masterPeakLeft, absolutePeak (left, frames));
         updatePeak (masterPeakRight, absolutePeak (right, frames));
+        if (isMetered)
+            meterOutput.write (left, right, frames);
         if (audioPlaying && exporting != nullptr)
             writeExport (*exporting, left, right, frames);
 
@@ -1699,6 +1705,24 @@ void AudioEngine::audioDeviceIOCallbackWithContext (const float* const* inputs, 
     }
     if (! offline)
         load.cycleEnd (numSamples, sr);
+}
+
+void AudioEngine::setMeteredChannel (const std::optional<ChannelMeterTarget>& target)
+{
+    const void* object = nullptr;
+    if (target.has_value())
+    {
+        if (target->kind == ChannelMeterTarget::Kind::master)
+            object = this;
+        else if (target->kind == ChannelMeterTarget::Kind::track)
+        {
+            if (auto it = channels.find (target->id); it != channels.end())
+                object = it->second.get();
+        }
+        else if (auto it = fxBuses.find (target->id); it != fxBuses.end())
+            object = it->second.get();
+    }
+    metered.store (object, std::memory_order_relaxed);
 }
 
 void AudioEngine::setPlayHead (juce::int64 frame) noexcept
@@ -1846,6 +1870,10 @@ void AudioEngine::renderChunk (const float* const* inputs, int numInputs, int in
                 juce::FloatVectorOperations::add (tr, inputs[b] + inputOffset, frames);
         }
 
+        const bool isMetered = metered.load (std::memory_order_relaxed) == entry.channel.get();
+        if (isMetered)
+            meterInput.write (tl, tr, frames);
+
         // Fader and mute / solo.
         const float volume = c.audible.load (std::memory_order_relaxed) ? c.volume.load (std::memory_order_relaxed) : 0.0f;
         applyRamp (tl, frames, c.faderGain, volume);
@@ -1880,6 +1908,8 @@ void AudioEngine::renderChunk (const float* const* inputs, int numInputs, int in
         // Metered here: after fader and pan, what the track sends on.
         updatePeak (c.peakLeft, absolutePeak (tl, frames));
         updatePeak (c.peakRight, absolutePeak (tr, frames));
+        if (isMetered)
+            meterOutput.write (tl, tr, frames);
 
         // Sends (post-pan).
         for (auto& route : entry.sends)
@@ -1930,6 +1960,9 @@ void AudioEngine::renderChunk (const float* const* inputs, int numInputs, int in
         auto& chain = graph->fxChains[(size_t) index];
         auto* fl = fxBuffers.getWritePointer (index * 2);
         auto* fr = fxBuffers.getWritePointer (index * 2 + 1);
+        const bool isMetered = metered.load (std::memory_order_relaxed) == &fx;
+        if (isMetered)
+            meterInput.write (fl, fr, frames);
         const float volume = fx.volume.load (std::memory_order_relaxed);
         applyRamp (fl, frames, fx.inputGain, volume);
         applyRamp (fr, frames, fx.inputGain, volume);
@@ -1948,6 +1981,8 @@ void AudioEngine::renderChunk (const float* const* inputs, int numInputs, int in
         fx.gainRight = targetRight;
         updatePeak (fx.peakLeft, absolutePeak (fl, frames));
         updatePeak (fx.peakRight, absolutePeak (fr, frames));
+        if (isMetered)
+            meterOutput.write (fl, fr, frames);
         graph->fxDelays[(size_t) index].process (fl, fr, frames, compensationFrames - latencyOf (chain));
         juce::FloatVectorOperations::add (left, fl, frames);
         juce::FloatVectorOperations::add (right, fr, frames);

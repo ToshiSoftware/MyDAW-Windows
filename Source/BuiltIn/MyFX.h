@@ -16,9 +16,11 @@
 #include <juce_core/juce_core.h>
 
 #include <atomic>
+#include <cmath>
 #include <functional>
 #include <memory>
 #include <optional>
+#include <utility>
 #include <vector>
 
 namespace mydaw::fx
@@ -137,6 +139,51 @@ private:
     std::atomic<double> bpm { defaultBeatsPerMinute }, barQuarters { 4.0 }, position { 0.0 };
     std::atomic<bool> moving { false };
     int renders = 0;
+};
+
+// Smoothing (MyFXGlide.swift) -----------------------------------------------------------
+
+/** A value that follows its target with a one-pole glide and settles on it
+    exactly. Double, because a float glide stalls short of its target: near 1
+    the last steps round to nothing. */
+struct Glide
+{
+    double value = 0.0;
+
+    /** Coefficient per sample for a time constant (0 s = at once). */
+    static double coefficient (double seconds, double sampleRate) noexcept
+    {
+        return seconds > 0 ? 1 - std::exp (-1 / (seconds * sampleRate)) : 1.0;
+    }
+    void jump (double target) noexcept { value = target; }
+    void step (double target, double c) noexcept
+    {
+        if (value == target)
+            return;
+        value += (target - value) * c;
+        if (std::abs (target - value) < 1e-6)
+            value = target;
+    }
+};
+
+/** A 0 ... 1 mix that moves in equal steps (switch crossfades). */
+struct Fade
+{
+    float value = 0.0f;
+
+    void jump (bool isOn) noexcept { value = isOn ? 1.0f : 0.0f; }
+    void step (bool isOn, float amount) noexcept
+    {
+        if (isOn)
+        {
+            if (value < 1)
+                value = std::min (1.0f, value + amount);
+        }
+        else if (value > 0)
+        {
+            value = std::max (0.0f, value - amount);
+        }
+    }
 };
 
 // Kernel ------------------------------------------------------------------------------

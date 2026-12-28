@@ -3,8 +3,9 @@
 //
 // The bar at the top of the main window (TransportBarView.swift): settings,
 // undo / redo, rewind, play, record, punch, rollback, click, save, open,
-// snap, auto-scroll; the time / tempo / meter / format display; zoom, track
-// height, waveform scale and the ruler's beats / time switch.
+// snap, auto-scroll; the time / tempo / meter / format display (a click on
+// the time switches between beats and time, the ruler too); zoom, track height
+// and waveform scale.
 //
 // The tuning fork shows and hides the tuner window (TunerWindow.h). The
 // keyboard button switches MIDI recording between overdub and replace.
@@ -54,7 +55,7 @@ private:
 
     Theme::FlatButton settingsButton, undoButton, redoButton, rewindButton, playButton, recordButton,
         punchButton, rollbackButton, midiModeButton, metronomeButton, tunerButton, saveButton, openButton, snapButton, autoScrollButton,
-        beatsUnitButton, beatUnitButton, zoomOutButton, zoomInButton, showsBeatsButton, aiLampButton, chatButton;
+        beatsUnitButton, beatUnitButton, zoomOutButton, zoomInButton, timeButton, aiLampButton, chatButton;
     juce::TextEditor bpmEditor;
     juce::Slider zoomSlider, heightSlider, waveformSlider;
     juce::Rectangle<int> lcdBounds, timeBounds, zoomValueBounds, heightValueBounds, waveformValueBounds,

@@ -26,6 +26,7 @@ MainDAWView::MainDAWView (AudioDeviceService& audioService, ProjectState& state,
     pluginWindows = std::make_unique<PluginWindows> (projectState, commands, *this);
     tuner = std::make_unique<TunerHost> (projectState.engine(), commands, *this);
     tuner->onClose = [this] { if (transportBar != nullptr) transportBar->refreshTunerButton(); };
+    channelMeter = std::make_unique<ChannelMeterHost> (projectState, commands, *this);
     projectState.engine().midiInputs().onStatusChanged = [this]
     {
         if (midiIndicator != nullptr)
@@ -147,7 +148,7 @@ void MainDAWView::updateContent()
             transportBar->isChatShown = [] { auto* chat = ChatCenter::instance(); return chat != nullptr && chat->isVisible(); };
             transportBar->isChatResponding = [] { auto* chat = ChatCenter::instance(); return chat != nullptr && chat->isResponding(); };
             arranger = std::make_unique<ArrangerView> (projectState);
-            mixer = std::make_unique<MixerView> (projectState);
+            mixer = std::make_unique<MixerView> (projectState, *channelMeter);
             loadIndicator = std::make_unique<AudioLoadIndicator> (projectState.engine().loadMonitor());
             midiIndicator = std::make_unique<MIDIInputIndicator> (projectState.engine().midiInputs());
             arranger->onShowInMixer = [this] (const juce::String& rowID) { mixer->showInMixer (rowID); };

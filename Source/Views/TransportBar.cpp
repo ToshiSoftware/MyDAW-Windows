@@ -412,16 +412,9 @@ TransportBar::TransportBar (ProjectState& state, AudioDeviceService& audioServic
     waveformSlider.onValueChange = [this] { projectState.setWaveformVerticalScale (std::pow (2.0, waveformSlider.getValue())); };
     waveformSlider.setTooltip (tr ("Waveform vertical scale"));
 
-    showsBeatsButton.drawFace = [this] (juce::Graphics& g, juce::Rectangle<float> r, bool, bool)
-    {
-        const bool beats = projectState.document().showsBeats;
-        roundedFill (g, r, white (0.08), 4.0f);
-        if (beats)
-            centredText (g, juce::String::charToString ((juce::juce_wchar) 0x266B), r, orange, font (14.0f, true));
-        else
-            icon (g, Icons::clock, r, cyan, 12.0f);
-    };
-    showsBeatsButton.onClick = [this] { projectState.setShowsBeats (! projectState.document().showsBeats); };
+    // The time counter: a click switches between beats and time (paint draws it).
+    timeButton.onClick = [this] { projectState.setShowsBeats (! projectState.document().showsBeats); };
+    timeButton.setTooltip (tr ("Switch Between Beats and Time"));
 
     // AI lamp: only while external control is on (ControlLampView).
     aiLampButton.drawFace = [] (juce::Graphics& g, juce::Rectangle<float> r, bool, bool)
@@ -465,7 +458,7 @@ TransportBar::TransportBar (ProjectState& state, AudioDeviceService& audioServic
     }
 
     for (juce::Component* c : { (juce::Component*) &zoomOutButton, (juce::Component*) &zoomInButton, (juce::Component*) &zoomSlider,
-                                (juce::Component*) &heightSlider, (juce::Component*) &waveformSlider, (juce::Component*) &showsBeatsButton })
+                                (juce::Component*) &heightSlider, (juce::Component*) &waveformSlider, (juce::Component*) &timeButton })
         addAndMakeVisible (*c);
 
     projectState.addChangeListener (this);
@@ -544,7 +537,6 @@ void TransportBar::refresh()
                                          { juce::String (projectState.recordRollbackBars()) }));
     snapButton.setTooltip (projectState.snapToGrid() ? tr ("Disable Beat Snap") : tr ("Enable Beat Snap"));
     autoScrollButton.setTooltip (projectState.autoScrollEnabled() ? tr ("Disable Auto-Scroll") : tr ("Enable Auto-Scroll"));
-    showsBeatsButton.setTooltip (doc.showsBeats ? tr ("Show Time Ruler") : tr ("Show Bars and Beats Ruler"));
 
     if (! bpmEditor.hasKeyboardFocus (true))
         bpmEditor.setText (juce::String (juce::roundToInt (doc.bpm)), juce::dontSendNotification);
@@ -727,11 +719,11 @@ void TransportBar::resized()
 
     // What fits: in a narrow window the sliders get shorter (down to 40), then
     // these go one by one: the waveform, track height and zoom sliders, the
-    // format, the meter, the zoom buttons, the ruler switch, the AI lamp. The
+    // format, the meter, the zoom buttons, the AI lamp. The
     // chat button always stays.
     const int timeWidth = juce::roundToInt (juce::GlyphArrangement::getStringWidth (monoFont (17.0f, true), "00:00:00.000")) + 4;
     bool showsWaveform = true, showsHeight = true, showsZoom = true, showsFormat = true, showsMeter = true,
-         showsZoomButtons = true, showsRulerSwitch = true, showsLamp = wantsAILamp;
+         showsZoomButtons = true, showsLamp = wantsAILamp;
     const int gap = 12;
     auto lcdWidth = [&]
     {
@@ -744,7 +736,6 @@ void TransportBar::resized()
              + (showsHeight ? 14 + 4 + otherLength + 4 + 28 + (showsWaveform ? 4 : gap) : 0)
              + (showsWaveform ? 14 + 4 + otherLength + 4 + 30 + gap : 0)
              + (showsLamp ? 28 + gap : 0)
-             + (showsRulerSwitch ? 34 + gap : 0)
              + 34;
     };
     const int fullZoomLength = 90, fullOtherLength = 70, shortestLength = 40;
@@ -752,7 +743,7 @@ void TransportBar::resized()
     {
         return getWidth() - 14 - x - lcdWidth() - gap - rightWidth (zoomLength, otherLength);
     };
-    for (bool* part : { &showsWaveform, &showsHeight, &showsZoom, &showsFormat, &showsMeter, &showsZoomButtons, &showsRulerSwitch, &showsLamp })
+    for (bool* part : { &showsWaveform, &showsHeight, &showsZoom, &showsFormat, &showsMeter, &showsZoomButtons, &showsLamp })
     {
         if (spare (shortestLength, shortestLength) >= 0)
             break;
@@ -769,6 +760,7 @@ void TransportBar::resized()
     const int lcdHeight = 46;
     const int lcdY = (getHeight() - lcdHeight) / 2;
     timeBounds = { x + 14, lcdY + 15, timeWidth, 24 };
+    timeButton.setBounds (timeBounds.withTop (lcdY + 3).expanded (4, 0));
     const int valueY = lcdY + 18;
     bpmEditor.setBounds (timeBounds.getRight() + 17, valueY, 38, 18);
     beatsUnitButton.setBounds (bpmEditor.getRight() + 3 + 26 + 16, valueY + 1, 22, 16);
@@ -813,7 +805,6 @@ void TransportBar::resized()
     placeSlider (heightSlider, showsHeight, heightIconBounds, heightValueBounds, 4, otherLength, 28, showsWaveform ? 4 : gap);
     placeSlider (waveformSlider, showsWaveform, waveformIconBounds, waveformValueBounds, 4, otherLength, 30, gap);
     placeRight (aiLampButton, showsLamp, 28, 24, gap);
-    placeRight (showsBeatsButton, showsRulerSwitch, 34, 24, gap);
     placeRight (chatButton, true, 34, 24, 0);
 }
 } // namespace mydaw

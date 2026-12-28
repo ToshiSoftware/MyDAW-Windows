@@ -102,6 +102,8 @@ public:
     void refreshControls();
 
     void paint (juce::Graphics& g) override;
+    /** The effect's name at the left of its header. */
+    void drawTitle (juce::Graphics& g, const juce::String& title, int y, int height) const;
 
 protected:
     /** Before the controls refresh: change what depends on values (a mode's faders). */
@@ -293,6 +295,37 @@ private:
     VerticalFader fader;
 };
 
+/** Name, a knob and its value (double-click to type) (MyFXKnob.swift): vertical
+    drag, Ctrl for fine steps, Alt-click for the default. */
+class ParameterKnob : public Control
+{
+public:
+    using Fraction = double (*) (const fx::Parameter&, float);
+    using Value = float (*) (const fx::Parameter&, double);
+    static constexpr int heightFor (int diameter) { return 9 + 2 + diameter + 2 + 12; }
+
+    ParameterKnob (Editor& editor, int address, juce::Colour tint, float diameter, Fraction fraction, Value value,
+                   const juce::String& help = {});
+    void paint (juce::Graphics& g) override;
+    void resized() override;
+    void refresh() override;
+    void mouseDown (const juce::MouseEvent& e) override;
+    void mouseDrag (const juce::MouseEvent& e) override;
+    void mouseUp (const juce::MouseEvent& e) override;
+
+private:
+    Editor& editor;
+    const fx::Parameter& parameter;
+    juce::Colour tint;
+    float diameter;
+    Fraction fraction;
+    Value value;
+    EditableValue valueField;
+    std::optional<double> dragStart;
+    bool isHeld = false;
+    juce::Rectangle<float> dial() const;
+};
+
 /** Fader columns side by side; set anew when a mode changes them. */
 class FaderRow : public Control
 {
@@ -363,8 +396,9 @@ private:
 };
 
 /** Header, channel name, IN/OUT meters and the fader strip (MyFXEditorView),
-    300 × 424 or larger. Subclasses put their parts in the header's right
-    (accessories, right to left) and the fader strip. */
+    300 × 424 or larger, with an optional picture between the meters and the
+    faders. Subclasses put their parts in the header's right (accessories,
+    right to left) and the fader strip. */
 class StandardEditor : public Editor
 {
 public:
@@ -378,6 +412,9 @@ protected:
     MeterStrip meters;
     /** Right-aligned in the header, with their own widths. */
     std::vector<juce::Component*> accessories;
+    /** Between the meters and the faders, that high; none when null. */
+    juce::Component* picture = nullptr;
+    int pictureHeight = 0;
     /** Lays out the inside of the fader strip. */
     virtual void layoutFaderStrip (juce::Rectangle<int> inside) = 0;
     juce::Rectangle<int> faderStripBounds;

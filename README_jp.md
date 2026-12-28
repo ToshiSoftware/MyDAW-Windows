@@ -2,7 +2,7 @@
 
 **Version 4.0** · [English README](README.md)
 
-Mac 版 [MyDAW](https://github.com/ToshiSoftware/MyDAW)（v5.2）の Windows 版です。機能は Mac 版と同じです。
+Mac 版 [MyDAW](https://github.com/ToshiSoftware/MyDAW)（v5.3）の Windows 版です。機能は Mac 版と同じです。
 
 - 技術: C++20 + [JUCE](https://juce.com/) 8、CMake、Visual Studio（MSVC x64）
 - オーディオ: ASIO® と WASAPI
@@ -97,7 +97,7 @@ MP3 の書き出しに使う `libmp3lame.dll`（LAME 3.100、LGPL）は、`scrip
 - ボリュームオートメーション: トラックとマスターの [A]（+12 dB 〜 -∞、点の追加・移動・削除・値の入力、Alt ドラッグで曲線、「直線に戻す」、複数選択、まとめて移動、Ctrl+C／Ctrl+V で別のトラックへもコピー）
 - コードトラック: ルーラーの下のコード名の行（「＋」→「コードトラックを追加」、1 プロジェクトに 1 つ）。ルーラーの拍の番号
 - プラグイン（VST3 エフェクト）: 起動時に別プロセスで検出してキャッシュ（`%APPDATA%\MyDAW\vst3-scan-cache.json`）、INSERT／POST の「＋」で挿入、● で ON／OFF（OFF でも遅延をそろえたまま切り替え）、× で削除、ドラッグで並べ替え（別のチャンネルへは設定ごとコピー）、名前のクリックでプラグイン画面（専用画面がなければ汎用画面）、遅延補正、プロジェクトへの状態の保存。この PC で使えないプラグイン（Mac の AU など）は赤字で表示し、理由をツールチップに出します
-- 内蔵エフェクト: MyReverb、MyDelay、MyChorusPan、MyChannelStrip、MyDeEsser、MyMaximizer（INSERT／POST の「＋」から挿入。MyMaximizer は CLASSIC／MODERN の 2 モード。Mac 版と同じ専用画面。Mac 版で保存した設定をそのまま読み書き）
+- 内蔵エフェクト: MyReverb、MyDelay、MyChorusPan、MyChannelStrip、MyDeEsser、MyExpander、MyOverDrive、MyAmbient、MyMaximizer（INSERT／POST の「＋」から挿入。MyMaximizer は CLASSIC／MODERN の 2 モード。Mac 版と同じ専用画面。Mac 版で保存した設定をそのまま読み書き）
 - チューナー: トランスポートバーの音叉ボタンで開閉。入力チャンネルを選んで、クロマチック／ギター、ストロボ表示、キャリブレーション（A4 = 430〜450 Hz）
 - MIDI: インストゥルメントトラック（VST3 音源）、MIDI 鍵盤での演奏と録音（追加／置き換え）、SMF の読み込み、MIDI クリップの編集、ピアノロール、ドラムマップ、バスと出力先、音源の複数出力
 - 書き出し: マスターの書き出し（WAV 16／24-bit、MP3。サンプルレートの変換）、録音ファイルを最小サイズに最適化、未使用の録音ファイルを Unused フォルダへ移動

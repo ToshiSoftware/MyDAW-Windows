@@ -6,7 +6,7 @@
 // (MyChorusPanEditor.swift).
 
 #include "Editors.h"
-#include "MyFXEditor.h"
+#include "Pictures.h"
 #include "../MyChorusPan.h"
 #include "../MyDelay.h"
 #include "../MyReverb.h"
@@ -17,54 +17,14 @@ namespace
 {
 // MyReverb ----------------------------------------------------------------------------
 
-/** Fader travel for each parameter, giving the useful part of each range most of the travel. */
-namespace ReverbTaper
-{
-constexpr double highPassThruZone = 0.04;   // HPF: bottom 4 % is Thru, then 20 Hz to 1 kHz (log)
-constexpr double lowPassThruZone = 0.03;    // LPF: 200 Hz to 24 kHz (log); the top 3 % is Thru
-
-double fraction (const fx::Parameter& parameter, float raw)
-{
-    using namespace fx::ReverbParameter;
-    const double value = parameter.clamp (raw);
-    switch (parameter.address)
-    {
-        case hpf:
-            if (isHighPassThru ((float) value))
-                return 0;
-            return highPassThruZone + (1 - highPassThruZone) * std::max (0.0, std::log (std::max (value, 20.0) / 20) / std::log (50.0));
-        case lpf:
-            if (isLowPassThru ((float) value))
-                return 1;
-            return (1 - lowPassThruZone) * std::log (value / 200) / std::log (120.0);
-        case rt: return std::log (value / 0.1) / std::log (600.0);
-        case preDelay: return std::sqrt (value);
-        default: return value / 100;
-    }
-}
-
-float value (const fx::Parameter& parameter, double f)
-{
-    using namespace fx::ReverbParameter;
-    f = juce::jlimit (0.0, 1.0, f);
-    double v = 0;
-    switch (parameter.address)
-    {
-        case hpf: v = f < highPassThruZone ? 0 : 20 * std::pow (50.0, (f - highPassThruZone) / (1 - highPassThruZone)); break;
-        case lpf: v = f >= 1 - lowPassThruZone ? 24000 : 200 * std::pow (120.0, f / (1 - lowPassThruZone)); break;
-        case rt: v = 0.1 * std::pow (600.0, f); break;
-        case preDelay: v = f * f; break;
-        default: v = f * 100; break;
-    }
-    return parameter.clamp ((float) v);
-}
-} // namespace ReverbTaper
-
 class ReverbEditor : public StandardEditor
 {
 public:
-    explicit ReverbEditor (BuiltInProcessor& p) : StandardEditor (p, "MyReverb", 300, 424)
+    explicit ReverbEditor (BuiltInProcessor& p) : StandardEditor (p, "MyReverb", 300, 609), pictures (*this)
     {
+        picture = &pictures;
+        pictureHeight = ReverbPictures::height;
+        addAndMakeVisible (pictures);
         subtitle.setSize (120, 12);
         accessories.push_back (&subtitle);
         addAndMakeVisible (subtitle);
@@ -87,6 +47,7 @@ protected:
 
 private:
     Subtitle subtitle { [] { return juce::String ("PLATE REVERB"); } };
+    ReverbPictures pictures;
     FaderRow faders;
 };
 
@@ -126,9 +87,13 @@ class DelayEditor : public StandardEditor
 {
 public:
     explicit DelayEditor (BuiltInProcessor& p)
-        : StandardEditor (p, "MyDelay", 300, 424),
+        : StandardEditor (p, "MyDelay", 300, 540),
+          pattern (*this, static_cast<const fx::DelayKernel&> (kernel)),
           syncRow (*this, *kernel.tempo(), fx::DelayParameter::sync, fx::DelayParameter::syncNote, fx::DelayParameter::syncType)
     {
+        picture = &pattern;
+        pictureHeight = DelayPicture::height;
+        addAndMakeVisible (pattern);
         for (int i = 0; i < 4; ++i)
             menu.options.add (fx::delayModeName ((fx::DelayMode) i));
         menu.selection = [this] { return (int) mode(); };
@@ -180,6 +145,7 @@ protected:
     }
 
 private:
+    DelayPicture pattern;
     MenuPicker menu;
     TempoSyncRow syncRow;
     FaderRow faders;

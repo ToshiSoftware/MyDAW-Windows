@@ -3,6 +3,7 @@
 
 #include "AudioAnalysis.h"
 #include "ControlProtocol.h"
+#include "../Models/KWeighting.h"
 
 #include <cmath>
 
@@ -10,51 +11,6 @@ namespace mydaw::control
 {
 namespace
 {
-/** Two biquads per channel: the K-weighting high shelf and high pass. */
-struct Biquad
-{
-    double b0 = 1, b1 = 0, b2 = 0, a1 = 0, a2 = 0;
-    double z1 = 0, z2 = 0;
-
-    double process (double x)
-    {
-        const double y = b0 * x + z1;
-        z1 = b1 * x - a1 * y + z2;
-        z2 = b2 * x - a2 * y;
-        return y;
-    }
-
-    static Biquad shelf (double sampleRate)
-    {
-        const double f0 = 1681.974450955533, gain = 3.999843853973347, q = 0.7071752369554196;
-        const double k = std::tan (juce::MathConstants<double>::pi * f0 / sampleRate);
-        const double vh = std::pow (10.0, gain / 20.0);
-        const double vb = std::pow (vh, 0.4996667741545416);
-        const double a0 = 1.0 + k / q + k * k;
-        Biquad b;
-        b.b0 = (vh + vb * k / q + k * k) / a0;
-        b.b1 = 2.0 * (k * k - vh) / a0;
-        b.b2 = (vh - vb * k / q + k * k) / a0;
-        b.a1 = 2.0 * (k * k - 1.0) / a0;
-        b.a2 = (1.0 - k / q + k * k) / a0;
-        return b;
-    }
-
-    static Biquad highPass (double sampleRate)
-    {
-        const double f0 = 38.13547087602444, q = 0.5003270373238773;
-        const double k = std::tan (juce::MathConstants<double>::pi * f0 / sampleRate);
-        const double a0 = 1.0 + k / q + k * k;
-        Biquad b;
-        b.b0 = 1.0 / a0;
-        b.b1 = -2.0 / a0;
-        b.b2 = 1.0 / a0;
-        b.a1 = 2.0 * (k * k - 1.0) / a0;
-        b.a2 = (1.0 - k / q + k * k) / a0;
-        return b;
-    }
-};
-
 double lufs (double power)
 {
     return power > 0 ? -0.691 + 10.0 * std::log10 (power) : -std::numeric_limits<double>::infinity();
@@ -115,11 +71,11 @@ std::optional<AudioAnalysis> AudioAnalysis::analyze (const juce::File& file, dou
     const auto available = reader->lengthInSamples - startFrame;
     const auto total = duration ? std::min (available, (juce::int64) (std::max (0.0, *duration) * sampleRate)) : available;
 
-    std::vector<Biquad> shelves, passes;
+    std::vector<KWeightingBiquad> shelves, passes;
     for (int c = 0; c < channels; ++c)
     {
-        shelves.push_back (Biquad::shelf (sampleRate));
-        passes.push_back (Biquad::highPass (sampleRate));
+        shelves.push_back (KWeightingBiquad::shelf (sampleRate));
+        passes.push_back (KWeightingBiquad::highPass (sampleRate));
     }
     // Mean square of the K-weighted signal per 100 ms step (channels summed with weight 1).
     const int stepFrames = std::max (1, (int) (sampleRate / 10));

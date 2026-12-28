@@ -62,6 +62,7 @@
 
 #include "AudioDeviceService.h"
 #include "AudioLoadMonitor.h"
+#include "ChannelMeterCapture.h"
 #include "InstrumentHost.h"
 #include "MIDIInputService.h"
 #include "PluginHost.h"
@@ -85,6 +86,14 @@ struct StereoPeak
 {
     float left = 0.0f, right = 0.0f;
     float maximum() const { return std::max (left, right); }
+};
+
+/** The channel shown in the channel meter (ChannelMeterHost.swift). */
+struct ChannelMeterTarget
+{
+    enum class Kind { track, fx, master } kind = Kind::master;
+    juce::String id;   // empty for MASTER
+    bool operator== (const ChannelMeterTarget&) const = default;
 };
 
 /** A finished take, handed to ProjectState to become a clip. */
@@ -293,6 +302,16 @@ public:
     fx::TunerKernel& tunerKernel() { return tuner; }
     void setTunerActive (bool active) { tunerActive.store (active); }
     void setTunerChannel (int channel) { tunerChannel.store (std::max (0, channel)); }
+
+    /** The channel whose sound goes to the two captures below, or none. Only
+        the metered channel copies its sound, and the copy never touches the
+        mix, so it changes freely while playing or recording. Called again and
+        again while a channel is metered: its object may be a new one. */
+    void setMeteredChannel (const std::optional<ChannelMeterTarget>& target);
+    /** What comes into the metered channel, just before its fader. */
+    const ChannelMeterCapture& channelMeterInput() const { return meterInput; }
+    /** What the metered channel sends on: after plug-ins, fader and pan. */
+    const ChannelMeterCapture& channelMeterOutput() const { return meterOutput; }
 
 private:
     /** The largest block rendered at once (longer device buffers are split). */
@@ -552,6 +571,10 @@ private:
     fx::TunerKernel tuner;
     std::atomic<bool> tunerActive { false }, tunerReady { false };
     std::atomic<int> tunerChannel { 0 };
+    /** The metered Channel or FXBus, or this engine for MASTER; only compared
+        on the audio thread, never followed. */
+    std::atomic<const void*> metered { nullptr };
+    ChannelMeterCapture meterInput, meterOutput;
 
     // Audio thread state.
     bool audioPlaying = false;

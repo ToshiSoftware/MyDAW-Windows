@@ -2254,8 +2254,8 @@ PianoRollView::PianoRollView (ProjectState& state) : projectState (state), contr
     canvas->onScrollChanged = [this] { layoutScrollBar(); };
     addChildComponent (*canvas);
     scrollBar.addListener (this);
-    scrollBar.setAutoHide (false);
-    scrollBar.setColour (juce::ScrollBar::thumbColourId, cyan.withAlpha (0.8f));
+    scrollBar.setColour (juce::ScrollBar::thumbColourId, scrollThumb);
+    scrollBar.setAutoHide (true);   // no thumb when everything shows
     scrollBar.setColour (juce::ScrollBar::trackColourId, juce::Colours::transparentBlack);
     addChildComponent (scrollBar);
     projectState.addChangeListener (this);

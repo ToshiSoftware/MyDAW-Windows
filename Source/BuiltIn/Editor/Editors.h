@@ -21,4 +21,7 @@ juce::AudioProcessorEditor* makeChorusPanEditor (BuiltInProcessor& processor);
 juce::AudioProcessorEditor* makeChannelStripEditor (BuiltInProcessor& processor);
 juce::AudioProcessorEditor* makeMaximizerEditor (BuiltInProcessor& processor);
 juce::AudioProcessorEditor* makeDeEsserEditor (BuiltInProcessor& processor);
+juce::AudioProcessorEditor* makeExpanderEditor (BuiltInProcessor& processor);
+juce::AudioProcessorEditor* makeOverDriveEditor (BuiltInProcessor& processor);
+juce::AudioProcessorEditor* makeAmbientEditor (BuiltInProcessor& processor);
 } // namespace mydaw::fxui

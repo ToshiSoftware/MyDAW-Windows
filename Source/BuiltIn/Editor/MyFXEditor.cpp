@@ -193,6 +193,13 @@ void Editor::paint (juce::Graphics& g)
     g.fillAll (Palette::background);
 }
 
+void Editor::drawTitle (juce::Graphics& g, const juce::String& title, int y, int height) const
+{
+    g.setColour (juce::Colours::white.withAlpha (0.75f));
+    g.setFont (font (11.0f));
+    g.drawText (title, 10, y, getWidth() - 20, height, juce::Justification::centredLeft, false);
+}
+
 void Editor::timerCallback()
 {
     // Meters run only while the editor is on screen (MyFXEditorViewController).
@@ -697,6 +704,91 @@ void FaderRow::resized()
     }
 }
 
+// ParameterKnob -----------------------------------------------------------------------
+
+ParameterKnob::ParameterKnob (Editor& e, int address, juce::Colour t, float d, Fraction f, Value v, const juce::String& help)
+    : editor (e), parameter (e.parameter (address)), tint (t), diameter (d), fraction (f), value (v)
+{
+    const juce::String keys ("Drag; Ctrl-drag for fine steps; Alt-click for the default");
+    setTooltip (help.isEmpty() ? keys : help + "\n" + keys);
+    valueField.onCommit = [this] (const juce::String& text)
+    {
+        if (const auto typed = parameter.valueFromString (text))
+            editor.set (parameter.address, *typed);
+    };
+    addAndMakeVisible (valueField);
+    refresh();
+}
+
+juce::Rectangle<float> ParameterKnob::dial() const
+{
+    return { ((float) getWidth() - diameter) / 2, 11, diameter, diameter };
+}
+
+void ParameterKnob::resized()
+{
+    valueField.setBounds (0, 9 + 2 + (int) diameter + 2, getWidth(), 12);
+}
+
+void ParameterKnob::refresh()
+{
+    valueField.show (parameter.displayString (editor.value (parameter.address)));
+    repaint();
+}
+
+void ParameterKnob::paint (juce::Graphics& g)
+{
+    g.setColour (Palette::heading);
+    g.setFont (font (8.0f));
+    g.drawText (parameter.displayName, juce::Rectangle<int> (-4, 0, getWidth() + 8, 10), juce::Justification::centred, false);
+
+    constexpr float first = -0.75f * juce::MathConstants<float>::pi, sweep = 1.5f * juce::MathConstants<float>::pi;
+    const float f = (float) juce::jlimit (0.0, 1.0, fraction (parameter, editor.value (parameter.address)));
+    const auto ring = dial().reduced (1.5f), body = dial().reduced (5.5f);
+    g.setGradientFill (juce::ColourGradient (juce::Colour::greyLevel (0.26f), body.getX(), body.getY(),
+                                             juce::Colour::greyLevel (0.1f), body.getX(), body.getBottom(), false));
+    g.fillEllipse (body);
+    auto arc = [&] (float to, juce::Colour colour)
+    {
+        juce::Path path;
+        path.addCentredArc (ring.getCentreX(), ring.getCentreY(), ring.getWidth() / 2, ring.getHeight() / 2, 0, first, first + sweep * to, true);
+        g.setColour (colour);
+        g.strokePath (path, juce::PathStrokeType (3.0f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+    };
+    arc (1, Palette::well);
+    if (f > 0)
+        arc (f, tint);
+    const float length = diameter * 0.28f;
+    juce::Path pointer;
+    pointer.addRoundedRectangle (-1.0f, -diameter * 0.2f - length / 2, 2.0f, length, 1.0f);
+    g.setColour (juce::Colours::white.withAlpha (0.9f));
+    g.fillPath (pointer, juce::AffineTransform::rotation (first + sweep * f).translated (ring.getCentre()));
+}
+
+void ParameterKnob::mouseDown (const juce::MouseEvent& e)
+{
+    dragStart.reset();
+    isHeld = dial().expanded (4).contains (e.position) && ! e.mods.isAltDown();
+    if (dial().expanded (4).contains (e.position) && e.mods.isAltDown())
+        editor.reset (parameter.address);
+}
+
+void ParameterKnob::mouseDrag (const juce::MouseEvent& e)
+{
+    const int dy = e.getDistanceFromDragStartY();
+    if (! isHeld || (! dragStart.has_value() && dy == 0))
+        return;
+    if (! dragStart.has_value())
+        dragStart = fraction (parameter, editor.value (parameter.address));
+    editor.set (parameter.address, value (parameter, juce::jlimit (0.0, 1.0, *dragStart - (double) dy / 140 * (e.mods.isCtrlDown() ? 0.15 : 1.0))));
+}
+
+void ParameterKnob::mouseUp (const juce::MouseEvent&)
+{
+    dragStart.reset();
+    isHeld = false;
+}
+
 // Buttons and menus -------------------------------------------------------------------
 
 void LitButton::paint (juce::Graphics& g)
@@ -859,6 +951,11 @@ void StandardEditor::resized()
     area.removeFromTop (6);
     meters.setBounds (area.removeFromTop (MeterStrip::height));
     area.removeFromTop (6);
+    if (picture != nullptr)
+    {
+        picture->setBounds (area.removeFromTop (pictureHeight));
+        area.removeFromTop (6);
+    }
     faderStripBounds = area;
     layoutFaderStrip (area.withTrimmedLeft (2).withTrimmedRight (2).withTrimmedTop (8).withTrimmedBottom (10));
 }

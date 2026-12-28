@@ -3,11 +3,14 @@
 
 #include "BuiltInCatalog.h"
 #include "BuiltInProcessor.h"
+#include "MyAmbient.h"
 #include "MyChannelStrip.h"
 #include "MyChorusPan.h"
 #include "MyDeEsser.h"
 #include "MyDelay.h"
+#include "MyExpander.h"
 #include "MyMaximizer.h"
+#include "MyOverDrive.h"
 #include "MyReverb.h"
 #include "MyTuner.h"
 #include "Editor/Editors.h"
@@ -39,13 +42,16 @@ std::vector<BuiltInEffect> makeEffects()
         list.push_back (std::move (e));
     };
     // MyPlugInCatalog.swift's order.
-    add ("MyReverb", "MRev", 0x00020000, 424, [] { return std::make_unique<fx::ReverbKernel>(); }, fxui::makeReverbEditor);
-    add ("MyDelay", "MDly", 0x00010000, 424, [] { return std::make_unique<fx::DelayKernel>(); }, fxui::makeDelayEditor);
-    add ("MyChannelStrip", "MStp", 0x00010000, 464, [] { return std::make_unique<fx::ChannelStripKernel>(); }, fxui::makeChannelStripEditor);
+    add ("MyReverb", "MRev", 0x00020000, 609, [] { return std::make_unique<fx::ReverbKernel>(); }, fxui::makeReverbEditor);
+    add ("MyDelay", "MDly", 0x00010000, 540, [] { return std::make_unique<fx::DelayKernel>(); }, fxui::makeDelayEditor);
+    add ("MyChannelStrip", "MStp", 0x00010000, 494, [] { return std::make_unique<fx::ChannelStripKernel>(); }, fxui::makeChannelStripEditor);
     add ("MyMaximizer", "MMax", 0x00010000, 460, [] { return std::make_unique<fx::MaximizerKernel>(); }, fxui::makeMaximizerEditor);
     add ("MyChorusPan", "MChP", 0x00010000, 460, [] { return std::make_unique<fx::ChorusPanKernel>(); }, fxui::makeChorusPanEditor);
     add ("MyTuner", "MTun", 0x00010000, 300, [] { return std::make_unique<fx::TunerKernel>(); }, nullptr, true);
     add ("MyDeEsser", "MDes", 0x00010000, 500, [] { return std::make_unique<fx::DeEsserKernel>(); }, fxui::makeDeEsserEditor);
+    add ("MyExpander", "MExp", 0x00010000, 402, [] { return std::make_unique<fx::ExpanderKernel>(); }, fxui::makeExpanderEditor);
+    add ("MyOverDrive", "MOvd", 0x00010000, 424, [] { return std::make_unique<fx::OverDriveKernel>(); }, fxui::makeOverDriveEditor);
+    add ("MyAmbient", "MAmb", 0x00010000, 416, [] { return std::make_unique<fx::AmbientKernel>(); }, fxui::makeAmbientEditor);
 
     return list;
 }

@@ -2,7 +2,7 @@
 <html lang="ja">
 <head>
 <meta charset="utf-8">
-<title>MyDAW for Windows 操作マニュアル v4.0</title>
+<title>MyDAW for Windows 操作マニュアル v5.3</title>
 <!-- MyDAW for Windows — Copyright (C) 2026 ToshiSoftware. SPDX-License-Identifier: AGPL-3.0-only -->
 <!-- The Windows edition of the Mac version's docs/manual/OperationManual_jp.html. scripts/make-manual.ps1 makes the PDF. -->
 <style>
@@ -33,6 +33,7 @@ table { width: 100%; border-collapse: collapse; margin: 8px 0 14px; page-break-i
 th, td { border: 1px solid #c9d2d7; padding: 5px 8px; text-align: left; vertical-align: top; font-size: 10pt; }
 th { background: #e9f0f3; }
 td.n { width: 34px; text-align: center; font-weight: 700; color: #fff; background: #e98225; }
+h4 { margin: 16px 0 6px; font-size: 11pt; color: #1b3a4b; page-break-after: avoid; }
 figure { margin: 10px 0 14px; text-align: center; page-break-inside: avoid; }
 figure img { max-width: 100%; }
 figure.shot img { border-radius: 4px; }
@@ -44,6 +45,8 @@ ol.steps > li { counter-increment: s; position: relative; padding-left: 34px; ma
 ol.steps > li::before { content: counter(s); position: absolute; left: 0; top: 1px; width: 22px; height: 22px; border-radius: 50%; background: #123b52; color: #fff; font-weight: 700; font-size: 10pt; text-align: center; line-height: 22px; }
 pre { background: #f3f5f7; padding: 8px 12px; border-radius: 4px; font-size: 9.5pt; }
 .small { color: #66757d; font-size: 9pt; }
+  tr { break-inside: avoid; page-break-inside: avoid; }
+  tr:has(th) { break-after: avoid; page-break-after: avoid; }
 </style>
 </head>
 <body>
@@ -51,7 +54,7 @@ pre { background: #f3f5f7; padding: 8px 12px; border-radius: 4px; font-size: 9.5
 <div class="cover">
   <h1>MyDAW for Windows 操作マニュアル</h1>
   <div class="sub">はじめての録音から、編集・ミックス・書き出しまで</div>
-  <div><span class="ver">Version 5.2</span></div>
+  <div><span class="ver">Version 5.3</span></div>
   <div class="box">
     MyDAW は、マイクやオーディオインターフェースから音を録音し、何本ものトラックを重ねて再生・編集・ミックスするためのソフトウェア（DAW）です。このマニュアルは Windows 版の説明です。プロジェクトのファイルは Mac 版と共通で、どちらで作ったプロジェクトも、もう一方で開けます。<br>
     このマニュアルは、DAW を初めて使う方でも迷わないよう、実際の操作の順番に沿って説明しています。まずは第 2 章〜第 5 章を順番に読みながら、1 曲録音してみてください。<br>
@@ -97,7 +100,7 @@ pre { background: #f3f5f7; padding: 8px 12px; border-radius: 4px; font-size: 9.5
 <li><b>チューニング</b>: 内蔵のチューナーで、ギターなどを録音の前に合わせられます。</li>
 <li><b>ミックス</b>: フェーダー、パン、ミュート、ソロ、メーターでバランスを整えます。</li>
 <li><b>MIDI</b>: MIDI 鍵盤での演奏・録音や MIDI ファイルの読み込みで、ソフトウェア音源（VST3 インストゥルメント）を鳴らせます。ピアノロールでノートを編集し、クォンタイズやベロシティの調整もできます（第 12 章）。</li>
-<li><b>エフェクト</b>: VST3 のプラグインを使えます。コンプレッサー、EQ、リバーブ、アンプシミュレーターなどです。リバーブやディレイなど 6 種類のエフェクトとチューナーは MyDAW に内蔵されています（第 11 章）。</li>
+<li><b>エフェクト</b>: VST3 のプラグインを使えます。コンプレッサー、EQ、リバーブ、アンプシミュレーターなどです。リバーブやディレイなど 9 種類のエフェクトとチューナーは MyDAW に内蔵されています（第 11 章）。</li>
 <li><b>書き出し</b>: 完成したミックスを 1 つの WAV または MP3 ファイルにできます。</li>
 <li><b>AI で操作</b>: 内蔵のチャットで Claude に頼むと、トラックやクリップの編集、テンポの変更、書き出しなどを MyDAW で行います（第 18 章）。</li>
 <li><b>オーディオドライバー</b>: ASIO と Windows Audio（WASAPI）に対応しています。オーディオインターフェースに ASIO ドライバーがあれば、ASIO を使うと遅れ（レイテンシー）の少ない録音ができます（第 17 章）。</li>
@@ -148,13 +151,13 @@ pre { background: #f3f5f7; padding: 8px 12px; border-radius: 4px; font-size: 9.5
 <table>
 <tr><td class="n">1</td><td><b>トランスポートバー</b>: 再生・録音・保存などのボタンと、時間やテンポの表示。</td></tr>
 <tr><td class="n">2</td><td><b>トラックヘッダー</b>: トラックの名前、録音待機、ミュート・ソロ、入力の選択など。</td></tr>
-<tr><td class="n">3</td><td><b>ルーラー</b>: 時間（または小節・拍）の目盛り。クリックするとその位置へ移動します。</td></tr>
+<tr><td class="n">3</td><td><b>ルーラー</b>: 時間（または小節・拍）の目盛り。クリックするとその位置へ移動します。目盛りの種類は、トランスポートバーの時間の表示をクリックして切り替えます。</td></tr>
 <tr><td class="n">4</td><td><b>トラックレーン</b>: 録音した音（クリップ）が波形で表示される場所。</td></tr>
 <tr><td class="n">5</td><td><b>再生位置（線と●）</b>: 今どこを再生・録音しているかを示します。色は、停止中はオレンジ、再生中は緑、録音中は赤です（パンチインを待っている間は緑）。再生・録音中は、上の●が拍ごとに跳ねます。</td></tr>
-<tr><td class="n">6</td><td><b>ミキサー</b>: 各トラックの音量・パン・エフェクト。上端をドラッグすると高さを変えられます（センドとフェーダー部の境目から下端までが 220 ピクセルより小さくはなりません）。上部のバーの ▼ でたたむことができます（第 9 章）。上部のバーの<b>ミキサー</b>／<b>ピアノロール</b>のタブで、MIDI を編集するピアノロールに切り替えられます（第 12 章）。</td></tr>
+<tr><td class="n">6</td><td><b>ミキサー</b>: 各トラックの音量・パン・エフェクト。上端をドラッグすると高さを変えられます（センドとフェーダー部の境目から下端までが 240 ピクセルより小さくはなりません）。上部のバーの ▼ でたたむことができます（第 9 章）。上部のバーの<b>ミキサー</b>／<b>ピアノロール</b>のタブで、MIDI を編集するピアノロールに切り替えられます（第 12 章）。</td></tr>
 <tr><td class="n">7</td><td><b>ステータスバー</b>: 使用中のオーディオ機器、MIDI 機器、CPU（オーディオ処理の負荷）。</td></tr>
 <tr><td class="n">8</td><td><b>パンチ範囲</b>: パンチイン録音で録り直す範囲（第 7 章）。</td></tr>
-<tr><td class="n">9</td><td><b>メニューバー</b>: <b>ファイル</b>（新規・開く・保存・読み込み・書き出し・設定・終了など）、<b>編集</b>（取り消し・カット・コピーなど）、<b>ヘルプ</b>（このマニュアル・バージョン情報）。</td></tr>
+<tr><td class="n">9</td><td><b>メニューバー</b>: <b>ファイル</b>（新規・開く・保存・読み込み・書き出し・設定・終了など）、<b>編集</b>（取り消し・カット・コピーなど）、<b>ヘルプ</b>（このマニュアル・アップデートの確認・バージョン情報）。</td></tr>
 </table>
 <p>ウィンドウの一番上のバー（閉じるボタンなどがある帯）には、「MyDAW - 」に続けて、開いているプロジェクトの名前（<code>.mydaw</code> を除いたファイル名）が表示されます。</p>
 
@@ -169,7 +172,7 @@ pre { background: #f3f5f7; padding: 8px 12px; border-radius: 4px; font-size: 9.5
 
 <h3>トランスポートバー</h3>
 <figure class="shot"><img src="images/transport_jp.png" alt="トランスポートバー（左側）"><img src="images/transport2_jp.png" alt="トランスポートバー（右側）" style="width:58%; margin-top:6px"><figcaption>図 3-2　トランスポートバー（上が左側、下が右側。ボタンにポインターを置くと名前が表示されます）</figcaption></figure>
-<table>
+<table style="break-inside:auto;page-break-inside:auto">
 <tr><th>番号</th><th>ボタン</th><th>働き</th></tr>
 <tr><td class="n">1</td><td>設定</td><td>設定（オーディオ機器・言語など）を開きます（第 17 章）。</td></tr>
 <tr><td class="n">2</td><td>取り消し</td><td>直前のクリップ編集を取り消します（<span class="key">Ctrl+Z</span>）。</td></tr>
@@ -186,16 +189,15 @@ pre { background: #f3f5f7; padding: 8px 12px; border-radius: 4px; font-size: 9.5
 <tr><td class="n">13</td><td>開く</td><td>プロジェクトを開きます（<span class="key">Ctrl+O</span>）。</td></tr>
 <tr><td class="n">14</td><td>スナップ</td><td>クリップの移動・トリムを拍に合わせる機能の ON／OFF。</td></tr>
 <tr><td class="n">15</td><td>自動スクロール</td><td>再生・録音中に、表示が再生位置を追いかける機能の ON／OFF（ON でオレンジ）。OFF にすると、再生位置が画面の外へ出ても表示は動きません。</td></tr>
-<tr><td class="n">16</td><td>表示部</td><td>時間（現在位置）、テンポ（BPM を入力）、拍子（第 13 章）、形式（録音形式とサンプルレート）。</td></tr>
+<tr><td class="n">16</td><td>表示部</td><td>時間（現在位置。<b>クリックするたびに、拍と時間の表示が切り替わります</b>。ルーラーの目盛りも一緒に変わります）、テンポ（BPM を入力）、拍子（第 13 章）、形式（録音形式とサンプルレート）。</td></tr>
 <tr><td class="n">17</td><td>表示倍率</td><td>時間方向の拡大、トラックの高さ、波形の縦の大きさ（第 14 章）。ウィンドウの幅が狭いときは、スライダーが短くなり、さらに狭いと波形、トラックの高さ、時間方向の順に隠れます。もっと狭いときは、形式や拍子なども隠れます。ウィンドウを広げると元に戻ります。</td></tr>
-<tr><td class="n">18</td><td>ルーラー切替</td><td>ルーラーを「時間」と「小節・拍」で切り替えます。</td></tr>
-<tr><td class="n">19</td><td>AI ランプ</td><td>外部操作が ON のときだけ、ルーラー切替の左に表示され、AI からの操作が届くと光ります。クリックすると最近の操作を表示します（第 18 章）。</td></tr>
-<tr><td class="n">20</td><td>チャット</td><td>右端のボタン。Claude とのチャットを開く／閉じる（<span class="key">Ctrl+Shift+C</span>。第 18 章）。Claude が返事をしている間は小さな緑の点が付きます。</td></tr>
+<tr><td class="n">18</td><td>AI ランプ</td><td>外部操作が ON のときだけ表示され、AI からの操作が届くと光ります。クリックすると最近の操作を表示します（第 18 章）。</td></tr>
+<tr><td class="n">19</td><td>チャット</td><td>Claude とのチャットを開く／閉じる（<span class="key">Ctrl+Shift+C</span>。第 18 章）。Claude が返事をしている間は小さな緑の点が付きます。</td></tr>
 </table>
 
 <h3>トラックヘッダー</h3>
 <figure class="shot"><img src="images/track-header_jp.png" alt="トラックヘッダー" style="width:80%"><figcaption>図 3-3　トラックヘッダー</figcaption></figure>
-<table>
+<table style="break-inside:auto;page-break-inside:auto">
 <tr><td class="n">1</td><td><b>カラーバー</b>: クリックすると色のパレットが開き、トラックの色を変えられます。「カスタム…」で好きな色も選べます。</td></tr>
 <tr><td class="n">2</td><td><b>トラック名</b>: ダブルクリックで名前を変更します。カレントトラックの名前は白地に黒い文字で表示されます。</td></tr>
 <tr><td class="n">3</td><td><b>モノラル / ステレオ</b>: チャンネル数の切り替え。録音済みのトラックでも切り替えられます。録音中は、録音待機（R）のトラックだけ切り替えられず、表示がグレーになります。録音ファイルは書き換えません。モノラルにすると、ステレオのクリップは L と R を半分ずつ加算して再生されます。ステレオにすると、モノラルのクリップは L と R の両方から再生されます。元に戻せば元どおりの音になります。</td></tr>
@@ -205,8 +207,9 @@ pre { background: #f3f5f7; padding: 8px 12px; border-radius: 4px; font-size: 9.5
 <tr><td class="n">7</td><td><b>メーター</b>: 録音待機中は入力の大きさ、それ以外は出力の大きさ。</td></tr>
 <tr><td class="n">8</td><td><b>高さの調整</b>: 下端をドラッグするとトラックの高さが変わります。低くするとメーターから隠れ、さらに低くするとボタンも隠れて、トラック名だけが見える高さまで縮められます。</td></tr>
 <tr><td class="n">9</td><td><b>TAKE</b>: 1 つのトラックに何通りもの演奏を録り分ける「テイク」を使います。一度 ON にすると OFF には戻せません（第 7 章の「テイクを使う」）。</td></tr>
+<tr><td class="n">10</td><td><b>A</b>: ボリュームオートメーション（曲の途中で音量を自動で変える線）を表示します（第 9 章）。右の数字は、再生位置での音量です。</td></tr>
 </table>
-<p>トラックを追加するには、トラックヘッダーの上にある <span class="btn">＋</span> ボタンを押し、<b>オーディオトラックを追加</b>を選びます。トラックは選択中のトラック（カレントトラック）の下に追加されます。同じメニューの<b>フォルダを追加</b>については、下の「トラックをフォルダにまとめる」を、<b>コードトラックを追加</b>については第 13 章の「コードトラック」を参照してください。</p>
+<p>トラックを追加するには、トラックヘッダーの上にある <span class="btn">＋</span> ボタンを押し、<b>オーディオトラックを追加</b>を選びます。トラックは選択中のトラック（カレントトラック）の下に追加されます。同じメニューの<b>インストゥルメントトラックを追加</b>については第 12 章を、<b>フォルダを追加</b>については、下の「トラックをフォルダにまとめる」を、<b>コードトラックを追加</b>については第 13 章の「コードトラック」を参照してください。</p>
 <h3>トラックの順番を入れ替える</h3>
 <p>トラックヘッダーの空いている所（トラック名やメーターのあたり）をつまんで、上下にドラッグします。ドラッグ中はトラックがマウスについてきて、落とす位置に白い線が表示されます。マウスを離すと、その位置に入ります。</p>
 <p>ミキサーのチャンネルも、同じ順番に並び替わります（ミキサーの中では入れ替えられません）。ボタンやメニュー、下端（高さの調整）からはドラッグを始められません。トラックの並べ替えは <span class="key">Ctrl+Z</span> で取り消せません。</p>
@@ -235,6 +238,7 @@ pre { background: #f3f5f7; padding: 8px 12px; border-radius: 4px; font-size: 9.5
 <table>
 <tr><th>項目</th><th>働き</th></tr>
 <tr><td>オーディオトラックを追加</td><td>右クリックしたトラックの上に追加します（フォルダの中のトラックなら、同じフォルダの中に）。フォルダを右クリックしたときは、そのフォルダの中の先頭に追加します。</td></tr>
+<tr><td>インストゥルメントトラックを追加</td><td>音源を選んで、インストゥルメントトラックを追加します（第 12 章）。追加される位置は、オーディオトラックを追加と同じです。</td></tr>
 <tr><td>フォルダを追加</td><td>右クリックしたトラック・フォルダの上に追加します。フォルダの中のトラックを右クリックしたときは表示されません。</td></tr>
 <tr><td>トラックを複製</td><td>トラックを右クリックしたときに表示されます。そのトラックのすぐ下に、同じ設定のトラックを追加します。クリップ、ミキサーの状態（音量・パン・M／S・センド）、プラグインとその設定も同じになります。名前の末尾には番号が付きます（例: 「Guitar」→「Guitar 2」、「Guitar 2」→「Guitar 3」。同じ名前があれば次の番号）。複製したトラックがカレントトラックになります。録音ファイルはコピーせず、同じファイルを使います。</td></tr>
 <tr><td>フォルダを複製</td><td>フォルダを右クリックしたときに表示されます。フォルダとその中のトラックをまとめて複製し、元のフォルダの最後のトラックの下に追加します。名前の付け方はトラックを複製と同じです。</td></tr>
@@ -266,7 +270,7 @@ pre { background: #f3f5f7; padding: 8px 12px; border-radius: 4px; font-size: 9.5
 <tr><td>一部のトラックだけ聴く</td><td>聴きたいトラックの <span class="key">S</span>（ソロ）</td></tr>
 <tr><td>一部のトラックを消す</td><td>消したいトラックの <span class="key">M</span>（ミュート）</td></tr>
 </table>
-<p>再生中に再生位置が画面の右端に届くと、表示が自動で先へ進みます（トランスポートバーの自動スクロールボタンで ON／OFF できます）。停止中は、画面下のスクロールバーのつまみ（●）をドラッグして自由に表示位置を動かせます（つまみ以外をクリックしても動きません）。</p>
+<p>再生中に再生位置が画面の右端に届くと、表示が自動で先へ進みます（トランスポートバーの自動スクロールボタンで ON／OFF できます）。停止中は、画面下のスクロールバーをドラッグして自由に表示位置を動かせます。バーの位置と長さは、曲全体のうち、今見えている範囲を示します。バーの横の空いている所をクリックすると、ほぼ 1 画面分ずつ動きます。</p>
 
 <h2 class="chapter" id="ch6">6. 録音したクリップの編集</h2>
 <p>録音した 1 回分の音を「クリップ」と呼びます。編集しても元の録音ファイルは変わらないので、安心して試せます（非破壊編集）。</p>
@@ -334,7 +338,7 @@ pre { background: #f3f5f7; padding: 8px 12px; border-radius: 4px; font-size: 9.5
 <h3>右クリックメニュー</h3>
 <p>選択されていないクリップを右クリックすると、そのクリップが選択されます。選択中のクリップを右クリックすると選択はそのままで、メニューの操作は<b>選択中のクリップすべて</b>に働きます（複数のときは項目名に「（3個）」のように個数が付きます）。範囲選択の内側を右クリックしたときは、範囲選択が残り、範囲用のメニューが表示されます。</p>
 <ul>
-<li><b>ファイル名</b>: メニューの先頭に、クリップの録音ファイルの名前と、チャンネル（mono／stereo）・ビット数・サンプリング周波数・サイズ（例: <code>Bass_001.wav, mono 24bit 44.1kHz 7.8MB</code>）が表示されます。選ぶと、エクスプローラーでそのファイルが表示されます（複数選択のときは「3個のクリップ」のように個数が表示されます）。新しく録音したファイルは「トラック名_番号.wav」という名前になり、番号は録音するたびに 1 つずつ増えます。</li>
+<li><b>ファイル名</b>: メニューの先頭に、クリップの上下の順を示す番号（クリップの左上の番号と同じ。第 7 章）、録音ファイルの名前と、チャンネル（mono／stereo）・ビット数・サンプリング周波数・サイズ（例: <code>[2] Bass_001.wav, mono 24bit 44.1kHz 7.8MB</code>）が表示されます。選ぶと、エクスプローラーでそのファイルが表示されます（複数選択のときは「3個のクリップ」のように個数が表示されます）。新しく録音したファイルは「トラック名_番号.wav」という名前になり、番号は録音するたびに 1 つずつ増えます。</li>
 <li><b>カット／コピー／再生位置にペースト</b>: カット・コピー・再生位置へのペースト。</li>
 <li><b>範囲を削除／範囲だけを残す／範囲の両端で分割</b>: 範囲選択中だけ表示されます。</li>
 <li><b>ノーマライズ</b>: クリップの中でいちばん大きな音が 0 dBFS（24-bit の最大値）になるように、クリップのゲインを自動で設定します。トリムで隠れた部分も含めた録音全体で測ります。音声ファイルは書き換えません（ゲインの上限は +36 dB）。</li>
@@ -352,7 +356,7 @@ pre { background: #f3f5f7; padding: 8px 12px; border-radius: 4px; font-size: 9.5
 <h3>スナップ</h3>
 <p>スナップ（図 3-2 の 14）が ON のとき、クリップの移動・トリム、範囲選択、ルーラーのクリックによる再生位置の移動、開始・終了フラグの移動は 1 拍単位にそろいます。細かく動かしたいときは OFF にします。</p>
 <h3>取り消しとやり直し</h3>
-<p>移動、トリム、フェードの長さと形、ゲイン、削除、分割、複製、範囲の操作、カット・ペースト、ノーマライズ、逆再生、録音、WAV の取り込みは、<span class="key">Ctrl+Z</span> で取り消し、<span class="key">Ctrl+Shift+Z</span> でやり直せます（停止中のみ）。録音や取り込みを取り消すとクリップは消えますが、ファイルは Recordings フォルダに残ります。</p>
+<p>移動、トリム、フェードの長さと形、ゲイン、削除、分割、複製、範囲の操作、カット・ペースト、ノーマライズ、逆再生、無音部分のトリム、上下の順の変更、録音、WAV の取り込みは、<span class="key">Ctrl+Z</span> で取り消し、<span class="key">Ctrl+Shift+Z</span> でやり直せます（停止中のみ）。録音や取り込みを取り消すとクリップは消えますが、ファイルは Recordings フォルダに残ります。</p>
 
 <h2 class="chapter" id="ch7">7. パンチイン録音と重ね録り</h2>
 <p>「ほとんど良いのに、この 2 小節だけ失敗した」というときに、その部分だけを録り直す方法です。</p>
@@ -392,7 +396,7 @@ pre { background: #f3f5f7; padding: 8px 12px; border-radius: 4px; font-size: 9.5
 
 <h4>テイクの画面</h4>
 <figure><img src="images/takes-screen_jp.svg" alt="テイクの画面"><figcaption>図 7-3　トラックと、その下に並ぶテイク</figcaption></figure>
-<table>
+<table style="break-inside:auto;page-break-inside:auto">
 <tr><td class="n">1</td><td><b>TAKE</b>: ON にすると、トラックの下にテイクが並びます。</td></tr>
 <tr><td class="n">2</td><td><b>▼／▶</b>: テイクの表示を閉じる／開く。閉じると、テイクの S は OFF になります。</td></tr>
 <tr><td class="n">3</td><td><b>＋</b>: テイクを追加します（99 まで）。</td></tr>
@@ -428,6 +432,7 @@ pre { background: #f3f5f7; padding: 8px 12px; border-radius: 4px; font-size: 9.5
 <ul>
 <li>コピーしたクリップは、テイクとは別のものです。編集しても、テイクは変わりません。</li>
 <li>テイクで音量やフェードを変えていたときは、その結果の音がコピーされます。範囲の中の無音もコピーされ、トラックに元からあるクリップの上に重なります。</li>
+<li>テイクのヘッダーを右クリックしても、テイクの追加と削除ができます。</li>
 <li>クリップを上下にドラッグして、ほかのテイクやトラックへ移すこともできます。<span class="key">Shift</span> を押している間は、時間の位置が変わりません。</li>
 </ul>
 <div class="note"><b>TAKE は OFF に戻せません</b>TAKE を ON にすると元に戻せず、それまでの取り消し（<span class="key">Ctrl+Z</span>）の履歴も消えます。残しておきたいときは、先にトラックを複製するか、プロジェクトを別の名前で保存してください。</div>
@@ -447,9 +452,9 @@ pre { background: #f3f5f7; padding: 8px 12px; border-radius: 4px; font-size: 9.5
 <div class="warn"><b>ハウリングに注意</b>マイクで録るときにスピーカーから音を出すと、ハウリング（キーンという音）が起きることがあります。ヘッドホンを使ってください。</div>
 
 <h2 class="chapter" id="ch9">9. ミキサーの使い方</h2>
-<p>画面下部のミキサーでは、トラックごとの音量バランス、左右の位置（パン）、エフェクトを調整します。左からトラック（トラックヘッダーと同じ順番）、FX チャンネルの順に並び、右端に MASTER（全体の出力）があります。チャンネルが画面に収まらないときは、下のスクロールバーのつまみ（●）をドラッグして横に動かします（トラックの画面と同じく、つまみ以外をクリックしても動きません）。</p>
-<figure class="shot"><img src="images/mixer-strip_jp.png" alt="ミキサーのチャンネル" style="width:30%"><figcaption>図 9-1　ミキサーの 1 チャンネル分（ストリップ）</figcaption></figure>
-<table>
+<p>画面下部のミキサーでは、トラックごとの音量バランス、左右の位置（パン）、エフェクトを調整します。左からトラック（トラックヘッダーと同じ順番）、Bus、FX チャンネルの順に並び、右端に MASTER（全体の出力）があります。チャンネルが画面に収まらないときは、下のスクロールバーをドラッグして横に動かします（使い方はトラックの画面と同じです）。</p>
+<figure class="shot"><img src="images/mixer-strip_jp.png" alt="ミキサーのチャンネル" style="width:34%"><figcaption>図 9-1　ミキサーの 1 チャンネル分（ストリップ）</figcaption></figure>
+<table style="break-inside:auto;page-break-inside:auto">
 <tr><td class="n">1</td><td><b>インサート（プラグイン一覧）</b>: 緑の丸で ON／OFF、名前をクリックで設定画面、ドラッグで順番の入れ替え（ほかのチャンネルへドラッグするとコピー）、✕ で削除。</td></tr>
 <tr><td class="n">2</td><td><b>＋</b>: プラグインを追加します。</td></tr>
 <tr><td class="n">3</td><td><b>区画の境目</b>: 上下にドラッグすると、インサート・センド・コントロールの各区画の高さを変えられます（全チャンネル共通）。</td></tr>
@@ -461,6 +466,7 @@ pre { background: #f3f5f7; padding: 8px 12px; border-radius: 4px; font-size: 9.5
 <tr><td class="n">9</td><td><b>メーター（L / R）</b>: 左右の音の大きさ。緑 → 黄（-12 dB 以上）→ 赤（-6 dB 以上）。白い線は直前の最大値。</td></tr>
 <tr><td class="n">10</td><td><b>名前</b>: クリックでトラックを選択（チャンネルの、つまみやボタン以外の部分をクリックしても選択できます）。FX チャンネルはダブルクリックで名前を変更。カレントトラックの名前は白地に黒い文字で表示されます。</td></tr>
 <tr><td class="n">11</td><td><b>送り先</b>: 音を送る先（MASTER または Bus）を選びます（下の「送り先と Bus」）。</td></tr>
+<tr><td class="n">12</td><td><b>メーターボタン</b>: そのチャンネルの大きなメーターとスペクトラムを開きます（下の「チャンネルメーター」）。MASTER では「STEREO OUT」の右にあります。</td></tr>
 </table>
 <h3>複数のチャンネルをまとめて操作する</h3>
 <p>カレントトラックに加えて、ほかのトラックのチャンネルを同時に操作できます。</p>
@@ -486,6 +492,23 @@ pre { background: #f3f5f7; padding: 8px 12px; border-radius: 4px; font-size: 9.5
 <li>ミキサー内で右クリック: <b>FX を追加</b>で FX チャンネルを追加します。</li>
 <li>FX チャンネルのストリップ上で右クリック: <b>（FX チャンネル名）を削除</b>で、その FX チャンネルを削除します。</li>
 </ul>
+<h3>チャンネルメーター</h3>
+<p>1 つのチャンネルの音の大きさと、低音から高音までの音の分布（スペクトラム）を、大きな画面で確かめられます。</p>
+<figure><img src="images/channel-meter.png" alt="チャンネルメーター" style="width:88%"><figcaption>図 9-2　チャンネルメーター（IN はピーク、OUT はラウドネスを表示しているところ）</figcaption></figure>
+<ol class="steps">
+<li>ミキサーのチャンネルの<b>メーターボタン</b>（図 9-1 の 12）を押します。</li>
+<li>別のチャンネルのメーターボタンを押すと、そのチャンネルに切り替わります。同じボタンをもう一度押すか、画面の閉じるボタンで閉じます。</li>
+</ol>
+<table>
+<tr><th>場所</th><th>働き</th></tr>
+<tr><td><b>IN</b>（左）</td><td>チャンネルに入ってくる音の大きさ。フェーダーやプラグインを通る前の音なので、フェーダーを下げても変わりません。</td></tr>
+<tr><td><b>OUT</b>（右）</td><td>チャンネルから出ていく音の大きさ。フェーダーやプラグインなどを、すべて通った後の音です。</td></tr>
+<tr><td>メーターの種類</td><td>IN と OUT で別々に選べます。<b>PEAK</b>: 瞬間のいちばん大きな値（音割れの確認に）。<b>VU</b>・<b>RMS</b>: 平均的な大きさ。<b>LOUD</b>: 耳で感じる大きさ（ラウドネス）。</td></tr>
+<tr><td>メーターの下の数字</td><td>PEAK・VU・RMS では、これまでの最大値。LOUD では、M が今（0.4 秒）、S が直前の 3 秒、I が測り始めてからの平均です。メーターをクリックすると、最大値と平均を測り直します。</td></tr>
+<tr><td>中央のグラフ</td><td>横が音の高さ（左が低音、右が高音）、縦が大きさです。青が今の音、オレンジの線がこれまでの最大の値です。マウスを置くと、その位置の周波数・音名・大きさが表示されます。</td></tr>
+<tr><td><b>GRAPH</b></td><td>グラフに表示する音を、<b>INPUT</b>（IN と同じ）と <b>OUTPUT</b>（OUT と同じ。最初の設定）から選びます。</td></tr>
+<tr><td><b>PEAK HOLD</b></td><td>オレンジの線を残す時間。<b>3 s</b> は 3 秒たつと下がり、<b>∞</b> はグラフをクリックするまで残ります。</td></tr>
+</table>
 <h3>送り先と Bus</h3>
 <p>チャンネルのフェーダーの下にあるプルダウンで、音の送り先を選べます。最初は MASTER です。</p>
 <p>いくつかのチャンネルをまとめて 1 本のフェーダーで調整したいときは、Bus を使います。</p>
@@ -528,7 +551,7 @@ pre { background: #f3f5f7; padding: 8px 12px; border-radius: 4px; font-size: 9.5
 <li>追加されたプラグイン名をクリックすると、設定画面（プラグインの画面）が開きます。</li>
 </ol>
 <p>プラグインの画面は、いつも MyDAW の画面より手前に表示されます。ほかのアプリに切り替えると、MyDAW の画面と一緒にそのアプリの後ろに回り、MyDAW に戻ると再び手前に表示されます（チューナーの画面も同じです）。画面を独自に持たないプラグインでは、つまみの一覧の画面が表示されます。</p>
-<p>上から順番に音が通ります。順番を変えたいときは、名前をドラッグして入れ替えます。MASTER の<b>ポスト</b>に挿入すると、曲全体に掛かります（リミッターなど）。</p>
+<p>上から順番に音が通ります。順番を変えたいときは、名前をドラッグして入れ替えます。音はチャンネルのフェーダーを通ってからプラグインに入るので、フェーダーを動かすと、コンプレッサーなどの掛かり具合も変わります。MASTER の<b>ポスト</b>に挿入すると、曲全体に掛かります（リミッターなど）。</p>
 <p>プラグイン名を<b>ほかのチャンネル</b>のインサートへドラッグすると、同じ設定のコピーが挿入されます（元のプラグインはそのまま残ります）。プラグイン名の上に落とすとその前に、一覧の空いているところに落とすといちばん下に入ります。同じ設定のエフェクトを何本ものトラックに使いたいときに便利です。</p>
 <p>プラグイン名の左の緑の丸を押すと、そのプラグインを OFF にできます（再生中でも切り替えられます）。OFF にしたプラグインは、入ってきた音をそのまま通します。OFF の間もプラグインは動き続けるので、CPU の負荷は下がりません。負荷を下げたいときは ✕ で削除します。</p>
 <p>MyDAW に入っているエフェクト（一覧の「AU: MyDAW: 〜」）の使い方は、第 11 章で説明しています。</p>
@@ -543,7 +566,7 @@ pre { background: #f3f5f7; padding: 8px 12px; border-radius: 4px; font-size: 9.5
 <li>FX チャンネルのインサートにリバーブを挿入し、リバーブの Mix（Dry/Wet）を 100% Wet にします。</li>
 <li>各トラックのセンドで、その FX へ送る量を上げます。</li>
 </ol>
-<p>センドは、トラックのエフェクト・フェーダー・パンを通った後の音を送ります。そのため、トラックのフェーダーを下げると、リバーブの量も一緒に下がります。</p>
+<p>センドは、トラックのフェーダー・エフェクト・パンを通った後の音を送ります。そのため、トラックのフェーダーを下げると、リバーブの量も一緒に下がります。</p>
 <p>新しい FX チャンネルの名前は「FX 1」「FX 2」…の、今ある番号のいちばん大きいものの次の番号になります。色は、ほかの FX チャンネルと同じ色になります（色は FX チャンネルの左の線をクリックして変えます。第 9 章）。</p>
 <h3>FX チャンネルのミュートとソロ</h3>
 <ul>
@@ -575,14 +598,17 @@ pre { background: #f3f5f7; padding: 8px 12px; border-radius: 4px; font-size: 9.5
 </ul>
 
 <h2 class="chapter" id="ch11">11. MyDAW 内蔵エフェクト</h2>
-<p>MyDAW には、すぐに使える 6 つのエフェクトが入っています。インサートの <span class="key">＋</span> の一覧に「<b>AU: MyDAW: 〜</b>」の名前で表示されます（Mac 版と共通の形で記録されるため「AU:」が付きますが、Windows 版に内蔵されているエフェクトです）（挿し方は第 10 章）。ほかに、トランスポートバーから開く<b>チューナー</b>があります（この章の最後）。</p>
-<table>
+<p>MyDAW には、すぐに使える 9 つのエフェクトが入っています。インサートの <span class="key">＋</span> の一覧に「<b>AU: MyDAW: 〜</b>」の名前で表示されます（Mac 版と共通の形で記録されるため「AU:」が付きますが、Windows 版に内蔵されているエフェクトです）（挿し方は第 10 章）。ほかに、トランスポートバーから開く<b>チューナー</b>があります（この章の最後）。</p>
+<table style="break-inside:auto;page-break-inside:auto">
 <tr><th>エフェクト</th><th>働き</th><th>おすすめの挿し方</th></tr>
 <tr><td><b>MyReverb</b></td><td>響き（残響）を加えるプレートリバーブ</td><td>FX チャンネルに挿し、各トラックからセンドで送る</td></tr>
 <tr><td><b>MyDelay</b></td><td>やまびこのような繰り返し（エコー）を加えるディレイ</td><td>FX チャンネルに挿し、センドで送る</td></tr>
 <tr><td><b>MyChorusPan</b></td><td>コーラス・フランジャー・オートパン（揺れや広がりを加える）</td><td>トラックのインサート（FX チャンネルなら MIX 100 %）</td></tr>
-<tr><td><b>MyChannelStrip</b></td><td>音色を整える 4 バンド EQ とコンプレッサー</td><td>各トラックのインサートの最初</td></tr>
+<tr><td><b>MyChannelStrip</b></td><td>音色を整える 4 バンド EQ とコンプレッサー、左右の広がりと位相の調整</td><td>各トラックのインサートの最初</td></tr>
 <tr><td><b>MyDeEsser</b></td><td>ボーカルの耳に刺さる子音（サ行など）だけを弱めるディエッサー</td><td>ボーカルのトラックの、MyChannelStrip の後ろ</td></tr>
+<tr><td><b>MyExpander</b></td><td>演奏の合間のノイズを抑えるエクスパンダー（ノイズゲート）</td><td>ノイズのあるトラックのインサートの最初</td></tr>
+<tr><td><b>MyOverDrive</b></td><td>音を歪ませるオーバードライブとビットクラッシャー</td><td>トラックのインサート</td></tr>
+<tr><td><b>MyAmbient</b></td><td>録音した部屋の鳴りを足すアンビエンス</td><td>響きのないトラックのインサートの最後</td></tr>
 <tr><td><b>MyMaximizer</b></td><td>曲全体の音圧を上げ、音割れを防ぐマキシマイザー</td><td>MASTER のポストの最後</td></tr>
 </table>
 
@@ -601,10 +627,10 @@ pre { background: #f3f5f7; padding: 8px 12px; border-radius: 4px; font-size: 9.5
 <tr><td><span class="key">Alt</span> を押しながらクリック</td><td>初期値に戻します。</td></tr>
 <tr><td>値の数字をダブルクリック</td><td>数値を直接入力します（<span class="key">Enter</span> で決定、<span class="key">Esc</span> で取り消し）。</td></tr>
 </table>
-<p>どの操作もオートメーションとして記録でき、設定はプロジェクトと一緒に保存されます。</p>
+<p>設定はプロジェクトと一緒に保存されます。</p>
 
 <h3>MyReverb（リバーブ）</h3>
-<figure><img src="images/plugin-myreverb.png" alt="MyReverb" style="width:62mm"><figcaption>図 11-1　MyReverb</figcaption></figure>
+<figure><img src="images/plugin-myreverb.png" alt="MyReverb" style="width:56mm"><figcaption>図 11-1　MyReverb</figcaption></figure>
 <p>金属板の響きをもとにした、明るく密度の高い残響（プレートリバーブ）です。響きは左右に広く広がり、トラックのパンの方向から響き始めます。ボーカルやスネアに自然な広がりを加えます。</p>
 <table>
 <tr><th>フェーダー</th><th>範囲（初期値）</th><th>働き</th></tr>
@@ -615,6 +641,14 @@ pre { background: #f3f5f7; padding: 8px 12px; border-radius: 4px; font-size: 9.5
 <tr><td><b>WIDTH</b></td><td>0〜100 %<br>（100 %）</td><td>響きの左右の広がり。下げると響きが中央に寄り、0 % でモノラルになります。</td></tr>
 <tr><td><b>MIX</b></td><td>0〜100 %<br>（100 %）</td><td>響きの割合。FX チャンネルで使うときは 100 % のままにします。</td></tr>
 </table>
+<p><b>絵の見方</b>: 設定した響きの様子が、メーターの下に絵で表示されます。</p>
+<table>
+<tr><th>絵</th><th>見方</th><th>横にドラッグ</th></tr>
+<tr><td><b>響きのグラフ</b>（上）</td><td>縦が音の大きさ、横が時間です。左端の棒が元の音、黄色い線が PD、青い斜面が RT の時間をかけて消えていく響きです。棒と斜面の高さは MIX で変わります。</td><td>左側で PD、それより右で RT</td></tr>
+<tr><td><b>FILTER</b>（左下）</td><td>響きのうち、HPF と LPF で残る音の高さです。白い点と数字が、それぞれの周波数です。</td><td>近い方の点（HPF か LPF）</td></tr>
+<tr><td><b>WIDTH</b>（右下）</td><td>響きの左右の広がりです。広いほど大きく開きます。</td><td>WIDTH</td></tr>
+</table>
+<p><span class="key">Ctrl</span> を押しながらドラッグすると細かく動き、<span class="key">Alt</span>＋クリックで初期値に戻ります。</p>
 <ol class="steps">
 <li>FX チャンネルを追加し、インサートに MyReverb を挿します（MIX は 100 %）。</li>
 <li>響かせたいトラックのセンドを上げます。掛かり具合はセンドの量で調整します。</li>
@@ -623,7 +657,7 @@ pre { background: #f3f5f7; padding: 8px 12px; border-radius: 4px; font-size: 9.5
 <div class="tip"><b>トラックに直接挿すとき</b>MIX を 15〜30 % 程度に下げます。100 % のままだと響きだけになり、元の音が聞こえなくなります。</div>
 
 <h3>MyDelay（ディレイ）</h3>
-<figure><img src="images/plugin-mydelay.png" alt="MyDelay" style="width:62mm"><figcaption>図 11-2　MyDelay</figcaption></figure>
+<figure><img src="images/plugin-mydelay.png" alt="MyDelay" style="width:56mm"><figcaption>図 11-2　MyDelay</figcaption></figure>
 <p>音を遅らせて繰り返す（エコー）エフェクトです。右上のメニューで 4 つのモードを選びます。モードによって、表示されるフェーダーが変わります。</p>
 <table>
 <tr><th>モード</th><th>鳴り方</th><th>フェーダー</th></tr>
@@ -639,6 +673,7 @@ pre { background: #f3f5f7; padding: 8px 12px; border-radius: 4px; font-size: 9.5
 <tr><td><b>WIDTH</b></td><td>0〜100 %<br>（100 %）</td><td>エコーの左右の広がり。0 % で中央にまとまります。</td></tr>
 <tr><td><b>MIX</b></td><td>0〜100 %<br>（100 %）</td><td>エコーの割合。FX チャンネルで使うときは 100 % のままにします。</td></tr>
 </table>
+<p><b>グラフの見方</b>: 短い音を 1 つ鳴らしたときに、エコーがいつ、どちらから、どのくらいの大きさで返ってくるかを表示します。横が時間、上の段が左、下の段が右の出力で、棒の高さが音の大きさです。白い棒が元の音（MIX が 100 % のときは点線）、色の付いた棒がエコーです。色はどちらの入力から来た音かを示し、青が左、オレンジが右、緑が左右を合わせた音です。</p>
 <p><b>テンポに合わせる（SYNC）</b>: フェーダーの上の <b>SYNC</b> をオンにすると、エコーの間隔が曲のテンポ（BPM）に合った音符の長さになります。テンポを変えると、エコーの間隔も自動で変わります。</p>
 <table>
 <tr><th>操作</th><th>働き</th></tr>
@@ -652,11 +687,14 @@ pre { background: #f3f5f7; padding: 8px 12px; border-radius: 4px; font-size: 9.5
 
 <h3>MyChannelStrip（EQ・コンプレッサー）</h3>
 <figure><img src="images/plugin-mychannelstrip.png" alt="MyChannelStrip" style="width:62mm"><figcaption>図 11-3　MyChannelStrip</figcaption></figure>
-<p>音色を整える 4 バンド EQ と、音量のばらつきを整えるコンプレッサーを 1 つにまとめたものです。各トラックのインサートの最初に挿して使います。挿した直後は EQ が平ら（全バンド 0 dB）、コンプレッサーが OFF なので、音は変わりません。音を変えていない部分は計算しないので、たくさんのトラックに挿しても負担になりません。</p>
+<p>音色を整える 4 バンド EQ と、音量のばらつきを整えるコンプレッサーを 1 つにまとめたものです。各トラックのインサートの最初に挿して使います。挿した直後は EQ が平ら（全バンド 0 dB）、コンプレッサーが OFF、WIDTH が 100 % なので、音は変わりません。音を変えていない部分は計算しないので、たくさんのトラックに挿しても負担になりません。</p>
 <table>
 <tr><th>場所</th><th>働き</th></tr>
 <tr><td><b>EQ ▸ COMP</b>（右上）</td><td>処理の順番。クリックで <b>COMP ▸ EQ</b> に切り替わり、画面の EQ とコンプの並びも入れ替わります（上から下が音の流れ）。</td></tr>
 <tr><td><b>EQ</b>・<b>COMP</b> ボタン</td><td>それぞれのセクションの ON / OFF。OFF のセクションは音を通すだけです。</td></tr>
+<tr><td><b>ø L</b>・<b>ø R</b></td><td>左・右の位相を反転します。オンでオレンジに点灯。2 本のマイクの音を重ねて薄くなるときなどに試します。</td></tr>
+<tr><td><b>L⇄R</b></td><td>左右を入れ替えます。オンで青く点灯。</td></tr>
+<tr><td><b>WIDTH</b></td><td>左右の広がり。0 % でモノラル、100 % で元のまま、200 % まで広げられます。100 % を超えると大きさが上がることがあるので、GAIN で調整します。元がモノラルの音は広がりません。</td></tr>
 <tr><td><b>GAIN</b>（下の横フェーダー）</td><td>最後の音量。−24〜+24 dB。ダブルクリックか <span class="key">Alt</span>＋クリックで 0 dB に戻ります。</td></tr>
 </table>
 
@@ -675,7 +713,7 @@ pre { background: #f3f5f7; padding: 8px 12px; border-radius: 4px; font-size: 9.5
 <div class="tip"><b>EQ の基本</b>ボーカルなら、まずバンド 1 を Low Cut にして 80〜100 Hz 以下の不要な低音を削ります。こもる帯域（200〜500 Hz）を少し下げ、明るさが欲しければ 3〜5 kHz を少し上げます。上げるより下げる方が、自然に仕上がります。</div>
 
 <p><b>コンプレッサー</b>: 大きい音を抑えて、音量のばらつきを小さくします。左のグラフは入力の大きさ（横）と出力の大きさ（縦）の関係で、右の縦のメーターは、今どれだけ音量を下げているか（ゲインリダクション）です。グラフの線の上を動く ◯ は今の音の大きさで、オレンジのときは圧縮されています。</p>
-<table>
+<table style="break-inside:auto;page-break-inside:auto">
 <tr><th>つまみ・ボタン</th><th>範囲（初期値）</th><th>働き</th></tr>
 <tr><td><b>THR</b></td><td>−60〜0 dB<br>（−10 dB）</td><td>スレッショルド。これを超えた音を抑えます。</td></tr>
 <tr><td><b>RATIO</b></td><td>1:1〜20:1<br>（2.0:1）</td><td>抑える強さ。4:1 なら、超えた分を 4 分の 1 にします。</td></tr>
@@ -735,7 +773,7 @@ pre { background: #f3f5f7; padding: 8px 12px; border-radius: 4px; font-size: 9.5
 <tr><td><b>Flanger Pedal</b></td><td>ジェット機のようなうねり</td><td>LFO の波形</td><td>DELAY、DEPTH、FDBK、SPEED、L.WID、ST.WID、MIX</td></tr>
 <tr><td><b>Auto Pan</b></td><td>音が左右に動く</td><td>PAN の波形、SYNC の行</td><td>SPEED、WIDTH</td></tr>
 </table>
-<table>
+<table style="break-inside:auto;page-break-inside:auto">
 <tr><th>操作</th><th>働き</th></tr>
 <tr><td><b>INIT</b></td><td>今のモードの設定だけを、おすすめの値に戻します（ほかのモードは変わりません）。</td></tr>
 <tr><td>波形ボタン</td><td>揺れの形。Sine（なめらか）、Triangle（一定の速さで往復。コーラスの定番）、Saw（ゆっくり動いて一気に戻る）、Square（2 か所を行き来する）。</td></tr>
@@ -781,8 +819,67 @@ pre { background: #f3f5f7; padding: 8px 12px; border-radius: 4px; font-size: 9.5
 <p>IN メーターは INPUT を通った後の大きさを表示します。</p>
 <div class="note"><b>処理の遅れ</b>MyDeEsser は子音を 2 ms 先読みして、子音が来る前から音量を下げ始めます。そのため音が 2 ms 遅れて出ますが、MyDAW が自動で補正するので、ほかのトラックとずれることはありません（第 10 章「処理の遅れの自動補正」）。</div>
 
+<h3>MyExpander（エクスパンダー・ノイズゲート）</h3>
+<figure><img src="images/plugin-myexpander.png" alt="MyExpander" style="width:62mm"><figcaption>図 11-7　MyExpander</figcaption></figure>
+<p>小さい音をさらに小さくするエフェクトです。演奏の合間のノイズや、ほかの楽器の被りを目立たなくする<b>ノイズゲート</b>として使います。THRESH より大きい音はそのまま通り、小さい音だけが下がります。</p>
+<table>
+<tr><th>つまみ・ボタン</th><th>範囲（初期値）</th><th>働き</th></tr>
+<tr><td><b>THRESH</b></td><td>−80〜0 dB<br>（−45 dB）</td><td>これより小さい音を下げます。残したい音とノイズの間に合わせます。</td></tr>
+<tr><td><b>RATIO</b></td><td>1:1〜1:20<br>（1:5）</td><td>下げ方の急さ。大きいほど、はっきり閉じるゲートになります。</td></tr>
+<tr><td><b>RANGE</b></td><td>−80〜0 dB<br>（−30 dB）</td><td>下げる量の上限。−80 dB でほぼ無音になります。控えめにすると自然に聞こえます。</td></tr>
+<tr><td><b>ATTACK</b></td><td>0.1〜100 ms<br>（0.5 ms）</td><td>音が来てから開くまでの速さ。</td></tr>
+<tr><td><b>HOLD</b></td><td>0〜500 ms<br>（50 ms）</td><td>音が小さくなってから閉じ始めるまで待つ時間。細かく開閉してバタつくときに長くします。</td></tr>
+<tr><td><b>RELEASE</b></td><td>5〜2000 ms<br>（250 ms）</td><td>閉じる速さ。長いほど、余韻が自然に消えます。</td></tr>
+<tr><td><b>LOOK AHEAD</b></td><td>オン / オフ<br>（オン）</td><td>音の頭が来る直前から開き始めます。頭が欠けるのを防ぎます。</td></tr>
+</table>
+<ol class="steps">
+<li>再生しながら <b>THRESH</b> を上げていき、ノイズだけのところで ◯ が赤、演奏しているところで緑になる位置にします。</li>
+<li>音の余韻が途中で切れるときは、THRESH を下げるか、<b>HOLD</b> と <b>RELEASE</b> を長くします。</li>
+<li>ノイズが消えたり出たりするのが気になるときは、<b>RANGE</b> を −10〜−20 dB くらいに弱めます。</li>
+</ol>
+<p><b>グラフ</b>: 横が入る音、縦が出る音の大きさです。◯ は今の音の大きさで、緑は開いている、黄は途中、赤は閉じている状態です。上の点を横にドラッグすると THRESH、下の点をドラッグすると RATIO と RANGE が変わります（点を <span class="key">Alt</span>＋クリックで初期値）。右の <b>GR</b> は、今どれだけ下げているかです。</p>
+<p>LOOK AHEAD のため音が 2 ms 遅れて出ますが、MyDAW が自動で補正します。</p>
+
+<h3>MyOverDrive（オーバードライブ・ビットクラッシャー）</h3>
+<figure><img src="images/plugin-myoverdrive.png" alt="MyOverDrive" style="width:62mm"><figcaption>図 11-8　MyOverDrive（CRUSH がオンのとき）</figcaption></figure>
+<p>音を歪ませるエフェクトです。GAIN で音を持ち上げ、THRESH を超えた部分をつぶします。ギターやベース、ドラム、シンセ、声に、軽い太さから激しい歪みまで付けられます。</p>
+<table style="break-inside:auto;page-break-inside:auto">
+<tr><th>つまみ・ボタン</th><th>範囲（初期値）</th><th>働き</th></tr>
+<tr><td><b>GAIN</b></td><td>0〜+36 dB<br>（+12 dB）</td><td>歪ませる強さ。</td></tr>
+<tr><td><b>THRESH</b></td><td>−24〜0 dB<br>（−12 dB）</td><td>音をつぶす高さ。下げるほど歪み、音量も下がります。</td></tr>
+<tr><td><b>SOFT</b></td><td>HARD〜SOFT<br>（SOFT）</td><td>つぶし方。SOFT は丸く温かい歪み、HARD は角のある鋭い歪み。途中の値にもできます。</td></tr>
+<tr><td><b>ASYM</b></td><td>0〜100 %<br>（0 %）</td><td>波形の下側を早くつぶします。真空管のような太さが加わります。</td></tr>
+<tr><td><b>CRUSH</b></td><td>オン / オフ<br>（オフ）</td><td>ビットクラッシュ。昔のデジタル機器のような粗い音にします。</td></tr>
+<tr><td><b>BITS</b></td><td>2〜16 bit<br>（8 bit）</td><td>音の大きさの細かさ。小さいほど粗くなります。</td></tr>
+<tr><td><b>RATE</b></td><td>1〜48 kHz<br>（12 kHz）</td><td>サンプリング周波数。低いほど粗く、こもった濁りが出ます。</td></tr>
+<tr><td><b>LOW CUT</b></td><td>OFF、20〜500 Hz<br>（OFF）</td><td>歪ませる前に低音を減らします。低音が濁るときに上げます。</td></tr>
+<tr><td><b>TONE</b></td><td>1〜20 kHz、OFF<br>（OFF）</td><td>歪んだ音の高音を減らします。ジリジリするときに下げます。</td></tr>
+<tr><td><b>LEVEL</b></td><td>−24〜+24 dB<br>（0 dB）</td><td>歪んだ音の音量。</td></tr>
+<tr><td><b>MIX</b></td><td>0〜100 %<br>（100 %）</td><td>元の音と歪んだ音の割合。</td></tr>
+</table>
+<p><b>絵の見方</b>: 右の点線が歪む前、オレンジの線が歪んだ後の波の形です。赤い点線が THRESH で、赤く塗られた部分がつぶされた分です。CRUSH をオンにすると、波が階段状になります。波の大きさは、再生中は今の音に合わせて変わります。左は入る音（横）と出る音（縦）の関係で、◯ は今の音の大きさです（白はほぼそのまま、黄は少し、オレンジははっきり歪んでいる状態）。絵を上下にドラッグすると GAIN が変わります。</p>
+<div class="tip"><b>元の音を残す</b>ベースやドラムでは、強めに歪ませてから MIX を 20〜40 % にすると、元の芯を残したまま太さと迫力を足せます。</div>
+
+<h3>MyAmbient（部屋の鳴り）</h3>
+<figure><img src="images/plugin-myambient.png" alt="MyAmbient" style="width:62mm"><figcaption>図 11-9　MyAmbient</figcaption></figure>
+<p>録音スタジオの部屋の鳴りを足すエフェクトです。響きのない音源を、部屋でマイクを立てて録ったような音にします。長い残響が欲しいときは MyReverb を使います。</p>
+<table style="break-inside:auto;page-break-inside:auto">
+<tr><th>つまみ・ボタン</th><th>範囲（初期値）</th><th>働き</th></tr>
+<tr><td>部屋の種類<br>（右上のメニュー）</td><td>4 種<br>（STUDIO）</td><td><b>BOOTH</b>: 吸音したブース。反射が少なく、すぐ消えます（声、ナレーション）。<b>STUDIO</b>: くせのない録音室（何にでも）。<b>WOOD</b>: 木の部屋。温かい響き（アコースティックギター、ピアノ）。<b>STONE</b>: 石の部屋。明るくはっきりした響き（ドラム）。</td></tr>
+<tr><td><b>SIZE</b></td><td>Small〜Large</td><td>部屋の大きさ。大きいほど反射が遅れて返り、余韻も長くなります。</td></tr>
+<tr><td><b>MIC</b></td><td>Close〜Far</td><td>マイクの距離。遠いほど部屋の音が濃く、奥まって聞こえます。</td></tr>
+<tr><td><b>DECAY</b></td><td>50〜200 %<br>（100 %）</td><td>余韻の長さ。</td></tr>
+<tr><td><b>TONE</b></td><td>−100〜+100<br>（0）</td><td>部屋の鳴りの明るさ。</td></tr>
+<tr><td><b>LOW CUT</b></td><td>OFF、20〜500 Hz<br>（120 Hz）</td><td>部屋の鳴りから低音を減らします。こもるときに上げます。</td></tr>
+<tr><td><b>WIDTH</b></td><td>0〜100 %<br>（100 %）</td><td>部屋の鳴りの左右の広がり。</td></tr>
+<tr><td><b>ROOM</b></td><td>OFF、−40〜0 dB<br>（−14 dB）</td><td>部屋の鳴りの量。元の音の音量は変わりません。</td></tr>
+<tr><td><b>ROOM ONLY</b></td><td>オン / オフ<br>（オフ）</td><td>部屋の鳴りだけを聞きます。確かめるときや、FX チャンネルに挿すときに使います。</td></tr>
+</table>
+<p><b>絵の見方</b>: 左は部屋を上から見た絵で、白い点が音源、オレンジの印がマイクです。横にドラッグすると SIZE が変わります。右は、部屋の音がいつ、どのくらいの大きさで返るかのグラフです（上が左チャンネル、下が右チャンネル。白が元の音）。</p>
+<div class="tip"><b>かけすぎない</b>ROOM を上げて部屋の音がはっきり分かるようにしてから、少しずつ下げ、オフにすると寂しく感じるくらいの所で止めると自然です。</div>
+
 <h3>MyTuner（チューナー）</h3>
-<figure><img src="images/plugin-mytuner_jp.png" alt="MyTuner" style="width:62mm"><figcaption>図 11-7　MyTuner（A2 が 6 cents 低いとき）</figcaption></figure>
+<figure><img src="images/plugin-mytuner_jp.png" alt="MyTuner" style="width:62mm"><figcaption>図 11-10　MyTuner</figcaption></figure>
 <p>ギターなどを合わせるチューナーです。トラックに挿すのではなく、トランスポートバーの<b>チューナー（音叉）</b>ボタン（図 3-2 の 11）で開き、もう一度押すか、画面の閉じるボタンで閉じます。開いていても音は変わらないので、再生中・録音中にも使えます。</p>
 <table>
 <tr><th>表示・操作</th><th>働き</th></tr>
@@ -855,7 +952,7 @@ pre { background: #f3f5f7; padding: 8px 12px; border-radius: 4px; font-size: 9.5
 </ul>
 
 <h3>MIDI クリップの編集</h3>
-<table>
+<table style="break-inside:auto;page-break-inside:auto">
 <tr><th>操作</th><th>方法</th></tr>
 <tr><td>選択</td><td>クリック。<span class="key">Shift</span>＋クリックで選択に追加／外す。</td></tr>
 <tr><td>移動</td><td>ドラッグ（スナップが ON なら拍に合わせて動きます）。上下にドラッグすると、ほかのインストゥルメントトラックへ移せます。</td></tr>
@@ -879,9 +976,9 @@ pre { background: #f3f5f7; padding: 8px 12px; border-radius: 4px; font-size: 9.5
 <tr><td>ルーラー</td><td>クリック・ドラッグで再生位置を動かします。マウスホイールで時間方向に拡大・縮小します。</td></tr>
 <tr><td>ノート</td><td>色はベロシティ（強さ）を表します（緑が弱く、赤が強い）。ポインターを置くと、音名とベロシティが表示されます。クリップの範囲の外は暗く表示されます。トラックにクリップがない範囲は、縞模様のない無地になります。同じトラックの他のクリップのノートは、実際の位置に灰色で薄く表示されます（ここでは編集できません。ダブルクリックするとそのクリップが開きます）。トリムや分割で隠れたノートは表示されません。クリップの端を広げると、また現れます。</td></tr>
 <tr><td>下の欄</td><td>上のタブで、<b>ベロシティ</b>・<b>ピッチベンド</b>・<b>モジュレーション</b>（モジュレーションホイール）・<b>アフタータッチ</b>（鍵盤を押し込む強さ）を切り替えます。ベロシティは縦線の高さで、ほかの 3 つは、値が変わった位置の点を線で結んだグラフで表示されます。最後の点からクリップの終わりまでの薄い線は、その値が続くことを表します。ピッチベンドは中央が 0 です。</td></tr>
-<tr><td>スクロールバー（いちばん下）</td><td>つまみ（●）をドラッグして時間方向に動かします。</td></tr>
+<tr><td>スクロールバー（いちばん下）</td><td>ドラッグして時間方向に動かします。バーの位置と長さは、今見えている範囲を示します。</td></tr>
 </table>
-<table>
+<table style="break-inside:auto;page-break-inside:auto">
 <tr><th>ツール・操作</th><th>働き</th></tr>
 <tr><td>矢印ツール</td><td>クリックで選択（<span class="key">Shift</span> で追加）、空いた所のドラッグで枠選択、ノートのドラッグで移動、<span class="key">Alt</span>＋ドラッグでコピー、ノートの左右の端のドラッグで長さの変更、空いた所のダブルクリックでノートを追加。クリップの外（暗く表示される所）をダブルクリックすると、そこにあるクリップを開きます。クリップがなければ、アレンジャーと同じく 1 小節の空の MIDI クリップを作って開きます。</td></tr>
 <tr><td>鉛筆ツール</td><td>クリックでノートを追加し、そのままドラッグすると長さが決まります。ノートの上でも追加できます（重なってもかまいません）。</td></tr>
@@ -936,7 +1033,7 @@ pre { background: #f3f5f7; padding: 8px 12px; border-radius: 4px; font-size: 9.5
 
 <h3>クォンタイズと調整</h3>
 <p>クォンタイズと調整は、<b>選んでいるノートだけ</b>を変えます。ノートを選んでいないときは、ボタンを押せません。どれも <span class="key">Ctrl+Z</span> で取り消せます。</p>
-<table>
+<table style="break-inside:auto;page-break-inside:auto">
 <tr><th>項目</th><th>働き</th></tr>
 <tr><td><b>Qtz</b>（<span class="key">Q</span>）</td><td>ノートを、いちばん近いグリッドに合わせます。グリッドはインスペクターの<b>デフォルト値 → ノート長／クォンタイズ</b>で選びます。合わせ方は右のモードボタンで決めます。</td></tr>
 <tr><td>[|←]</td><td>ノートの開始をグリッドに合わせます（終了は動きません）。</td></tr>
@@ -955,7 +1052,7 @@ pre { background: #f3f5f7; padding: 8px 12px; border-radius: 4px; font-size: 9.5
 <li><b>テンポ（BPM）</b>: テンポ欄に数字を入力します（20〜400、初期値 120）。拍子にかかわらず、4 分音符の速さです。</li>
 <li><b>拍子</b>: テンポ欄の右の拍子欄で、分子（1〜16）と分母（4 または 8）を選びます（初期値 4/4）。拍子はプロジェクトに 1 つで、曲の途中では変えられません。変えてもクリップやノートは動かず、小節線の位置だけが変わります。</li>
 <li><b>メトロノーム</b>: メトロノームボタンを ON にして再生・録音すると、クリック音が鳴ります。小節の頭は高い音です。分母が 8 の拍子では、8 分音符ごとに鳴ります。再生中・録音中に ON にすると、次の拍から鳴り始めます。</li>
-<li><b>ルーラー表示</b>: 図 3-2 の 18 のボタンで、「時間」と「小節・拍」を切り替えます。「小節・拍」のときは、小節番号のほかに、拍の線の上に拍の番号（2、3、4…）を表示します。表示倍率が 25 以下のときは拍の番号を省きます。</li>
+<li><b>ルーラー表示</b>: トランスポートバーの時間の表示（図 3-2 の 16 の左端）をクリックすると、「時間」と「小節・拍」が切り替わります。「小節・拍」のときは、小節番号のほかに、拍の線の上に拍の番号（2、3、4…）を表示します。表示倍率が 25 以下のときは拍の番号を省きます。</li>
 <li><b>プラグインのテンポ</b>: テンポと拍子は、MyDelay・MyChorusPan の SYNC や、テンポに合わせられる他社のプラグインにも伝わります。プラグインによっては、プラグインの中の設定でテンポを合わせる必要があります。</li>
 <li><b>クリックのタイミングと音量</b>: 設定画面の<b>クリックタイミング</b>（ms）と<b>クリックの音量</b>で調整します。</li>
 </ul>
@@ -1022,7 +1119,7 @@ pre { background: #f3f5f7; padding: 8px 12px; border-radius: 4px; font-size: 9.5
 <li>移動したり削除したりして見つからないプロジェクトは、取り消し線付きの灰色で表示され、開けません。元の場所に戻すと、また開けるようになります。</li>
 <li>一覧から消すには、項目を右クリックして<b>リストから削除</b>を選びます（プロジェクトのファイルは削除されません）。</li>
 </ul>
-<p>保存されるもの: トラックの設定（名前・色・音量・パン・ミュート・ソロ・入力・R/I）、クリップの位置と編集内容、ミキサーと FX、プラグインとその設定、サンプルレート、テンポ、拍子、メトロノーム、パンチ範囲、開始・終了フラグ、表示の設定。</p>
+<p>保存されるもの: トラックの設定（名前・色・音量・パン・ミュート・ソロ・入力・R/I）、フォルダ、クリップの位置と編集内容、テイク、MIDI クリップ、インストゥルメントとその設定、ミキサー（FX・Bus・送り先）、プラグインとその設定、ボリュームオートメーション、コードトラック、サンプルレート、テンポ、拍子、メトロノーム、パンチ範囲、開始・終了フラグ、表示の設定。</p>
 <div class="warn"><b>別の PC や Mac へ移すとき</b><code>.mydaw</code> ファイルだけでなく、<b>プロジェクトのフォルダーごと</b>コピー（または ZIP に）してください。使っているプラグインは、移行先にもインストールが必要です。<code>Recordings</code> フォルダーの名前や場所を変えると、クリップを読み込めなくなります。</div>
 <div class="note"><b>Mac 版とのやり取り</b>プロジェクトのフォルダーごとコピーすれば、Mac 版の MyDAW で作ったプロジェクトを Windows 版で開けます（逆も同じです）。録音、編集、ミキサー、内蔵エフェクトの設定はそのまま使えます。Mac の Audio Unit のプラグインは Windows では「見つかりません」と表示されますが、設定は残るので、Mac で開き直せば元どおりに鳴ります。両方で使える VST3 のプラグインは、同じものとして読み込まれます。</div>
 <div class="note"><b>終了するとき</b>メニューの <b>ファイル → 終了</b>でも、ウィンドウの閉じるボタン（<span class="key">Alt+F4</span>）でも、保存するかどうか確認されます（保存／保存しない／キャンセル）。キャンセルすると終了しません。</div>
@@ -1068,7 +1165,7 @@ pre { background: #f3f5f7; padding: 8px 12px; border-radius: 4px; font-size: 9.5
 <h3>WAV ファイルを取り込む</h3>
 <ol class="steps">
 <li>エクスプローラーで WAV ファイルを選びます。</li>
-<li>取り込みたいトラックのレーンへドラッグ＆ドロップします。再生位置にクリップとして追加されます。</li>
+<li>再生と録音を停止し、取り込みたいトラックのレーンへドラッグ＆ドロップします。再生位置にクリップとして追加されます。</li>
 </ol>
 <p>ファイルはプロジェクトの <code>Recordings</code> へ、<code>Import_001.wav</code>、<code>Import_002.wav</code> … という名前でコピーされます（元のファイルはそのまま）。サンプルレートが今の設定と違うファイルや、16-bit・32-bit のファイルは、コピーするときに<b>今のサンプルレートの 24-bit WAV に自動で変換</b>されます。長いファイルの変換中は、画面が少し止まることがあります。</p>
 
@@ -1096,7 +1193,7 @@ pre { background: #f3f5f7; padding: 8px 12px; border-radius: 4px; font-size: 9.5
 <h2 class="chapter" id="ch17">17. 設定（オーディオと言語）</h2>
 <p>トランスポートバーの歯車ボタン、またはメニューの <b>ファイル → 設定…</b>（<span class="key">Ctrl+,</span>）で<b>設定</b>を開きます（再生・録音中は変更できません）。変更後は<b>適用</b>を押します。</p>
 <figure class="shot"><img src="images/settings-dialog_jp.png" alt="設定" style="width:100%"><figcaption>図 17-1　設定（オーディオドライバーに ASIO を選んだところ）</figcaption></figure>
-<table>
+<table style="break-inside:auto;page-break-inside:auto">
 <tr><th colspan="2">環境</th></tr>
 <tr><td class="n">1</td><td><b>言語</b>: 画面の表示言語（日本語／English）。最初は Windows の表示言語に合わせて選ばれています。</td></tr>
 <tr><th colspan="2">オーディオ</th></tr>
@@ -1233,7 +1330,7 @@ gemini mcp list</pre>
 <div class="note"><b>Claude 以外の AI について</b>MyDAW の動作を確認しているのは Claude です。ほかの AI では、うまく操作できないことがあります。上の手順は 2026 年 12 月時点のもので、アプリの更新で画面やコマンドが変わることがあります。</div>
 
 <h2 class="chapter" id="ch19">19. キーボードショートカット</h2>
-<table>
+<table style="break-inside:auto;page-break-inside:auto">
 <tr><th>キー</th><th>働き</th></tr>
 <tr><td><span class="key">Space</span></td><td>再生／停止</td></tr>
 <tr><td><span class="key">R</span></td><td>録音（赤い録音ボタンと同じ。再生・録音中なら停止）</td></tr>
@@ -1264,6 +1361,7 @@ gemini mcp list</pre>
 <tr><td><span class="key">Shift</span>＋ドラッグ（クリップ）</td><td>時間の位置を変えずに、上下のトラックへ移動（<span class="key">Alt</span> も押すとコピー）</td></tr>
 <tr><td>ドラッグ（テイクの下半分）</td><td>テイクの範囲選択</td></tr>
 <tr><td>ダブルクリック（フェードのひし形）</td><td>フェードの形を Auto に戻す</td></tr>
+<tr><td>クリック（トランスポートバーの時間の表示）</td><td>拍と時間の表示の切り替え</td></tr>
 <tr><td>マウスホイール（ルーラー上）／<span class="key">Ctrl</span>＋マウスホイール／ピンチ</td><td>時間方向の拡大・縮小</td></tr>
 <tr><td><span class="key">Alt</span>＋マウスホイール</td><td>トラックの高さ</td></tr>
 <tr><td><span class="key">Alt+Shift</span>＋マウスホイール</td><td>波形の縦の大きさ</td></tr>
@@ -1275,7 +1373,7 @@ gemini mcp list</pre>
 </table>
 <p>メニューや右クリックメニューの項目の右側にも、使えるキーが表示されます。<span class="key">Alt</span> キーを押して離すと、メニューバーをキーボードで操作できます。</p>
 <p>ピアノロールをクリックしたあとは、次のキーがピアノロールで働きます（ほかの場所をクリックすると、トラックの操作に戻ります）。</p>
-<table>
+<table style="break-inside:auto;page-break-inside:auto">
 <tr><th>キー</th><th>働き（ピアノロール）</th></tr>
 <tr><td><span class="key">Delete</span></td><td>選択中のノートを削除</td></tr>
 <tr><td><span class="key">↑</span>／<span class="key">↓</span></td><td>選択中のノートを半音上げる／下げる（<span class="key">Shift</span> で 1 オクターブ）。ドラム用のピアノロールでは、同じドラムの別の奏法へ移す（<span class="key">Alt</span> で隣のドラムへも進む）</td></tr>
@@ -1289,7 +1387,7 @@ gemini mcp list</pre>
 <p><span class="key">Space</span>・<span class="key">R</span>・<span class="key">←</span> は、プラグインの画面を操作している最中でも使えます（数値を入力している間は除きます）。</p>
 
 <h2 class="chapter" id="ch20">20. 困ったときは</h2>
-<table>
+<table style="break-inside:auto;page-break-inside:auto">
 <tr><th>こんなとき</th><th>確認すること</th></tr>
 <tr><td>録音できない／メーターが動かない</td><td>設定の入力機器、トラックの R、入力チャンネルの選択。Windows Audio のときは、マイクの許可（Windows の<b>設定</b> → <b>プライバシーとセキュリティ</b> → <b>マイク</b>で、「マイクへのアクセス」と「デスクトップ アプリがマイクにアクセスできるようにする」が オン）も確認します。</td></tr>
 <tr><td>音が出ない</td><td>設定の出力機器、MASTER とトラックのフェーダー、M（ミュート）や S（ソロ）の状態、スピーカー／ヘッドホンの音量。</td></tr>
@@ -1313,7 +1411,7 @@ gemini mcp list</pre>
 </table>
 
 <h2 class="chapter" id="ch21">21. 用語集</h2>
-<table>
+<table style="break-inside:auto;page-break-inside:auto">
 <tr><th>用語</th><th>意味</th></tr>
 <tr><td>DAW</td><td>Digital Audio Workstation。録音・編集・ミックスを行うソフト。</td></tr>
 <tr><td>トラック</td><td>1 つの楽器やパートを録音・再生する列。</td></tr>
@@ -1350,6 +1448,6 @@ gemini mcp list</pre>
 <tr><td>Claude（クロード）／Claude Code</td><td>Anthropic 社の AI／その AI をパソコンで使うためのツール。MyDAW のチャットは Claude Code を通して Claude と会話します。</td></tr>
 <tr><td>外部操作</td><td>AI などのプログラムが MyDAW を操作すること。設定で ON にしたときだけ受け付けます。</td></tr>
 </table>
-<p class="small">MyDAW for Windows 操作マニュアル v4.0 ／ Windows 10・11（64 ビット）用 ／ <code>https://github.com/ToshiSoftware/MyDAW-Windows</code></p>
+<p class="small">MyDAW for Windows 操作マニュアル v5.3 ／ Windows 10・11（64 ビット）用 ／ <code>https://github.com/ToshiSoftware/MyDAW-Windows</code></p>
 </body>
 </html>

@@ -100,13 +100,15 @@ void layoutPanBlock (juce::Rectangle<int> block, PanControl& pan, EditableValueT
     text.setBounds (block.removeFromTop (12));
 }
 
-/** The M / S pair, centred in a 20-high row. */
-void layoutMuteSolo (juce::Rectangle<int> row, juce::Component& mute, juce::Component& solo)
+/** M, S and the channel meter's button, centred in a 20-high row. */
+void layoutMuteSolo (juce::Rectangle<int> row, juce::Component& mute, juce::Component& solo, juce::Component& meter)
 {
-    auto pair = row.withSizeKeepingCentre (24 + 4 + 24, 18);
-    mute.setBounds (pair.removeFromLeft (24));
-    pair.removeFromLeft (4);
-    solo.setBounds (pair.removeFromLeft (24));
+    auto buttons = row.withSizeKeepingCentre (24 + 4 + 24 + 4 + 24, 18);
+    mute.setBounds (buttons.removeFromLeft (24));
+    buttons.removeFromLeft (4);
+    solo.setBounds (buttons.removeFromLeft (24));
+    buttons.removeFromLeft (4);
+    meter.setBounds (buttons);
 }
 
 void setUpPanText (EditableValueText& text)
@@ -114,6 +116,36 @@ void setUpPanText (EditableValueText& text)
     text.textFont = monoFont (10.0f, true);
 }
 } // namespace
+
+// MARK: - Channel meter button
+
+/** ChannelMeterButton: opens the channel meter of a strip, or closes it; green
+    while this channel is the one shown. */
+class MixerView::MeterButton : public FlatButton
+{
+public:
+    MeterButton (MixerView& owner, ChannelMeterTarget channel) : host (owner.channelMeter), target (std::move (channel))
+    {
+        drawFace = [this] (juce::Graphics& g, juce::Rectangle<float> r, bool, bool)
+        {
+            const bool isOn = host.isShowing (target);
+            g.setColour (isOn ? green : white (0.08));
+            g.fillRoundedRectangle (r, 3.0f);
+            // chart.bar.fill
+            g.setColour (isOn ? juce::Colours::black : green.withAlpha (0.75f));
+            const auto glyph = r.withSizeKeepingCentre (11.0f, 9.0f);
+            const float heights[] { 5.0f, 9.0f, 6.5f };
+            for (int i = 0; i < 3; ++i)
+                g.fillRoundedRectangle (glyph.getX() + (float) i * 4.0f, glyph.getBottom() - heights[i], 3.0f, heights[i], 0.5f);
+        };
+        onClick = [this] { host.toggle (target); };
+        setTooltip (tr ("Channel Meter"));
+    }
+
+private:
+    ChannelMeterHost& host;
+    ChannelMeterTarget target;
+};
 
 // MARK: - Resize bar and section dividers
 
@@ -504,7 +536,8 @@ private:
 class MixerView::TrackStrip : public Strip
 {
 public:
-    TrackStrip (MixerView& o, const juce::String& trackID) : Strip (o), id (trackID)
+    TrackStrip (MixerView& o, const juce::String& trackID)
+        : Strip (o), id (trackID), meterButton (o, { ChannelMeterTarget::Kind::track, trackID })
     {
         pan.tint = cyan;
         pan.getPan = [this] { auto* t = track(); return t != nullptr ? t->pan : 0.0f; };
@@ -547,7 +580,7 @@ public:
             }
         };
 
-        for (auto* c : std::initializer_list<juce::Component*> { &pan, &panText, &muteButton, &soloButton, &volumeText, &scale, &fader, &meter })
+        for (auto* c : std::initializer_list<juce::Component*> { &pan, &panText, &muteButton, &soloButton, &meterButton, &volumeText, &scale, &fader, &meter })
             addAndMakeVisible (*c);
 
         // The sends scroll when they do not fit; clicks between them reach the strip.
@@ -667,6 +700,7 @@ private:
     PanControl pan;
     EditableValueText panText, volumeText;
     FlatButton muteButton, soloButton;
+    MeterButton meterButton;
     FaderScale scale;
     VolumeFader fader;
     StereoMeter meter;
@@ -919,7 +953,7 @@ private:
         r.removeFromTop (4);
         layoutPanBlock (r.removeFromTop (30), pan, panText);
         r.removeFromTop (4);
-        layoutMuteSolo (r.removeFromTop (20), muteButton, soloButton);
+        layoutMuteSolo (r.removeFromTop (20), muteButton, soloButton, meterButton);
         r.removeFromTop (4);
         footerArea = r.removeFromBottom (footerHeight);
         busName.setBounds (footerArea.withTrimmedTop (3).reduced (3, 0));
@@ -967,7 +1001,8 @@ private:
 class MixerView::FXStrip : public Strip
 {
 public:
-    FXStrip (MixerView& o, const juce::String& channelID) : Strip (o), id (channelID)
+    FXStrip (MixerView& o, const juce::String& channelID)
+        : Strip (o), id (channelID), meterButton (o, { ChannelMeterTarget::Kind::fx, channelID })
     {
         pan.getPan = [this] { auto* c = channel(); return c != nullptr ? c->pan : 0.0f; };
         pan.onChange = [this] (float value) { state.setFXPan (id, value); };
@@ -1006,7 +1041,7 @@ public:
         nameText.textFont = font (10.0f, true);
         nameText.setTooltip (tr ("Double-click to rename"));
 
-        for (auto* c : std::initializer_list<juce::Component*> { &pan, &panText, &muteButton, &soloButton, &volumeText, &scale, &fader, &meter, &nameText })
+        for (auto* c : std::initializer_list<juce::Component*> { &pan, &panText, &muteButton, &soloButton, &meterButton, &volumeText, &scale, &fader, &meter, &nameText })
             addAndMakeVisible (*c);
         addPluginList ({ ProjectState::PluginChain::Kind::fx, id }, tr ("INSERT"));
         refresh();
@@ -1041,6 +1076,7 @@ private:
     PanControl pan;
     EditableValueText panText, volumeText, nameText;
     FlatButton muteButton, soloButton;
+    MeterButton meterButton;
     FaderScale scale;
     VolumeFader fader;
     StereoMeter meter;
@@ -1061,7 +1097,7 @@ private:
         r.removeFromTop (4);
         layoutPanBlock (r.removeFromTop (30), pan, panText);
         r.removeFromTop (4);
-        layoutMuteSolo (r.removeFromTop (20), muteButton, soloButton);
+        layoutMuteSolo (r.removeFromTop (20), muteButton, soloButton, meterButton);
         r.removeFromTop (4);
         footerArea = r.removeFromBottom (footerHeight);
         nameText.setBounds (footerArea.withTrimmedTop (3).reduced (3, 0));
@@ -1084,7 +1120,7 @@ private:
 class MixerView::MasterStrip : public Strip
 {
 public:
-    explicit MasterStrip (MixerView& o) : Strip (o)
+    explicit MasterStrip (MixerView& o) : Strip (o), meterButton (o, {})
     {
         automationButton.drawFace = [this] (juce::Graphics& g, juce::Rectangle<float> r, bool, bool)
         {
@@ -1106,7 +1142,7 @@ public:
                 state.setMasterVolume (std::min (MixerGain::maximum, *value));
         };
 
-        for (auto* c : std::initializer_list<juce::Component*> { &automationButton, &volumeText, &scale, &fader, &meter })
+        for (auto* c : std::initializer_list<juce::Component*> { &meterButton, &automationButton, &volumeText, &scale, &fader, &meter })
             addAndMakeVisible (*c);
         addPluginList ({ ProjectState::PluginChain::Kind::master, {} }, tr ("POST"));
         refresh();
@@ -1136,6 +1172,7 @@ public:
     }
 
 private:
+    MeterButton meterButton;
     FlatButton automationButton;
     EditableValueText volumeText;
     FaderScale scale;
@@ -1160,6 +1197,8 @@ private:
         auto r = controlArea;
         r.removeFromTop (4);
         stereoOutArea = r.removeFromTop (30);
+        meterButton.setBounds (stereoOutArea.reduced (3, 0).removeFromRight (24).withSizeKeepingCentre (24, 18));
+        stereoOutArea.setRight (meterButton.getX());
         r.removeFromTop (4);
         auto row = r.removeFromTop (20).withSizeKeepingCentre (22 + 2 + 54, 20);
         automationButton.setBounds (row.removeFromLeft (22).withSizeKeepingCentre (22, 18));
@@ -1174,7 +1213,7 @@ private:
     void paintSections (juce::Graphics& g) override
     {
         const auto& d = state.document();
-        centredText (g, tr ("STEREO OUT"), stereoOutArea.toFloat(), white (0.45), font (9.0f, true));
+        centredText (g, tr ("STEREO OUT"), stereoOutArea.toFloat(), white (0.45), font (8.0f, true));
         g.setColour (black (0.3));
         g.fillRoundedRectangle (readoutArea.toFloat(), 3.0f);
         // Segoe UI has the infinity glyph; the monospaced face may not.
@@ -1245,7 +1284,7 @@ private:
 
 // MARK: - MixerView
 
-MixerView::MixerView (ProjectState& state) : projectState (state)
+MixerView::MixerView (ProjectState& state, ChannelMeterHost& meterHost) : projectState (state), channelMeter (meterHost)
 {
     auto& settings = AppSettings::get().properties();
     mixerHeight = settings.getDoubleValue (AppSettings::mixerHeightKey, 460.0);
@@ -1354,18 +1393,20 @@ MixerView::MixerView (ProjectState& state) : projectState (state)
     addAndMakeVisible (*masterStrip);
 
     scrollBar.addListener (this);
-    scrollBar.setAutoHide (false);
-    scrollBar.setColour (juce::ScrollBar::thumbColourId, cyan.withAlpha (0.8f));
+    scrollBar.setColour (juce::ScrollBar::thumbColourId, scrollThumb);
+    scrollBar.setAutoHide (true);   // no thumb when everything shows
     scrollBar.setColour (juce::ScrollBar::trackColourId, juce::Colours::transparentBlack);
     addAndMakeVisible (scrollBar);
 
     projectState.addChangeListener (this);
     projectState.engine().addListener (this);
+    channelMeter.onTargetChanged = [this] { refreshStrips(); };
     rebuildItems();
 }
 
 MixerView::~MixerView()
 {
+    channelMeter.onTargetChanged = nullptr;
     projectState.onBottomPanelOpenRequest = nullptr;
     pianoRollView = nullptr;
     projectState.engine().removeListener (this);

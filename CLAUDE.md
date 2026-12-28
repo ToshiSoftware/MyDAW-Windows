@@ -1,6 +1,6 @@
 # MyDAW for Windows
 
-Windows port of the Mac DAW in `../MyDAW` (Swift/SwiftUI/AVAudioEngine, v5.2). Goal: the same features and behaviour on Windows.
+Windows port of the Mac DAW in `../MyDAW` (Swift/SwiftUI/AVAudioEngine, v5.3). Goal: the same features and behaviour on Windows.
 
 - Stack: C++20, JUCE 8, CMake, MSVC x64. Audio: ASIO (on when `ThirdParty/ASIOSDK` is present) and WASAPI. Plug-ins: VST3 only.
 - ASIO trademark: wherever "ASIO" appears in UI, docs or web pages, follow the Steinberg ASIO Usage Guidelines (official logo, ® on first use, "ASIO is a registered trademark of Steinberg Media Technologies GmbH."). Details in `docs/PORTING_PLAN_jp.md` §4.

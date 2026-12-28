@@ -98,6 +98,7 @@ private:
     std::unique_ptr<ProjectSelectionView> selectionView;
     std::unique_ptr<TransportBar> transportBar;
     std::unique_ptr<ArrangerView> arranger;
+    std::unique_ptr<ChannelMeterHost> channelMeter;   // outlives the mixer
     std::unique_ptr<MixerView> mixer;
     std::unique_ptr<AudioLoadIndicator> loadIndicator;
     std::unique_ptr<MIDIInputIndicator> midiIndicator;

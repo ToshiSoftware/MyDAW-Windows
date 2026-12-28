@@ -32,6 +32,9 @@ inline const juce::Colour cyan { 0xff64d2ff };
 inline const juce::Colour blueAutomation = rgb (0.25, 0.62, 1.0);
 inline const juce::Colour flagBlue = rgb (0.35, 0.65, 1.00);
 
+/** The thumbs of the horizontal scroll bars. */
+inline const juce::Colour scrollThumb { 0x66ffffff };
+
 inline const juce::Colour windowBackground = rgb (0.10, 0.11, 0.13);
 inline const juce::Colour transportBackground = rgb (0.16, 0.17, 0.20);
 inline const juce::Colour lcdBackground = rgb (0.10, 0.11, 0.13);

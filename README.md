@@ -32,7 +32,7 @@ Sample song projects are on the Releases page of the Mac version: https://github
 - Tracks and folders, track colours, drag-and-drop import of WAV/AIFF
 - Mixer with track, FX and master strips, sends, inserts, meters and volume automation (with curves; dots can be selected, moved and copied together)
 - VST3 effects and instruments with latency compensation; plug-in state is saved in the project
-- Built-in effects: MyReverb, MyDelay, MyChorusPan, MyChannelStrip, MyDeEsser, MyMaximizer with its CLASSIC and MODERN modes (same editors and settings as the Mac version)
+- Built-in effects: MyReverb, MyDelay, MyChorusPan, MyChannelStrip, MyDeEsser, MyExpander, MyOverDrive, MyAmbient, MyMaximizer with its CLASSIC and MODERN modes (same editors and settings as the Mac version)
 - MIDI: instrument tracks, recording from a MIDI keyboard, SMF import, piano roll, drum map, buses and multi-output instruments
 - Tuner (chromatic/guitar, strobe display, calibration)
 - Chord track under the ruler; beat numbers on the ruler

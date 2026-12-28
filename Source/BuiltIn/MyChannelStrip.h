@@ -2,9 +2,10 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 //
 // MyChannelStrip (ChannelStripKernel.swift, ChannelStripEQ.swift,
-// ChannelStripCompressor.swift, ChannelStripAnalyzer.swift, ChannelStripParameter.swift):
+// ChannelStripCompressor.swift, ChannelStripStereo.swift, ChannelStripAnalyzer.swift,
+// ChannelStripParameter.swift):
 //
-//     input ─ EQ ⇄ COMP (either order) ─ output gain ─ output
+//     input ─ EQ ⇄ COMP (either order) ─ stereo (phase, swap, width) ─ output gain ─ output
 //                └ spectrum tap (EQ output)
 //
 // Parts that leave the sound unchanged are not computed; with everything flat
@@ -37,7 +38,8 @@ enum : int
     eqOn = 90,
     compOn = 100, compThreshold = 101, compRatio = 102, compKnee = 103, compAttack = 104, compRelease = 105,
     compMakeup = 106, compAutoMakeup = 107, compLink = 108, compMix = 109,
-    outputGain = 200, order = 201
+    outputGain = 200, order = 201,
+    phaseLeft = 210, phaseRight = 211, swap = 212, width = 213
 };
 /** The address of field of band index (0-based). */
 constexpr int band (int index, ChannelStripBandField field) { return index * 10 + (int) field; }
@@ -107,6 +109,39 @@ private:
     std::atomic<int> writePosition { 0 };
 };
 
+/** What the STEREO section is set to. PHASE L and R mean the channels before SWAP. */
+struct ChannelStripStereoSettings
+{
+    bool invertsLeft = false, invertsRight = false, swaps = false;
+    float width = 1.0f;   // 0 = mono, 1 = as it comes in, 2 = the side doubled
+};
+
+/** Polarity, L/R swap and width as one 2 x 2 matrix, whose gliding coefficients
+    keep every change free of clicks (double, so that a glide ends exactly on
+    its target):
+
+        left'  = ll * left + lr * right
+        right' = rl * left + rr * right
+
+    At rest on the identity it computes nothing. Render thread only. */
+class ChannelStripStereo
+{
+public:
+    void reset() noexcept { jumps = true; }
+    bool isActive() const noexcept { return ! (matrix == Matrix()); }
+    void process (float* left, float* right, int count, const ChannelStripStereoSettings& settings, double smoothing) noexcept;
+
+private:
+    struct Matrix
+    {
+        double ll = 1, lr = 0, rl = 0, rr = 1;
+        bool operator== (const Matrix& o) const noexcept { return ll == o.ll && lr == o.lr && rl == o.rl && rr == o.rr; }
+    };
+    static Matrix matrixFor (const ChannelStripStereoSettings& settings, bool isStereo) noexcept;
+    Matrix matrix;
+    bool jumps = true;   // the next block starts at its settings instead of gliding there
+};
+
 struct ChannelStripReadings
 {
     float reduction = 0.0f;   // deepest gain reduction, dB (≤ 0)
@@ -131,6 +166,8 @@ public:
     std::atomic<bool> isAnalysing { false };
     ChannelStripAnalysisRing analysis;
     void reset();
+    /** Whether the stereo section is computing (tests). */
+    bool isStereoActive() const noexcept { return stereo.isActive(); }
 
 private:
     struct Band;
@@ -155,12 +192,16 @@ private:
     std::vector<std::unique_ptr<Band>> bands;
     std::array<BandSettings, ChannelStripParameter::bandCount> bandSettings {};
     std::unique_ptr<Compressor> compressor;
+    ChannelStripStereo stereo;
     ChannelStripOrder order = ChannelStripOrder::eqFirst;
-    float gate = 1.0f, gateStep = 0.0f, outputGain = 1.0f, smoothing = 0.0f;
+    float gate = 1.0f, gateStep = 0.0f;
+    /** Double: a float glide stalls short of its target. */
+    double outputGain = 1.0, smoothing = 0.0;
 
     ChannelStripOrder targetOrder() const;
     BandSettings bandTargets (int index) const;
     CompressorSettings compressorSettings() const;
-    void applyOutput (float* left, float* right, int count, float gainTarget, ChannelStripOrder wantedOrder) noexcept;
+    ChannelStripStereoSettings stereoSettings() const;
+    void applyOutput (float* left, float* right, int count, double gainTarget, ChannelStripOrder wantedOrder) noexcept;
 };
 } // namespace mydaw::fx

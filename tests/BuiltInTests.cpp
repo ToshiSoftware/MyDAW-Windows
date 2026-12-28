@@ -7,16 +7,20 @@
 
 #include "../Source/Models/BinaryPlist.h"
 #include "../Source/Models/ProjectDocument.h"
+#include "../Source/BuiltIn/MyAmbient.h"
 #include "../Source/BuiltIn/MyChannelStrip.h"
 #include "../Source/BuiltIn/MyChorusPan.h"
 #include "../Source/BuiltIn/MyDeEsser.h"
 #include "../Source/BuiltIn/MyDelay.h"
+#include "../Source/BuiltIn/MyExpander.h"
 #include "../Source/BuiltIn/MyMaximizer.h"
+#include "../Source/BuiltIn/MyOverDrive.h"
 #include "../Source/BuiltIn/MyReverb.h"
 #include "../Source/BuiltIn/MyTuner.h"
 
 #include <cmath>
 #include <iostream>
+#include <set>
 
 namespace
 {
@@ -277,6 +281,246 @@ void channelStrip()
            "frequency display");
 }
 
+float largestStep (const std::vector<float>& v)
+{
+    float step = 0;
+    for (size_t i = 1; i < v.size(); ++i)
+        step = std::max (step, std::abs (v[i] - v[i - 1]));
+    return step;
+}
+
+/** Continues a prepared kernel (run() prepares it again). */
+std::pair<std::vector<float>, std::vector<float>> more (mydaw::fx::Kernel& kernel, std::vector<float> left, std::vector<float> right)
+{
+    for (size_t at = 0; at < left.size(); at += 512)
+        kernel.process (left.data() + at, right.data() + at, left.data() + at, right.data() + at,
+                        (int) std::min<size_t> (512, left.size() - at));
+    return { left, right };
+}
+
+template <typename K>
+std::unique_ptr<K> with (std::initializer_list<std::pair<int, float>> settings)
+{
+    auto kernel = std::make_unique<K>();
+    for (const auto& [address, value] : settings)
+        kernel->applyParameter (address, value);
+    return kernel;
+}
+
+std::vector<float> negated (std::vector<float> v)
+{
+    for (auto& x : v)
+        x = -x;
+    return v;
+}
+
+/** Every default survives its own display string. */
+void displayRoundTrip (const mydaw::fx::ParameterList& list, const juce::String& name)
+{
+    for (const auto& p : list)
+    {
+        const auto back = p.valueFromString (p.displayString (p.defaultValue));
+        check (back.has_value() && std::abs (*back - p.defaultValue) < 1e-3f, name + ": the display of " + p.identifier + " reads back");
+    }
+}
+
+/** MyChannelStrip's STEREO: phase, swap, width. */
+void channelStripStereo()
+{
+    using namespace mydaw::fx;
+    namespace P = ChannelStripParameter;
+    std::cout << "MyChannelStrip STEREO" << std::endl;
+    const auto left = sine (200, 48000.0, 24000, 0.5f), right = sine (300, 48000.0, 24000, 0.4f);
+    auto out = run (*with<ChannelStripKernel> ({ { P::phaseLeft, 1.0f } }), 48000.0, left, right);
+    check (out.first == negated (left) && out.second == right, "phase L");
+    out = run (*with<ChannelStripKernel> ({ { P::swap, 1.0f }, { P::phaseLeft, 1.0f } }), 48000.0, left, right);
+    check (out.first == right && out.second == negated (left), "phase L is the input's left, before the swap");
+    out = run (*with<ChannelStripKernel> ({ { P::width, 0.0f } }), 48000.0, left, right);
+    check (out.first == out.second && std::abs (out.first[1000] - (left[1000] + right[1000]) / 2) < 1e-6f, "WIDTH 0 is mono");
+    out = run (*with<ChannelStripKernel> ({ { P::width, 200.0f } }), 48000.0, left, right);
+    check (std::abs ((out.first[1000] - out.second[1000]) - 2 * (left[1000] - right[1000])) < 1e-5f, "WIDTH 200 doubles the side");
+
+    // A mono channel only has its polarity.
+    auto mono = with<ChannelStripKernel> ({ { P::width, 0.0f }, { P::swap, 1.0f }, { P::phaseLeft, 1.0f } });
+    mono->prepare (48000.0, 512);
+    std::vector<float> one (left.begin(), left.begin() + 512);
+    mono->process (left.data(), left.data(), one.data(), nullptr, 512);
+    check (one == negated ({ left.begin(), left.begin() + 512 }), "mono only inverts");
+
+    for (const auto& [address, value] : { std::pair { (int) P::phaseLeft, 1.0f }, { (int) P::swap, 1.0f }, { (int) P::width, 0.0f }, { (int) P::width, 200.0f } })
+    {
+        ChannelStripKernel kernel;
+        run (kernel, 48000.0, left, right);
+        check (! kernel.isStereoActive(), "nothing is computed at rest");
+        kernel.applyParameter (address, value);
+        const auto on = more (kernel, left, right);
+        kernel.applyParameter (address, kernel.parameter (address)->defaultValue);
+        const auto off = more (kernel, left, right);
+        check (std::max ({ largestStep (on.first), largestStep (on.second), largestStep (off.first), largestStep (off.second) }) < 0.04f,
+               "no click at " + kernel.parameter (address)->identifier);
+        check (! kernel.isStereoActive() && more (kernel, left, right).first == left, "and bit-transparent again");
+    }
+    auto gain = with<ChannelStripKernel> ({ { P::outputGain, 6.0f } });
+    run (*gain, 48000.0, left, right);
+    gain->applyParameter (P::outputGain, 0.0f);
+    more (*gain, left, right);
+    check (more (*gain, left, right).first == left, "the output gain settles on 0 dB exactly");
+    const auto* width = gain->parameter (P::width);
+    check (width->displayString (0.0f) == "MONO" && width->valueFromString ("mono") == 0.0f && width->displayString (100.0f) == "100%", "WIDTH display");
+}
+
+void expander()
+{
+    using namespace mydaw::fx;
+    namespace P = ExpanderParameter;
+    std::cout << "MyExpander" << std::endl;
+    const ExpanderCurve curve { -18, 5, -29.76 };
+    check (curve.output (-10) == -10 && std::abs (curve.output (-20) + 28) < 1e-9 && std::abs (curve.output (-40) + 69.76) < 1e-9, "the curve");
+    check (std::abs (*curve.floorLevel() + 25.44) < 1e-9 && ! ExpanderCurve { -18, 1, -30 }.floorLevel().has_value(), "the lower corner");
+    const auto [ratio, range] = ExpanderCurve::settings (-25.44, -55.2, -18);
+    check (std::abs (ratio - 5) < 1e-9 && std::abs (range + 29.76) < 1e-9, "RATIO and RANGE from a dragged corner");
+    for (const double input : { -10.0, -20.0, -23.0, -30.0, -50.0 })
+    {
+        auto kernel = with<ExpanderKernel> ({ { P::threshold, -18.0f }, { P::ratio, 5.0f }, { P::range, -29.76f }, { P::hold, 0.0f }, { P::release, 20.0f } });
+        const auto tone = sine (1000, 48000.0, 19200, (float) std::pow (10.0, input / 20));
+        run (*kernel, 48000.0, tone, tone);
+        check (std::abs (kernel->takeReadings().reduction - curve.gain (input)) < 0.05, "the gain at " + juce::String (input) + " dB");
+    }
+    for (const double rate : { 44100.0, 48000.0, 96000.0 })
+        for (const float ahead : { 0.0f, 1.0f })
+        {
+            auto kernel = with<ExpanderKernel> ({ { P::lookAhead, ahead }, { P::range, 0.0f } });
+            const auto out = impulseResponse (*kernel, rate, 0.1).first;
+            const auto delay = (size_t) kernel->latencySamples();
+            check (delay == (size_t) std::round (0.002 * rate) && out[delay] == 1.0f && peakOf (out, 0, delay) == 0.0f,
+                   "2 ms at " + juce::String (rate) + " Hz, with and without LOOK AHEAD");
+        }
+    // Open before the note with LOOK AHEAD, late without.
+    std::vector<float> note (9600, 0.0f);
+    std::fill (note.begin() + 4800, note.end(), 0.5f);
+    const auto ahead = run (*with<ExpanderKernel> ({}), 48000.0, note, note).first;
+    const auto late = run (*with<ExpanderKernel> ({ { P::lookAhead, 0.0f } }), 48000.0, note, note).first;
+    check (ahead[4896] > 0.44f && late[4896] < 0.05f, "LOOK AHEAD opens before the note");
+    // The louder channel opens both.
+    const auto loud = sine (1000, 48000.0, 9600, 0.5f), quiet = sine (700, 48000.0, 9600, 0.001f);
+    const auto both = run (*with<ExpanderKernel> ({}), 48000.0, loud, quiet).second;
+    check (std::equal (both.begin() + 2000, both.end(), quiet.begin() + 2000 - 96), "both channels get the louder one's gain, open is bit-transparent");
+    displayRoundTrip (P::list(), "MyExpander");
+    check (with<ExpanderKernel> ({})->parameter (P::ratio)->valueFromString ("1:8") == 8.0f, "RATIO parses 1:8");
+}
+
+void overDrive()
+{
+    using namespace mydaw::fx;
+    namespace P = OverDriveParameter;
+    std::cout << "MyOverDrive" << std::endl;
+    constexpr size_t latency = (size_t) OverDriveOversampler::latency;
+    bool isBounded = true, rises = true;
+    for (const float softness : { 0.0f, 0.01f, 0.5f, 1.0f })
+    {
+        const OverDriveShaper shape (0.25f, softness, 1.0f);
+        float last = -1;
+        for (int i = -2000; i <= 2000; ++i)
+        {
+            const float y = shape ((float) i / 500);
+            isBounded = isBounded && y <= 0.25f && y >= -0.0751f;
+            rises = rises && y >= last;
+            last = y;
+        }
+    }
+    check (isBounded && rises, "the clipper keeps to its ceilings and always rises");
+    for (const auto& [bits, levels] : { std::pair { 2, 3 }, { 4, 15 }, { 8, 255 } })
+    {
+        const OverDriveQuantizer quantizer (bits);
+        std::set<float> values;
+        for (int i = -2000; i <= 2000; ++i)
+            values.insert (quantizer ((float) i / 2000 * 0.25f, 0.25f));
+        check ((int) values.size() == levels && quantizer (0.0f, 0.25f) == 0.0f, juce::String (bits) + " bits");
+    }
+    for (const double frequency : { 100.0, 1000.0, 10000.0, 18000.0 })
+        for (const float mix : { 50.0f, 100.0f })
+        {
+            const auto input = sine (frequency, 48000.0, 4800, 0.1f);
+            const auto out = run (*with<OverDriveKernel> ({ { P::gain, 0.0f }, { P::threshold, 0.0f }, { P::softness, 0.0f }, { P::mix, mix } }), 48000.0, input, input).first;
+            float worst = 0;
+            for (size_t i = 1000; i < out.size(); ++i)
+                worst = std::max (worst, std::abs (out[i] - input[i - latency]));
+            check (worst < 1e-4f, "unclipped it is the delayed input at " + juce::String (frequency) + " Hz");
+        }
+    const auto input = sine (997, 48000.0, 9600, 0.8f), other = sine (1100, 48000.0, 9600, 0.4f);
+    const auto dry = run (*with<OverDriveKernel> ({ { P::mix, 0.0f }, { P::gain, 30.0f }, { P::crushOn, 1.0f } }), 48000.0, input, input).first;
+    check (std::equal (dry.begin() + (long) latency, dry.end(), input.begin()), "MIX 0 is the delayed input");
+    const auto crushed = run (*with<OverDriveKernel> ({ { P::crushOn, 1.0f }, { P::crushBits, 4.0f }, { P::crushRate, 6000.0f } }), 48000.0, input, input).first;
+    std::set<size_t> phases;
+    for (size_t i = 1001; i < crushed.size(); ++i)
+        if (std::abs (crushed[i] - crushed[i - 1]) > 1e-4f)
+            phases.insert (i % 8);
+    check (phases.size() == 1, "RATE 6 kHz holds 8 samples");
+    const auto stereo = run (*with<OverDriveKernel> ({ { P::asymmetry, 40.0f }, { P::tone, 6000.0f }, { P::lowCut, 90.0f } }), 48000.0, input, other);
+    const auto alone = run (*with<OverDriveKernel> ({ { P::asymmetry, 40.0f }, { P::tone, 6000.0f }, { P::lowCut, 90.0f } }), 48000.0, other, other);
+    check (stereo.second == alone.first, "the channels are independent");
+    const auto low = sine (100, 48000.0, 9600, 0.2f);
+    auto kernel = with<OverDriveKernel> ({ { P::gain, 0.0f } });
+    run (*kernel, 48000.0, low, low);
+    for (const auto& [address, value] : { std::pair { (int) P::gain, 12.0f }, { (int) P::threshold, -18.0f }, { (int) P::softness, 0.0f },
+                                          { (int) P::asymmetry, 80.0f }, { (int) P::asymmetry, 0.0f }, { (int) P::lowCut, 300.0f },
+                                          { (int) P::lowCut, 20.0f }, { (int) P::tone, 1000.0f }, { (int) P::tone, 20000.0f },
+                                          { (int) P::mix, 0.0f }, { (int) P::mix, 100.0f } })
+    {
+        kernel->applyParameter (address, value);
+        check (largestStep (more (*kernel, low, low).first) < 0.02f, "no click at " + kernel->parameter (address)->identifier);
+    }
+    displayRoundTrip (P::list(), "MyOverDrive");
+    check (kernel->parameter (P::crushRate)->valueFromString ("8") == 8000.0f && kernel->parameter (P::lowCut)->valueFromString ("80") == 80.0f
+               && kernel->parameter (P::softness)->displayString (0.0f) == "HARD", "RATE in kHz, LOW CUT in Hz");
+}
+
+void ambient()
+{
+    using namespace mydaw::fx;
+    namespace P = AmbientParameter;
+    std::cout << "MyAmbient" << std::endl;
+    const auto input = sine (500, 48000.0, 9600, 0.3f), other = sine (900, 48000.0, 9600, 0.2f);
+    const auto off = run (*with<AmbientKernel> ({ { P::room, -40.0f } }), 48000.0, input, other);
+    check (off.first == input && off.second == other, "ROOM off is bit-transparent");
+    for (int type = 0; type < ambientTypeCount; ++type)
+    {
+        const juce::String name = AmbientParameter::list().front().displayString ((float) type);
+        const auto mixed = impulseResponse (*with<AmbientKernel> ({ { P::type, (float) type }, { P::size, 0.0f }, { P::mic, 100.0f }, { P::room, 0.0f } }), 48000.0, 0.1);
+        check (mixed.first[0] == 1.0f && peakOf (mixed.first, 1, 144) == 0.0f && peakOf (mixed.first, 144, 4800) > 0.01f,
+               name + ": the dry sound is untouched, nothing within 3 ms");
+        auto kernel = with<AmbientKernel> ({ { P::type, (float) type }, { P::size, 100.0f }, { P::roomOnly, 1.0f }, { P::room, 0.0f }, { P::lowCut, 20.0f } });
+        const auto response = impulseResponse (*kernel, 48000.0, 0.1);
+        const AmbientRoom room (kernel->roomSettings(), 48000.0);
+        for (int side = 0; side < 2; ++side)
+        {
+            const auto& samples = side == 0 ? response.first : response.second;
+            double first = 1;
+            for (int i = 0; i < room.character.taps; ++i)
+                first = std::min (first, room.tap (side, i).time);
+            const auto begin = std::find_if (samples.begin(), samples.end(), [] (float x) { return std::abs (x) > 1e-7f; });
+            check (std::abs ((double) (begin - samples.begin()) / 48000 - first) < 1e-4, name + ": the first reflection comes when the graph shows it");
+        }
+        // After twice the tail there is exactly nothing, and no work.
+        std::vector<float> burst (9600 + (size_t) (48000 * (kernel->tailTime() * 2 + 0.3)), 0.0f);
+        std::copy (input.begin(), input.end(), burst.begin());
+        const auto tail = run (*kernel, 48000.0, burst, burst).first;
+        check (allFinite (tail) && peakOf (tail, tail.size() - 4800, tail.size()) == 0.0f && kernel->isRoomEmpty(), name + ": silent after the tail");
+    }
+    // Changes while it sounds.
+    auto kernel = with<AmbientKernel> ({ { P::room, 0.0f } });
+    const auto low = sine (100, 48000.0, 9600, 0.2f);
+    run (*kernel, 48000.0, low, low);
+    for (const auto& [address, value] : { std::pair { (int) P::size, 100.0f }, { (int) P::type, 3.0f }, { (int) P::mic, 100.0f }, { (int) P::tone, 100.0f },
+                                          { (int) P::width, 0.0f }, { (int) P::roomOnly, 1.0f }, { (int) P::room, -40.0f }, { (int) P::room, 0.0f } })
+    {
+        kernel->applyParameter (address, value);
+        check (largestStep (more (*kernel, low, low).first) < 0.02f, "no click at " + kernel->parameter (address)->identifier);
+    }
+    check (kernel->latencySamples() == 0, "no latency");
+    displayRoundTrip (P::list(), "MyAmbient");
+}
+
 void maximizer()
 {
     using namespace mydaw::fx;
@@ -447,8 +691,12 @@ int runBuiltInTests (const juce::Array<juce::File>& files)
     delay();
     chorusPan();
     channelStrip();
+    channelStripStereo();
     maximizer();
     deEsser();
+    expander();
+    overDrive();
+    ambient();
     tuner();
     return failures;
 }

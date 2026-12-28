@@ -16,12 +16,16 @@
 // drag plug-ins; the OUTPUT box always says MASTER (destinations come in
 // phase 7).
 //
+// The bar-graph button beside M and S (beside "STEREO OUT" on the master)
+// opens the channel meter of that strip (ChannelMeterWindow.h).
+//
 // The title row's second tab shows the piano roll in place of the strips.
 
 #pragma once
 
 #include "../Audio/AudioEngine.h"
 #include "../Models/ProjectState.h"
+#include "ChannelMeterWindow.h"
 #include "MixerControls.h"
 #include "PianoRollView.h"
 #include "Theme.h"
@@ -49,7 +53,7 @@ public:
     /** Resize bar, title row, the two section dividers, the group bar and the scroll bar. */
     static constexpr int chromeHeight = resizeBarHeight + titleHeight + 2 * dividerHeight + groupLineWidth + scrollBarHeight;
 
-    explicit MixerView (ProjectState& state);
+    MixerView (ProjectState& state, ChannelMeterHost& channelMeter);
     ~MixerView() override;
 
     /** The height the mixer wants (folded: just its title row). */
@@ -70,6 +74,7 @@ public:
 
 private:
     class PluginList;
+    class MeterButton;
     class Strip;
     class TrackStrip;
     class FXStrip;
@@ -86,6 +91,7 @@ private:
     };
 
     ProjectState& projectState;
+    ChannelMeterHost& channelMeter;
     double mixerHeight = 460.0, pluginSectionHeight = 110.0, sendSectionHeight = 80.0;
     bool collapsed = false;
 

@@ -2237,12 +2237,18 @@ private:
         // Keys of the clip commands, unless a range is selected (then the same key acts on the range).
         const bool range = state.timeSelection().has_value();
 
+        // The numbers shown on the clips.
+        const auto spans = ClipLayering::spans (state.track (trackID)->clips);
+        const auto numbers = ClipLayering::layerNumbers (spans);
+        const auto numbered = numbers.find (clipID);
+        const auto number = numbered != numbers.end() ? "[" + juce::String (numbered->second) + "] " : juce::String();
+
         if (isMulti)
             menu.addItem (item (trFormat ("%lld Clips", { n }), false, nullptr));
         else if (missing)
-            menu.addItem (item (file.getFileName(), false, nullptr));
+            menu.addItem (item (number + file.getFileName(), false, nullptr));
         else
-            menu.addItem (item (fileDescription (file), true, [file] { file.revealToUser(); }));
+            menu.addItem (item (number + fileDescription (file), true, [file] { file.revealToUser(); }));
 
         if (! isMissingOnly)
         {
@@ -2284,14 +2290,13 @@ private:
             menu.addItem (item (isMulti ? trFormat ("Bring These Clips to Top (%lld)", { n }) : tr ("Bring This Clip to Top"),
                                 ! isRecording && state.canBringMenuTargetsToTop (trackID, clipID),
                                 [s, trackID, clipID] { s->bringMenuTargetsToTop (trackID, clipID); }));
-            const auto spans = ClipLayering::spans (state.track (trackID)->clips);
             std::vector<HiddenItem> hidden;
             for (const auto& hiddenID : ClipLayering::hiddenClips (spans, clipID))
             {
                 const auto* h = state.clip (trackID, hiddenID);
                 hidden.push_back ({ hiddenID, clipFile (*h).getFileName(), control::Units::ticksOfSeconds (h->startTime, state) });
             }
-            addHiddenClipItems (menu, hidden, ClipLayering::layerNumbers (spans),
+            addHiddenClipItems (menu, hidden, numbers,
                                 [s, trackID] (const juce::String& hiddenID) { s->bringHiddenClipToTop (trackID, hiddenID); });
             menu.addSeparator();
         }
@@ -2619,7 +2624,8 @@ ArrangerView::ArrangerView (ProjectState& state) : projectState (state)
         bar->setColour (juce::ScrollBar::trackColourId, juce::Colours::transparentBlack);
         addAndMakeVisible (*bar);
     }
-    horizontalBar.setColour (juce::ScrollBar::thumbColourId, cyan.withAlpha (0.8f));
+    horizontalBar.setColour (juce::ScrollBar::thumbColourId, scrollThumb);
+    horizontalBar.setAutoHide (true);   // no thumb when everything shows
 
     projectState.addChangeListener (this);
     projectState.engine().addListener (this);

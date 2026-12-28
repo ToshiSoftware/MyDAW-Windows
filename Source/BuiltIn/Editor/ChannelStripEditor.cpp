@@ -446,7 +446,7 @@ class ChannelStripEditor : public Editor
 {
 public:
     explicit ChannelStripEditor (BuiltInProcessor& p)
-        : Editor (p, 300, 464), strip (static_cast<fx::ChannelStripKernel&> (kernel)), channelLabel (*this),
+        : Editor (p, 300, 494), strip (static_cast<fx::ChannelStripKernel&> (kernel)), channelLabel (*this),
           inputRow ("IN", input, false, [this] { input.maximum = 0; }),
           outputRow ("OUT", output, false, [this] { output.maximum = 0; }),
           eqSection (*this, CSP::eqOn, "EQ", "4-BAND EQ"), compSection (*this, CSP::compOn, "COMP", "COMPRESSOR"),
@@ -552,6 +552,33 @@ public:
         toggle (autoMakeup, CSP::compAutoMakeup, "Adds the makeup gain the threshold and ratio take away");
         toggle (link, CSP::compLink, "One gain reduction for both channels, from the louder");
 
+        // Stereo.
+        auto stereoToggle = [this] (LitButton& b, int address, juce::Colour tint, const juce::String& tip)
+        {
+            styleButton (b, tint);
+            b.title = parameter (address).displayName;
+            b.isOn = [this, address] { return value (address) >= 0.5f; };
+            b.onClick = [this, address] { set (address, value (address) >= 0.5f ? 0.0f : 1.0f); };
+            b.setTooltip (tip);
+            addAndMakeVisible (b);
+        };
+        const auto swapName = parameter (CSP::swap).displayName;
+        stereoToggle (phaseLeft, CSP::phaseLeft, Colours::reduction, "Invert the left channel's phase (before " + swapName + ")");
+        stereoToggle (phaseRight, CSP::phaseRight, Colours::reduction, "Invert the right channel's phase (before " + swapName + ")");
+        stereoToggle (swapSides, CSP::swap, Colours::compCurve, "Swap left and right");
+        widthFader.fraction = [this] { return Taper::fraction (parameter (CSP::width), value (CSP::width)); };
+        widthFader.onChange = [this] (double f) { set (CSP::width, Taper::value (parameter (CSP::width), f)); };
+        widthFader.onReset = [this] { reset (CSP::width); };
+        widthFader.detent = 0.5;
+        widthFader.setTooltip ("0 % mono, 100 % as recorded, 200 % wider; Alt-click or double-click for 100 %");
+        widthValue.onCommit = [this] (const juce::String& text)
+        {
+            if (auto typed = parameter (CSP::width).valueFromString (text))
+                set (CSP::width, *typed);
+        };
+        addAndMakeVisible (widthFader);
+        addAndMakeVisible (widthValue);
+
         // Output.
         gainFader.fraction = [this] { return Taper::fraction (parameter (CSP::outputGain), value (CSP::outputGain)); };
         gainFader.onChange = [this] (double f)
@@ -639,6 +666,11 @@ public:
         g.drawText ("MyChannelStrip", header, juce::Justification::centredLeft, false);
         g.setColour (Palette::heading);
         g.setFont (font (8.0f));
+        drawStrip (g, stereoRow.toFloat());
+        g.setColour (Palette::heading);
+        g.drawText ("WIDTH", stereoRow.withTrimmedLeft (108).withWidth (34), juce::Justification::centredLeft, false);
+        fillWell (g, widthValue.getBounds().toFloat());
+        g.setColour (Palette::heading);
         g.drawText ("GAIN", outputRow_.withWidth (MeterRow::labelWidth), juce::Justification::centredLeft, false);
         fillWell (g, gainValue.getBounds().toFloat());
     }
@@ -666,6 +698,20 @@ public:
             compArea();
             area.removeFromTop (4);
             eqArea();
+        }
+        area.removeFromTop (4);
+        stereoRow = area.removeFromTop (26);
+        {
+            auto row = stereoRow.reduced (4, 5);
+            phaseLeft.setBounds (row.removeFromLeft (28));
+            row.removeFromLeft (4);
+            phaseRight.setBounds (row.removeFromLeft (28));
+            row.removeFromLeft (4);
+            swapSides.setBounds (row.removeFromLeft (32));
+            row.removeFromLeft (8 + 28 + 4);
+            widthValue.setBounds (row.removeFromRight (40).withSizeKeepingCentre (40, 14));
+            row.removeFromRight (4);
+            widthFader.setBounds (row);
         }
         area.removeFromTop (4);
         outputRow_ = area.removeFromTop (18);
@@ -787,12 +833,19 @@ private:
     LitButton autoMakeup, link;
     HorizontalFader gainFader;
     EditableValue gainValue;
-    juce::Rectangle<int> header, outputRow_;
+    LitButton phaseLeft, phaseRight, swapSides;
+    HorizontalFader widthFader;
+    EditableValue widthValue;
+    juce::Rectangle<int> header, stereoRow, outputRow_;
     std::optional<bool> shownEQFirst;
 
     bool isEQFirst() const { return value (CSP::order) < 0.5f; }
 
-    void refreshGain() { gainValue.show (parameter (CSP::outputGain).displayString (value (CSP::outputGain)) + " dB"); }
+    void refreshGain()
+    {
+        gainValue.show (parameter (CSP::outputGain).displayString (value (CSP::outputGain)) + " dB");
+        widthValue.show (parameter (CSP::width).displayString (value (CSP::width)));
+    }
 
     void layoutEQ()
     {

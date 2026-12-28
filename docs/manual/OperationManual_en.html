@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>MyDAW for Windows Operation Manual v4.0</title>
+<title>MyDAW for Windows Operation Manual v5.3</title>
 <!-- MyDAW for Windows — Copyright (C) 2026 ToshiSoftware. SPDX-License-Identifier: AGPL-3.0-only -->
 <!-- The Windows edition of the Mac version's docs/manual/OperationManual_en.html. scripts/make-manual.ps1 makes the PDF. -->
 <style>
@@ -32,6 +32,7 @@ table { width: 100%; border-collapse: collapse; margin: 8px 0 14px; page-break-i
 th, td { border: 1px solid #c9d2d7; padding: 5px 8px; text-align: left; vertical-align: top; font-size: 10pt; }
 th { background: #e9f0f3; }
 td.n { width: 34px; text-align: center; font-weight: 700; color: #fff; background: #e98225; }
+h4 { margin: 16px 0 6px; font-size: 11pt; color: #1b3a4b; page-break-after: avoid; }
 figure { margin: 10px 0 14px; text-align: center; page-break-inside: avoid; }
 figure img { max-width: 100%; }
 figure.shot img { border-radius: 4px; }
@@ -43,6 +44,8 @@ ol.steps > li { counter-increment: s; position: relative; padding-left: 34px; ma
 ol.steps > li::before { content: counter(s); position: absolute; left: 0; top: 1px; width: 22px; height: 22px; border-radius: 50%; background: #123b52; color: #fff; font-weight: 700; font-size: 10pt; text-align: center; line-height: 22px; }
 pre { background: #f3f5f7; padding: 8px 12px; border-radius: 4px; font-size: 9.5pt; }
 .small { color: #66757d; font-size: 9pt; }
+  tr { break-inside: avoid; page-break-inside: avoid; }
+  tr:has(th) { break-after: avoid; page-break-after: avoid; }
 </style>
 </head>
 <body>
@@ -50,7 +53,7 @@ pre { background: #f3f5f7; padding: 8px 12px; border-radius: 4px; font-size: 9.5
 <div class="cover">
   <h1>MyDAW for Windows Operation Manual</h1>
   <div class="sub">From your first recording to editing, mixing and exporting</div>
-  <div><span class="ver">Version 5.2</span></div>
+  <div><span class="ver">Version 5.3</span></div>
   <div class="box">
     MyDAW is software (a DAW) for recording sound from a microphone or audio interface and for playing back, editing and mixing many tracks together. This manual describes the Windows version. Projects are shared with the Mac version: a project made on either one opens on the other.<br>
     This manual follows the order in which you actually work, so that even first-time DAW users will not get lost. Start by reading chapters 2 to 5 in order while you record your first song.<br>
@@ -96,7 +99,7 @@ pre { background: #f3f5f7; padding: 8px 12px; border-radius: 4px; font-size: 9.5
 <li><b>Tune</b> your guitar before recording with the built-in tuner.</li>
 <li><b>Mix</b> with faders, pan, mute, solo and meters.</li>
 <li><b>MIDI</b>: play and record from a MIDI keyboard or import MIDI files to sound software instruments (VST3 instruments); edit notes in the piano roll, quantize them and adjust velocities (chapter 12).</li>
-<li><b>Use effects</b>: VST3 plug-ins such as compressors, EQs, reverbs and amp simulators. Six effects, such as a reverb and a delay, and a tuner are built into MyDAW (chapter 11).</li>
+<li><b>Use effects</b>: VST3 plug-ins such as compressors, EQs, reverbs and amp simulators. Nine effects, such as a reverb and a delay, and a tuner are built into MyDAW (chapter 11).</li>
 <li><b>Export</b> the finished mix as one WAV or MP3 file.</li>
 <li><b>Operate with AI</b>: ask Claude in the built-in chat and it edits tracks and clips, changes the tempo, exports and more in MyDAW (chapter 18).</li>
 <li><b>Audio drivers</b>: ASIO and Windows Audio (WASAPI). If your audio interface has an ASIO driver, ASIO records with less delay (latency) (chapter 17).</li>
@@ -147,13 +150,13 @@ pre { background: #f3f5f7; padding: 8px 12px; border-radius: 4px; font-size: 9.5
 <table>
 <tr><td class="n">1</td><td><b>Transport bar</b>: buttons for play, record, save and so on, plus time and tempo displays.</td></tr>
 <tr><td class="n">2</td><td><b>Track headers</b>: track name, record arm, mute/solo, input selection and more.</td></tr>
-<tr><td class="n">3</td><td><b>Ruler</b>: time (or bars and beats). Click it to move the playback position there.</td></tr>
+<tr><td class="n">3</td><td><b>Ruler</b>: time (or bars and beats). Click it to move the playback position there. Click the time display in the transport bar to change the scale.</td></tr>
 <tr><td class="n">4</td><td><b>Track lanes</b>: where your recordings (clips) appear as waveforms.</td></tr>
 <tr><td class="n">5</td><td><b>Playhead (line and ●)</b>: the current playback / recording position. Orange when stopped, green while playing, red while recording (green while waiting for a punch-in). While the transport runs, the ● bounces on every beat.</td></tr>
-<tr><td class="n">6</td><td><b>Mixer</b>: volume, pan and effects for every track. Drag its top edge to change its height (at least 220 pixels always stay between the send/fader divider and the bottom edge). The ▼ on its bar folds it away (chapter 9). The <b>Mixer</b> / <b>Piano Roll</b> tabs on its bar switch to the piano roll for editing MIDI (chapter 12).</td></tr>
+<tr><td class="n">6</td><td><b>Mixer</b>: volume, pan and effects for every track. Drag its top edge to change its height (at least 240 pixels always stay between the send/fader divider and the bottom edge). The ▼ on its bar folds it away (chapter 9). The <b>Mixer</b> / <b>Piano Roll</b> tabs on its bar switch to the piano roll for editing MIDI (chapter 12).</td></tr>
 <tr><td class="n">7</td><td><b>Status bar</b>: the audio device in use, MIDI devices and CPU (audio processing load).</td></tr>
 <tr><td class="n">8</td><td><b>Punch range</b>: the part re-recorded with punch-in (chapter 7).</td></tr>
-<tr><td class="n">9</td><td><b>Menu bar</b>: <b>File</b> (new, open, save, import, export, settings, exit and more), <b>Edit</b> (undo, cut, copy and more), <b>Help</b> (this manual, version information).</td></tr>
+<tr><td class="n">9</td><td><b>Menu bar</b>: <b>File</b> (new, open, save, import, export, settings, exit and more), <b>Edit</b> (undo, cut, copy and more), <b>Help</b> (this manual, update check, version information).</td></tr>
 </table>
 <p>The bar at the very top of the window, where the close button is, shows “MyDAW - ” followed by the open project's name (the file name without <code>.mydaw</code>).</p>
 
@@ -168,7 +171,7 @@ pre { background: #f3f5f7; padding: 8px 12px; border-radius: 4px; font-size: 9.5
 
 <h3>Transport bar</h3>
 <figure class="shot"><img src="images/transport.png" alt="Transport bar (left part)"><img src="images/transport2.png" alt="Transport bar (right part)" style="width:58%; margin-top:6px"><figcaption>Figure 3-2 Transport bar (top: left part, bottom: right part; hover over a button to see its name)</figcaption></figure>
-<table>
+<table style="break-inside:auto;page-break-inside:auto">
 <tr><th>No.</th><th>Button</th><th>What it does</th></tr>
 <tr><td class="n">1</td><td>Settings</td><td>Opens Settings (audio devices, language and more; chapter 17).</td></tr>
 <tr><td class="n">2</td><td>Undo</td><td>Undoes the last clip edit (<span class="key">Ctrl+Z</span>).</td></tr>
@@ -185,16 +188,15 @@ pre { background: #f3f5f7; padding: 8px 12px; border-radius: 4px; font-size: 9.5
 <tr><td class="n">13</td><td>Open</td><td>Opens a project (<span class="key">Ctrl+O</span>).</td></tr>
 <tr><td class="n">14</td><td>Snap</td><td>Makes clip moves and trims snap to beats.</td></tr>
 <tr><td class="n">15</td><td>Auto-scroll</td><td>Turns on/off the view following the playhead while playing or recording (orange when on). When off, the view stays put even if the playhead leaves the screen.</td></tr>
-<tr><td class="n">16</td><td>Displays</td><td>TIME (position), TEMPO (type the BPM), METER (time signature, chapter 13), FORMAT (recording format and sample rate).</td></tr>
+<tr><td class="n">16</td><td>Displays</td><td>TIME (position; <b>click it to switch between beats and time</b>, which changes the ruler too), TEMPO (type the BPM), METER (time signature, chapter 13), FORMAT (recording format and sample rate).</td></tr>
 <tr><td class="n">17</td><td>View scaling</td><td>Horizontal zoom, track height, waveform height (chapter 14). In a narrow window the sliders get shorter; narrower still, the waveform, track height and horizontal zoom sliders are hidden in that order, then the format, the meter and others. Widen the window to bring them back.</td></tr>
-<tr><td class="n">18</td><td>Ruler mode</td><td>Switches the ruler between time and bars/beats.</td></tr>
-<tr><td class="n">19</td><td>AI lamp</td><td>Shown left of the ruler mode button only while External Control is on; lights when a command from AI arrives. Click it to see the recent commands (chapter 18).</td></tr>
-<tr><td class="n">20</td><td>Chat</td><td>The rightmost button. Opens or closes the chat with Claude (<span class="key">Ctrl+Shift+C</span>; chapter 18). A small green dot shows while Claude is replying.</td></tr>
+<tr><td class="n">18</td><td>AI lamp</td><td>Shown only while External Control is on; lights when a command from AI arrives. Click it to see the recent commands (chapter 18).</td></tr>
+<tr><td class="n">19</td><td>Chat</td><td>Opens or closes the chat with Claude (<span class="key">Ctrl+Shift+C</span>; chapter 18). A small green dot shows while Claude is replying.</td></tr>
 </table>
 
 <h3>Track header</h3>
 <figure class="shot"><img src="images/track-header.png" alt="Track header" style="width:80%"><figcaption>Figure 3-3 Track header</figcaption></figure>
-<table>
+<table style="break-inside:auto;page-break-inside:auto">
 <tr><td class="n">1</td><td><b>Colour bar</b>: click to open a colour palette and change the track colour; “Custom…” lets you pick any colour.</td></tr>
 <tr><td class="n">2</td><td><b>Track name</b>: double-click to rename. The current track's name is shown black on white.</td></tr>
 <tr><td class="n">3</td><td><b>Mono / Stereo</b>: the track's channel count. Can be switched even on a track that already has recordings. While recording, it is locked (greyed out) on record-armed (R) tracks only. The recording files are not changed: on a mono track, stereo clips play with L and R summed at half level each; on a stereo track, mono clips play on both L and R. Switching back restores the original sound.</td></tr>
@@ -204,8 +206,9 @@ pre { background: #f3f5f7; padding: 8px 12px; border-radius: 4px; font-size: 9.5
 <tr><td class="n">7</td><td><b>Meter</b>: input level while armed, output level otherwise.</td></tr>
 <tr><td class="n">8</td><td><b>Height</b>: drag the bottom edge to change the track height. Making it lower hides the meter first, then the buttons; it can shrink until only the track name shows.</td></tr>
 <tr><td class="n">9</td><td><b>TAKE</b>: turns on takes, for recording several versions on one track. It cannot be turned off again (see “Using takes” in chapter 7).</td></tr>
+<tr><td class="n">10</td><td><b>A</b>: shows the volume automation (a line that changes the volume during the song; chapter 9). The number to its right is the volume at the playhead.</td></tr>
 </table>
-<p>To add a track, click the <span class="btn">+</span> button above the track headers and choose <b>Add Audio Track</b>. The track is added below the selected track (the current track). For <b>Add Folder</b> in the same menu, see "Grouping tracks in folders" below; for <b>Add Chord Track</b>, see "Chord track" in chapter 13.</p>
+<p>To add a track, click the <span class="btn">+</span> button above the track headers and choose <b>Add Audio Track</b>. The track is added below the selected track (the current track). For <b>Add Instrument Track</b> in the same menu, see chapter 12. For <b>Add Folder</b> in the same menu, see "Grouping tracks in folders" below; for <b>Add Chord Track</b>, see "Chord track" in chapter 13.</p>
 <h3>Changing the track order</h3>
 <p>Grab a free spot on a track header (around the track name or the meter) and drag it up or down. While you drag, the track follows the mouse and a white line shows where it will land. Release the mouse to drop it there.</p>
 <p>The mixer channels follow the same order (they cannot be reordered in the mixer itself). A drag cannot start on a button, a menu or the bottom edge (height). Reordering tracks cannot be undone with <span class="key">Ctrl+Z</span>.</p>
@@ -234,6 +237,7 @@ pre { background: #f3f5f7; padding: 8px 12px; border-radius: 4px; font-size: 9.5
 <table>
 <tr><th>Item</th><th>What it does</th></tr>
 <tr><td>Add Audio Track</td><td>Adds a track above the clicked track (inside the same folder for a track in a folder). For a folder, adds the track as the folder's first.</td></tr>
+<tr><td>Add Instrument Track</td><td>Choose an instrument to add an instrument track (chapter 12). It is placed in the same way as Add Audio Track.</td></tr>
 <tr><td>Add Folder</td><td>Adds a folder above the clicked track or folder. Not shown for a track inside a folder.</td></tr>
 <tr><td>Duplicate Track</td><td>Shown for a track. Adds a copy right below it with the same settings: clips, mixer state (volume, pan, M/S, sends) and plug-ins with their settings. A number is added to the name (“Guitar” → “Guitar 2”, “Guitar 2” → “Guitar 3”; the next free number if that name exists). The copy becomes the current track. Recording files are not copied; the copy uses the same files.</td></tr>
 <tr><td>Duplicate Folder</td><td>Shown for a folder. Copies the folder and its tracks and adds them below the folder's last track. Names follow the same rule as Duplicate Track.</td></tr>
@@ -265,7 +269,7 @@ pre { background: #f3f5f7; padding: 8px 12px; border-radius: 4px; font-size: 9.5
 <tr><td>Hear only some tracks</td><td><span class="key">S</span> (solo) on those tracks</td></tr>
 <tr><td>Silence some tracks</td><td><span class="key">M</span> (mute) on those tracks</td></tr>
 </table>
-<p>When the playhead reaches the right edge during playback, the view scrolls on automatically (turn this on or off with the Auto-scroll button in the transport bar). When stopped, drag the knob (●) of the scroll bar below the lanes to move around freely (clicking elsewhere on the bar does nothing).</p>
+<p>When the playhead reaches the right edge during playback, the view scrolls on automatically (turn this on or off with the Auto-scroll button in the transport bar). When stopped, drag the scroll bar below the lanes to move around freely. The position and length of its bar show which part of the song is in view. Click the empty space beside the bar to move by about one screen.</p>
 
 <h2 class="chapter" id="ch6">6. Editing clips</h2>
 <p>One recording is called a <b>clip</b>. Editing never changes the original recording file (non-destructive editing), so feel free to experiment.</p>
@@ -333,7 +337,7 @@ pre { background: #f3f5f7; padding: 8px 12px; border-radius: 4px; font-size: 9.5
 <h3>Right-click menu</h3>
 <p>Right-clicking a clip that is not selected selects it. Right-clicking a selected clip keeps the selection, and the menu commands apply to <b>all selected clips</b> (with several, the items show the count, such as “(3)”). Right-clicking inside a selected range keeps the range and shows the range menu.</p>
 <ul>
-<li><b>File name</b>: the top of the menu shows the name of the clip's audio file, followed by its channels, bit depth, sample rate and size (for example <code>Bass_001.wav, mono 24bit 44.1kHz 7.8MB</code>). Choose it to show the file in File Explorer (with several clips selected it shows the count, such as “3 Clips”). New recordings are named “<i>track name</i>_<i>number</i>.wav”, the number going up by one with each take.</li>
+<li><b>File name</b>: the top of the menu shows the clip's layer number (the one at its top left, chapter 7) and the name of its audio file, followed by its channels, bit depth, sample rate and size (for example <code>[2] Bass_001.wav, mono 24bit 44.1kHz 7.8MB</code>). Choose it to show the file in File Explorer (with several clips selected it shows the count, such as “3 Clips”). New recordings are named “<i>track name</i>_<i>number</i>.wav”, the number going up by one with each take.</li>
 <li><b>Cut / Copy / Paste at Playhead</b>: cut, copy, and paste at the playhead.</li>
 <li><b>Delete Range / Crop to Range / Split at Range Edges</b>: shown only while a range is selected.</li>
 <li><b>Normalize</b>: sets the clip's gain so its loudest sample reaches 0 dBFS (the 24-bit maximum). The whole recording is measured, including parts hidden by trimming. The audio file is not changed (the gain limit is +36 dB).</li>
@@ -351,7 +355,7 @@ pre { background: #f3f5f7; padding: 8px 12px; border-radius: 4px; font-size: 9.5
 <h3>Snap</h3>
 <p>With Snap on (figure 3-2, item 14), clip moves, trims, range selections, moving the playhead by clicking the ruler, and moving the song start / end flags snap to whole beats. Turn it off for fine positioning.</p>
 <h3>Undo and redo</h3>
-<p>Moves, trims, fade lengths and shapes, gain, delete, split, duplicate, range edits, cut and paste, normalize, reverse, recordings and WAV imports can be undone with <span class="key">Ctrl+Z</span> and redone with <span class="key">Ctrl+Shift+Z</span> (while stopped). Undoing a recording or an import removes the clip; the file stays in the Recordings folder.</p>
+<p>Moves, trims, fade lengths and shapes, gain, delete, split, duplicate, range edits, cut and paste, normalize, reverse, strip silence, changes of the layer order, recordings and WAV imports can be undone with <span class="key">Ctrl+Z</span> and redone with <span class="key">Ctrl+Shift+Z</span> (while stopped). Undoing a recording or an import removes the clip; the file stays in the Recordings folder.</p>
 
 <h2 class="chapter" id="ch7">7. Punch-in recording and layered takes</h2>
 <p>Use this when a take is almost perfect except for a few bars: re-record only that part.</p>
@@ -391,7 +395,7 @@ pre { background: #f3f5f7; padding: 8px 12px; border-radius: 4px; font-size: 9.5
 
 <h4>The takes on screen</h4>
 <figure><img src="images/takes-screen.svg" alt="Takes on screen"><figcaption>Figure 7-3 A track with its takes below it</figcaption></figure>
-<table>
+<table style="break-inside:auto;page-break-inside:auto">
 <tr><td class="n">1</td><td><b>TAKE</b>: turn it on and takes appear below the track.</td></tr>
 <tr><td class="n">2</td><td><b>▼ / ▶</b>: hides or shows the takes. Hiding them turns their S off.</td></tr>
 <tr><td class="n">3</td><td><b>＋</b>: adds a take (up to 99).</td></tr>
@@ -427,6 +431,7 @@ pre { background: #f3f5f7; padding: 8px 12px; border-radius: 4px; font-size: 9.5
 <ul>
 <li>A copied clip is separate from the take: editing it does not change the take.</li>
 <li>If you changed the volume or fades in the take, the result is copied. Silence in the range is copied too, and the new clip lies on top of the clips already on the track.</li>
+<li>You can also add and delete takes by right-clicking a take’s header.</li>
 <li>You can also drag clips up or down to another take or track. While you hold <span class="key">Shift</span>, their time does not change.</li>
 </ul>
 <div class="note"><b>TAKE cannot be turned off again</b>Turning it on cannot be reversed, and it clears the undo (<span class="key">Ctrl+Z</span>) history. To keep the track as it was, duplicate it or save the project under another name first.</div>
@@ -446,9 +451,9 @@ pre { background: #f3f5f7; padding: 8px 12px; border-radius: 4px; font-size: 9.5
 <div class="warn"><b>Feedback</b>With a microphone and speakers you may get feedback (a loud squeal). Use headphones.</div>
 
 <h2 class="chapter" id="ch9">9. Using the mixer</h2>
-<p>The mixer at the bottom sets each track's level, left–right position (pan) and effects. Tracks come first (in the same order as the track headers), then FX channels, with MASTER (the overall output) at the right. When the channels do not fit, drag the knob (●) of the scroll bar below them to move sideways (as in the track view, clicking elsewhere on the bar does nothing).</p>
-<figure class="shot"><img src="images/mixer-strip.png" alt="Mixer channel strip" style="width:30%"><figcaption>Figure 9-1 One mixer channel (strip)</figcaption></figure>
-<table>
+<p>The mixer at the bottom sets each track's level, left–right position (pan) and effects. Tracks come first (in the same order as the track headers), then buses and FX channels, with MASTER (the overall output) at the right. When the channels do not fit, drag the scroll bar below them to move sideways (it works as in the track view).</p>
+<figure class="shot"><img src="images/mixer-strip.png" alt="Mixer channel strip" style="width:34%"><figcaption>Figure 9-1 One mixer channel (strip)</figcaption></figure>
+<table style="break-inside:auto;page-break-inside:auto">
 <tr><td class="n">1</td><td><b>INSERT (plug-in list)</b>: green dot turns a plug-in on/off, click the name to open its window, drag to reorder (drag to another channel to copy), ✕ removes it.</td></tr>
 <tr><td class="n">2</td><td><b>+</b>: adds a plug-in.</td></tr>
 <tr><td class="n">3</td><td><b>Section divider</b>: drag up or down to change the height of the INSERT, SEND and control sections (all channels together).</td></tr>
@@ -460,6 +465,7 @@ pre { background: #f3f5f7; padding: 8px 12px; border-radius: 4px; font-size: 9.5
 <tr><td class="n">9</td><td><b>Meters (L / R)</b>: level of each side. Green → yellow (from -12 dB) → red (from -6 dB). The white line shows the recent peak.</td></tr>
 <tr><td class="n">10</td><td><b>Name</b>: click to select the track (clicking anywhere on the channel outside its controls does too). Double-click an FX channel's name to rename it. The current track's name is shown black on white.</td></tr>
 <tr><td class="n">11</td><td><b>Output destination</b>: where the channel's sound goes (MASTER or a bus; see “Output destinations and buses” below).</td></tr>
+<tr><td class="n">12</td><td><b>Meter button</b>: opens a large meter and spectrum of the channel (see “Channel meter” below). On MASTER it is to the right of “STEREO OUT”.</td></tr>
 </table>
 <h3>Operating several channels together</h3>
 <p>Other tracks' channels can be operated together with the current track.</p>
@@ -485,6 +491,23 @@ pre { background: #f3f5f7; padding: 8px 12px; border-radius: 4px; font-size: 9.5
 <li>Right-click in the mixer: <b>Add FX</b> adds an FX channel.</li>
 <li>Right-click an FX channel strip: <b>Remove (channel name)</b> removes that FX channel.</li>
 </ul>
+<h3>Channel meter</h3>
+<p>Shows how loud one channel is, and how its sound is spread from low to high (the spectrum), in a large window.</p>
+<figure><img src="images/channel-meter.png" alt="Channel meter" style="width:88%"><figcaption>Figure 9-2　Channel meter (IN showing the peak, OUT the loudness)</figcaption></figure>
+<ol class="steps">
+<li>Press the <b>meter button</b> of a mixer channel (figure 9-1, item 12).</li>
+<li>Press another channel's meter button to switch to that channel. Press the same button again, or the window's close button, to close it.</li>
+</ol>
+<table>
+<tr><th>Place</th><th>What it does</th></tr>
+<tr><td><b>IN</b> (left)</td><td>Level of the sound coming into the channel. It is taken before the fader and the plug-ins, so lowering the fader does not change it.</td></tr>
+<tr><td><b>OUT</b> (right)</td><td>Level of the sound leaving the channel, after the fader, the plug-ins and everything else.</td></tr>
+<tr><td>Meter type</td><td>Chosen separately for IN and OUT. <b>PEAK</b>: the highest momentary value (to check for clipping). <b>VU</b>, <b>RMS</b>: the average level. <b>LOUD</b>: how loud it sounds to the ear (loudness).</td></tr>
+<tr><td>Numbers below the meter</td><td>With PEAK, VU and RMS, the maximum so far. With LOUD, M is now (0.4 s), S the last 3 seconds, and I the average since measuring began. Click the meter to measure the maximum and the average again.</td></tr>
+<tr><td>Graph in the middle</td><td>Pitch runs across (low on the left, high on the right) and level up. Blue is the sound now; the orange line is the highest level so far. Hold the pointer over it to see the frequency, note name and level there.</td></tr>
+<tr><td><b>GRAPH</b></td><td>Chooses the sound in the graph: <b>INPUT</b> (the same as IN) or <b>OUTPUT</b> (the same as OUT; the default).</td></tr>
+<tr><td><b>PEAK HOLD</b></td><td>How long the orange line stays. With <b>3 s</b> it falls after 3 seconds; with <b>∞</b> it stays until you click the graph.</td></tr>
+</table>
 <h3>Output destinations and buses</h3>
 <p>The pop-up under a channel's fader chooses where its sound goes. It starts at MASTER.</p>
 <p>To control several channels with one fader, use a bus.</p>
@@ -527,7 +550,7 @@ pre { background: #f3f5f7; padding: 8px 12px; border-radius: 4px; font-size: 9.5
 <li>Click the plug-in's name to open its window.</li>
 </ol>
 <p>Plug-in windows always stay in front of MyDAW's window. When you switch to another app they go behind it together with MyDAW's window, and come to the front again when you return to MyDAW (the tuner window too). A plug-in without its own window gets a window listing its controls.</p>
-<p>Sound passes through the plug-ins from top to bottom. Drag the names to change the order. Plug-ins on MASTER's <b>POST</b> section affect the whole song (a limiter, for example).</p>
+<p>Sound passes through the plug-ins from top to bottom. Drag the names to change the order. The sound goes through the channel's fader before the plug-ins, so moving the fader also changes how hard a compressor, for example, works. Plug-ins on MASTER's <b>POST</b> section affect the whole song (a limiter, for example).</p>
 <p>Dragging a plug-in name to the INSERT list of <b>another channel</b> inserts a copy with the same settings (the original stays where it is). Drop it on a plug-in name to place it before that plug-in, or on an empty part of the list to add it at the bottom. This is handy for using the same effect settings on several tracks.</p>
 <p>The green dot left of a plug-in name turns the plug-in off (also during playback). A plug-in that is off passes its input through unchanged. It keeps running while off, so turning it off does not lower the CPU load; remove it with ✕ to do that.</p>
 <p>The effects that come with MyDAW ("AU: MyDAW: …" in the list) are described in chapter 11.</p>
@@ -542,7 +565,7 @@ pre { background: #f3f5f7; padding: 8px 12px; border-radius: 4px; font-size: 9.5
 <li>Insert a reverb on the FX channel and set its Mix (dry/wet) to 100% wet.</li>
 <li>Raise the SEND to that FX on each track.</li>
 </ol>
-<p>A send carries the track's sound after its effects, fader and pan, so lowering a track's fader also lowers its reverb.</p>
+<p>A send carries the track's sound after its fader, effects and pan, so lowering a track's fader also lowers its reverb.</p>
 <p>A new FX channel is named "FX 1", "FX 2", … with the number after the highest one in use, and takes the colour of the other FX channels (change it by clicking the line left of the FX channels; chapter 9).</p>
 <h3>Muting and soloing an FX channel</h3>
 <ul>
@@ -574,14 +597,17 @@ pre { background: #f3f5f7; padding: 8px 12px; border-radius: 4px; font-size: 9.5
 </ul>
 
 <h2 class="chapter" id="ch11">11. MyDAW's built-in effects</h2>
-<p>MyDAW comes with six effects ready to use. They appear in the insert <span class="key">+</span> list as "<b>AU: MyDAW: …</b>" (see chapter 10 for inserting effects). The "AU:" is there because they are stored the same way as in the Mac version; they are built into the Windows version. There is also a <b>tuner</b>, opened from the transport bar (end of this chapter).</p>
-<table>
+<p>MyDAW comes with nine effects ready to use. They appear in the insert <span class="key">+</span> list as "<b>AU: MyDAW: …</b>" (see chapter 10 for inserting effects). The "AU:" is there because they are stored the same way as in the Mac version; they are built into the Windows version. There is also a <b>tuner</b>, opened from the transport bar (end of this chapter).</p>
+<table style="break-inside:auto;page-break-inside:auto">
 <tr><th>Effect</th><th>What it does</th><th>Where to insert it</th></tr>
 <tr><td><b>MyReverb</b></td><td>Plate reverb: adds space and ambience</td><td>On an FX channel, fed from tracks by sends</td></tr>
 <tr><td><b>MyDelay</b></td><td>Delay: adds echoes</td><td>On an FX channel, fed by sends</td></tr>
 <tr><td><b>MyChorusPan</b></td><td>Chorus, flanger and auto pan: movement and width</td><td>A track insert (on an FX channel with MIX at 100 %)</td></tr>
-<tr><td><b>MyChannelStrip</b></td><td>4-band EQ and compressor to shape each sound</td><td>First insert of each track</td></tr>
+<tr><td><b>MyChannelStrip</b></td><td>4-band EQ and compressor to shape each sound, with stereo width and phase</td><td>First insert of each track</td></tr>
 <tr><td><b>MyDeEsser</b></td><td>De-esser: softens harsh consonants ("s" sounds) in vocals</td><td>On the vocal track, after MyChannelStrip</td></tr>
+<tr><td><b>MyExpander</b></td><td>Expander (noise gate): hides noise between phrases</td><td>First insert of a noisy track</td></tr>
+<tr><td><b>MyOverDrive</b></td><td>Overdrive and bit crusher: distorts the sound</td><td>A track insert</td></tr>
+<tr><td><b>MyAmbient</b></td><td>Room sound: makes a dry source sound recorded in a room</td><td>Last insert of a dry track</td></tr>
 <tr><td><b>MyMaximizer</b></td><td>Maximizer: makes the whole mix louder without clipping</td><td>Last post insert on MASTER</td></tr>
 </table>
 
@@ -600,10 +626,10 @@ pre { background: #f3f5f7; padding: 8px 12px; border-radius: 4px; font-size: 9.5
 <tr><td><span class="key">Alt</span>-click</td><td>Back to the default value.</td></tr>
 <tr><td>Double-click the value</td><td>Type a value (<span class="key">Enter</span> to apply, <span class="key">Esc</span> to cancel).</td></tr>
 </table>
-<p>Every control can be recorded as automation, and the settings are saved with the project.</p>
+<p>The settings are saved with the project.</p>
 
 <h3>MyReverb (reverb)</h3>
-<figure><img src="images/plugin-myreverb.png" alt="MyReverb" style="width:62mm"><figcaption>Figure 11-1　MyReverb</figcaption></figure>
+<figure><img src="images/plugin-myreverb.png" alt="MyReverb" style="width:56mm"><figcaption>Figure 11-1　MyReverb</figcaption></figure>
 <p>A bright, dense reverb modelled on a metal plate. It spreads wide across the stereo field and starts from the side the track is panned to. It gives vocals and snares a natural sense of space.</p>
 <table>
 <tr><th>Fader</th><th>Range (default)</th><th>What it does</th></tr>
@@ -614,6 +640,14 @@ pre { background: #f3f5f7; padding: 8px 12px; border-radius: 4px; font-size: 9.5
 <tr><td><b>WIDTH</b></td><td>0 to 100 %<br>(100 %)</td><td>Stereo width of the reverb. Lower it to pull the reverb towards the centre; 0 % is mono.</td></tr>
 <tr><td><b>MIX</b></td><td>0 to 100 %<br>(100 %)</td><td>Amount of reverb. Leave it at 100 % on an FX channel.</td></tr>
 </table>
+<p><b>Reading the pictures</b>: the pictures under the meters show the reverb you have set.</p>
+<table>
+<tr><th>Picture</th><th>What it shows</th><th>Drag sideways</th></tr>
+<tr><td><b>Reverb graph</b> (top)</td><td>Level upwards, time from left to right. The bar at the left is the original sound, the yellow line is PD, and the blue slope is the reverb dying away over RT. MIX sets the heights of the bar and the slope.</td><td>PD in the left part, RT to the right of it</td></tr>
+<tr><td><b>FILTER</b> (lower left)</td><td>Which part of the reverb's sound HPF and LPF leave. The white dots and numbers are their frequencies.</td><td>The nearer dot (HPF or LPF)</td></tr>
+<tr><td><b>WIDTH</b> (lower right)</td><td>How far the reverb spreads between left and right: the wider, the more it opens.</td><td>WIDTH</td></tr>
+</table>
+<p>Hold <span class="key">Ctrl</span> while dragging for fine steps; <span class="key">Alt</span>-click to reset.</p>
 <ol class="steps">
 <li>Add an FX channel and insert MyReverb on it (MIX at 100 %).</li>
 <li>Raise the send of each track you want to add reverb to. The send sets how much reverb that track gets.</li>
@@ -622,7 +656,7 @@ pre { background: #f3f5f7; padding: 8px 12px; border-radius: 4px; font-size: 9.5
 <div class="tip"><b>Inserting it on a track</b>Lower MIX to about 15 to 30 %. At 100 % you hear only the reverb, not the original sound.</div>
 
 <h3>MyDelay (delay)</h3>
-<figure><img src="images/plugin-mydelay.png" alt="MyDelay" style="width:62mm"><figcaption>Figure 11-2　MyDelay</figcaption></figure>
+<figure><img src="images/plugin-mydelay.png" alt="MyDelay" style="width:56mm"><figcaption>Figure 11-2　MyDelay</figcaption></figure>
 <p>Repeats the sound after a delay (echo). Choose one of four modes from the menu at the top right; the faders shown depend on the mode.</p>
 <table>
 <tr><th>Mode</th><th>Sound</th><th>Faders</th></tr>
@@ -638,6 +672,7 @@ pre { background: #f3f5f7; padding: 8px 12px; border-radius: 4px; font-size: 9.5
 <tr><td><b>WIDTH</b></td><td>0 to 100 %<br>(100 %)</td><td>Stereo spread of the echoes; 0 % puts them in the centre.</td></tr>
 <tr><td><b>MIX</b></td><td>0 to 100 %<br>(100 %)</td><td>Amount of echo. Leave it at 100 % on an FX channel.</td></tr>
 </table>
+<p><b>Reading the graph</b>: it shows when, on which side and how loud the echoes of one short sound come back. Time runs from left to right, the upper row is the left output and the lower row the right, and the height of a bar is its level. White bars are the original sound (dotted outlines at a MIX of 100 %), coloured bars the echoes. The colour tells which input an echo comes from: blue is left, orange is right, green is both together.</p>
 <p><b>Following the tempo (SYNC)</b>: turn on <b>SYNC</b> above the faders and the time between echoes becomes a note length at the song's tempo (BPM). When you change the tempo, the echoes follow.</p>
 <table>
 <tr><th>Control</th><th>What it does</th></tr>
@@ -656,6 +691,9 @@ pre { background: #f3f5f7; padding: 8px 12px; border-radius: 4px; font-size: 9.5
 <tr><th>Part</th><th>What it does</th></tr>
 <tr><td><b>EQ ▸ COMP</b> (top right)</td><td>Processing order. Click to switch to <b>COMP ▸ EQ</b>; the EQ and compressor sections swap places on screen too (top to bottom is the signal flow).</td></tr>
 <tr><td><b>EQ</b> and <b>COMP</b> buttons</td><td>Turn each section on or off. A section that is off passes the sound through.</td></tr>
+<tr><td><b>ø L</b>, <b>ø R</b></td><td>Invert the phase of the left or right channel (lit orange when on). Try them when two microphones sound thin together.</td></tr>
+<tr><td><b>L⇄R</b></td><td>Swaps left and right (lit blue when on).</td></tr>
+<tr><td><b>WIDTH</b></td><td>Stereo width: 0 % is mono, 100 % unchanged, up to 200 % wider. Above 100 % the level can rise; correct it with GAIN. A mono sound does not get wider.</td></tr>
 <tr><td><b>GAIN</b> (horizontal fader at the bottom)</td><td>Final level, −24 to +24 dB. Double-click or <span class="key">Alt</span>-click for 0 dB.</td></tr>
 </table>
 
@@ -674,7 +712,7 @@ pre { background: #f3f5f7; padding: 8px 12px; border-radius: 4px; font-size: 9.5
 <div class="tip"><b>EQ basics</b>For a vocal, first set band 1 to Low Cut to remove rumble below 80 to 100 Hz. Cut a little where it sounds boxy (200 to 500 Hz), and add a little at 3 to 5 kHz for presence. Cutting usually sounds more natural than boosting.</div>
 
 <p><b>Compressor</b>: holds down loud passages to even out the level. The graph on the left shows input level (across) against output level (up); the vertical meter on its right shows how much the level is being reduced (gain reduction). The ◯ moving along the line is the current level; it turns orange while it is being compressed.</p>
-<table>
+<table style="break-inside:auto;page-break-inside:auto">
 <tr><th>Knob or button</th><th>Range (default)</th><th>What it does</th></tr>
 <tr><td><b>THR</b></td><td>−60 to 0 dB<br>(−10 dB)</td><td>Threshold: sound above it is compressed.</td></tr>
 <tr><td><b>RATIO</b></td><td>1:1 to 20:1<br>(2.0:1)</td><td>How hard: at 4:1, what goes over the threshold is reduced to a quarter.</td></tr>
@@ -734,7 +772,7 @@ pre { background: #f3f5f7; padding: 8px 12px; border-radius: 4px; font-size: 9.5
 <tr><td><b>Flanger Pedal</b></td><td>Jet-plane sweep</td><td>LFO waveform</td><td>DELAY, DEPTH, FDBK, SPEED, L.WID, ST.WID, MIX</td></tr>
 <tr><td><b>Auto Pan</b></td><td>Moves the sound from side to side</td><td>PAN waveform, SYNC row</td><td>SPEED, WIDTH</td></tr>
 </table>
-<table>
+<table style="break-inside:auto;page-break-inside:auto">
 <tr><th>Control</th><th>What it does</th></tr>
 <tr><td><b>INIT</b></td><td>Resets only the current mode to its recommended settings (the other modes stay as they are).</td></tr>
 <tr><td>Waveform buttons</td><td>The shape of the movement: Sine (smooth), Triangle (even back and forth; the classic chorus), Saw (slow rise, quick return), Square (jumps between two points).</td></tr>
@@ -780,8 +818,67 @@ pre { background: #f3f5f7; padding: 8px 12px; border-radius: 4px; font-size: 9.5
 <p>The IN meter shows the level after INPUT.</p>
 <div class="note"><b>Processing delay</b>MyDeEsser looks 2 ms ahead, so it starts turning a consonant down before it arrives. Its output is therefore 2 ms late, but MyDAW compensates for this automatically, so it stays in time with everything else (chapter 10, "Automatic delay compensation").</div>
 
+<h3>MyExpander (expander / noise gate)</h3>
+<figure><img src="images/plugin-myexpander.png" alt="MyExpander" style="width:62mm"><figcaption>Figure 11-7　MyExpander</figcaption></figure>
+<p>Turns quiet sound down further. Use it as a <b>noise gate</b>, to hide noise or spill from other instruments between phrases. Sound louder than THRESH passes unchanged; only quieter sound is turned down.</p>
+<table>
+<tr><th>Control</th><th>Range (default)</th><th>What it does</th></tr>
+<tr><td><b>THRESH</b></td><td>−80 to 0 dB<br>(−45 dB)</td><td>Sound quieter than this is turned down. Set it between the noise and the sound you want to keep.</td></tr>
+<tr><td><b>RATIO</b></td><td>1:1 to 1:20<br>(1:5)</td><td>How steeply it is turned down. Higher closes more firmly, like a gate.</td></tr>
+<tr><td><b>RANGE</b></td><td>−80 to 0 dB<br>(−30 dB)</td><td>The most it is turned down. −80 dB is almost silent; less sounds more natural.</td></tr>
+<tr><td><b>ATTACK</b></td><td>0.1 to 100 ms<br>(0.5 ms)</td><td>How fast it opens when sound arrives.</td></tr>
+<tr><td><b>HOLD</b></td><td>0 to 500 ms<br>(50 ms)</td><td>How long it waits before closing. Lengthen it if the gate flutters open and shut.</td></tr>
+<tr><td><b>RELEASE</b></td><td>5 to 2000 ms<br>(250 ms)</td><td>How fast it closes. Longer lets notes fade out naturally.</td></tr>
+<tr><td><b>LOOK AHEAD</b></td><td>On / off<br>(on)</td><td>Starts opening just before a note arrives, so its start is not cut.</td></tr>
+</table>
+<ol class="steps">
+<li>During playback, raise <b>THRESH</b> until the ring is red where there is only noise and green where the instrument plays.</li>
+<li>If the ends of notes are cut off, lower THRESH or lengthen <b>HOLD</b> and <b>RELEASE</b>.</li>
+<li>If you notice the noise coming and going, reduce <b>RANGE</b> to about −10 to −20 dB.</li>
+</ol>
+<p><b>Graph</b>: input level across, output level up. The ring is the level now: green is open, yellow in between, red closed. Drag the upper point sideways for THRESH, and the lower point for RATIO and RANGE (<span class="key">Alt</span>-click a point for the default). <b>GR</b> on the right shows how far the sound is turned down now.</p>
+<p>The output is 2 ms late because of LOOK AHEAD; MyDAW compensates for this automatically.</p>
+
+<h3>MyOverDrive (overdrive / bit crusher)</h3>
+<figure><img src="images/plugin-myoverdrive.png" alt="MyOverDrive" style="width:62mm"><figcaption>Figure 11-8　MyOverDrive (with CRUSH on)</figcaption></figure>
+<p>Distorts the sound: GAIN pushes it up, and whatever passes THRESH is flattened. It gives guitar, bass, drums, synths or vocals anything from a little warmth to heavy distortion.</p>
+<table style="break-inside:auto;page-break-inside:auto">
+<tr><th>Control</th><th>Range (default)</th><th>What it does</th></tr>
+<tr><td><b>GAIN</b></td><td>0 to +36 dB<br>(+12 dB)</td><td>How hard the sound is distorted.</td></tr>
+<tr><td><b>THRESH</b></td><td>−24 to 0 dB<br>(−12 dB)</td><td>The level the sound is flattened at. Lower distorts more, and is quieter.</td></tr>
+<tr><td><b>SOFT</b></td><td>HARD to SOFT<br>(SOFT)</td><td>How it is flattened: SOFT is round and warm, HARD sharp and edgy. Any value in between works too.</td></tr>
+<tr><td><b>ASYM</b></td><td>0 to 100 %<br>(0 %)</td><td>Flattens the lower half of the wave earlier, for a fuller, tube-like sound.</td></tr>
+<tr><td><b>CRUSH</b></td><td>On / off<br>(off)</td><td>Bit crusher: the coarse sound of old digital gear.</td></tr>
+<tr><td><b>BITS</b></td><td>2 to 16 bit<br>(8 bit)</td><td>How finely levels are stepped. Fewer bits sound coarser.</td></tr>
+<tr><td><b>RATE</b></td><td>1 to 48 kHz<br>(12 kHz)</td><td>Sample rate. Lower sounds coarser and murkier.</td></tr>
+<tr><td><b>LOW CUT</b></td><td>OFF, 20 to 500 Hz<br>(OFF)</td><td>Takes lows away before the distortion. Raise it if the low end gets muddy.</td></tr>
+<tr><td><b>TONE</b></td><td>1 to 20 kHz, OFF<br>(OFF)</td><td>Takes highs away after the distortion. Lower it if the sound is fizzy.</td></tr>
+<tr><td><b>LEVEL</b></td><td>−24 to +24 dB<br>(0 dB)</td><td>Level of the distorted sound.</td></tr>
+<tr><td><b>MIX</b></td><td>0 to 100 %<br>(100 %)</td><td>Balance of the original and the distorted sound.</td></tr>
+</table>
+<p><b>Reading the picture</b>: on the right, the dotted line is the wave before the distortion and the orange line the wave after it. The dashed red line is THRESH, and the part filled red is what is flattened. With CRUSH on, the wave turns into steps. During playback the wave is as large as the sound now. On the left is the output (up) for each input (across); the ring is the level now (white: almost unchanged, yellow: a little, orange: clearly distorted). Drag the picture up or down for GAIN.</p>
+<div class="tip"><b>Keep the original sound</b>On bass or drums, distort heavily and set MIX to 20 to 40 %: this adds weight and power while the original stays clear.</div>
+
+<h3>MyAmbient (room sound)</h3>
+<figure><img src="images/plugin-myambient.png" alt="MyAmbient" style="width:62mm"><figcaption>Figure 11-9　MyAmbient</figcaption></figure>
+<p>Adds the sound of a studio room, so that a dry source sounds as if it had been recorded with a microphone in a room. For a long reverb, use MyReverb instead.</p>
+<table style="break-inside:auto;page-break-inside:auto">
+<tr><th>Control</th><th>Range (default)</th><th>What it does</th></tr>
+<tr><td>Room type<br>(menu at the top right)</td><td>4 types<br>(STUDIO)</td><td><b>BOOTH</b>: a padded booth with few reflections that die quickly (vocals, narration). <b>STUDIO</b>: a neutral recording room (anything). <b>WOOD</b>: a wooden room with a warm sound (acoustic guitar, piano). <b>STONE</b>: a stone room with a bright, clear sound (drums).</td></tr>
+<tr><td><b>SIZE</b></td><td>Small to Large</td><td>Size of the room. In a larger room the reflections come back later and the sound rings longer.</td></tr>
+<tr><td><b>MIC</b></td><td>Close to Far</td><td>Distance of the microphone. Farther away, there is more room and the sound sits further back.</td></tr>
+<tr><td><b>DECAY</b></td><td>50 to 200 %<br>(100 %)</td><td>How long the room rings.</td></tr>
+<tr><td><b>TONE</b></td><td>−100 to +100<br>(0)</td><td>Brightness of the room sound.</td></tr>
+<tr><td><b>LOW CUT</b></td><td>OFF, 20 to 500 Hz<br>(120 Hz)</td><td>Takes lows out of the room sound. Raise it if the sound gets boomy.</td></tr>
+<tr><td><b>WIDTH</b></td><td>0 to 100 %<br>(100 %)</td><td>Stereo width of the room sound.</td></tr>
+<tr><td><b>ROOM</b></td><td>OFF, −40 to 0 dB<br>(−14 dB)</td><td>Amount of room sound. The level of the original sound does not change.</td></tr>
+<tr><td><b>ROOM ONLY</b></td><td>On / off<br>(off)</td><td>Plays only the room sound: to check it, or on an FX channel.</td></tr>
+</table>
+<p><b>Reading the pictures</b>: on the left is the room from above, with the source (white dot) and the microphone (orange). Drag it sideways to change SIZE. On the right is when, and how loud, the room sound comes back (left channel above, right channel below; white is the original sound).</p>
+<div class="tip"><b>Do not overdo it</b>Raise ROOM until you clearly hear the room, then lower it little by little, and stop where the sound feels empty with the effect turned off.</div>
+
 <h3>MyTuner (tuner)</h3>
-<figure><img src="images/plugin-mytuner.png" alt="MyTuner" style="width:62mm"><figcaption>Figure 11-7　MyTuner (A2, 6 cents flat)</figcaption></figure>
+<figure><img src="images/plugin-mytuner.png" alt="MyTuner" style="width:62mm"><figcaption>Figure 11-10　MyTuner</figcaption></figure>
 <p>A tuner for your guitar or other instruments. It is not inserted on a track: open it with the transport bar&#8217;s <b>Tuner</b> (tuning fork) button (figure 3-2, item 11), and press the button again or the window&#8217;s close button to close it. It does not change the sound, so you can use it while playing or recording.</p>
 <table>
 <tr><th>Item</th><th>What it does</th></tr>
@@ -854,7 +951,7 @@ pre { background: #f3f5f7; padding: 8px 12px; border-radius: 4px; font-size: 9.5
 </ul>
 
 <h3>Editing MIDI clips</h3>
-<table>
+<table style="break-inside:auto;page-break-inside:auto">
 <tr><th>To</th><th>Do this</th></tr>
 <tr><td>Select</td><td>Click. <span class="key">Shift</span>-click adds to or removes from the selection.</td></tr>
 <tr><td>Move</td><td>Drag (on beats while snap is on). Drag up or down to move it to another instrument track.</td></tr>
@@ -878,9 +975,9 @@ pre { background: #f3f5f7; padding: 8px 12px; border-radius: 4px; font-size: 9.5
 <tr><td>Ruler</td><td>Click or drag to move the playhead. The mouse wheel zooms in time.</td></tr>
 <tr><td>Notes</td><td>The colour shows the velocity (green soft, red loud). Rest the pointer on a note to see its name and velocity. Outside the clip is shaded, and where the track has no clip the rows’ stripes are gone. The notes of the track’s other clips are drawn faint and grey where they play (they cannot be edited here; double-click there to open that clip). Notes hidden by a trim or a split are not shown; extend the clip’s edge to bring them back.</td></tr>
 <tr><td>Lower lane</td><td>The tabs above it switch between <b>Velocity</b>, <b>Pitch Bend</b>, <b>Modulation</b> (the modulation wheel) and <b>Aftertouch</b> (how hard keys are pressed down). Velocity is the height of each line; the other three are a graph of dots where the value changes, joined by lines. The fainter line from the last dot to the clip's end shows the value carrying on. Pitch bend is 0 at the centre.</td></tr>
-<tr><td>Scroll bar (very bottom)</td><td>Drag its knob (●) to move in time.</td></tr>
+<tr><td>Scroll bar (very bottom)</td><td>Drag it to move in time. The position and length of its bar show the part in view.</td></tr>
 </table>
-<table>
+<table style="break-inside:auto;page-break-inside:auto">
 <tr><th>Tool / action</th><th>What it does</th></tr>
 <tr><td>Arrow tool</td><td>Click selects (<span class="key">Shift</span> adds), dragging empty space selects with a frame, dragging a note moves it, <span class="key">Alt</span>-drag copies, dragging a note's left or right edge changes its length, double-clicking empty space adds a note. Double-clicking outside the clip (the shaded part) opens the clip there, or, with none, makes an empty one-bar MIDI clip and opens it, as in the arranger.</td></tr>
 <tr><td>Pencil tool</td><td>Click adds a note; keep dragging to set its length. It also adds on top of a note (overlaps are fine).</td></tr>
@@ -935,7 +1032,7 @@ pre { background: #f3f5f7; padding: 8px 12px; border-radius: 4px; font-size: 9.5
 
 <h3>Quantize and adjustments</h3>
 <p>Quantize and the adjustments change <b>only the selected notes</b>; without a selection their buttons cannot be pressed. All can be undone with <span class="key">Ctrl+Z</span>.</p>
-<table>
+<table style="break-inside:auto;page-break-inside:auto">
 <tr><th>Item</th><th>What it does</th></tr>
 <tr><td><b>Qtz</b> (<span class="key">Q</span>)</td><td>Moves the notes to the nearest grid line. The grid is <b>Default Values → Note Length / Quantize</b> in the inspector; the mode buttons next to Qtz say what moves.</td></tr>
 <tr><td>[|←]</td><td>Moves note starts to the grid (ends stay).</td></tr>
@@ -954,7 +1051,7 @@ pre { background: #f3f5f7; padding: 8px 12px; border-radius: 4px; font-size: 9.5
 <li><b>Tempo (BPM)</b>: type a number into TEMPO (20–400, default 120). It counts quarter notes, whatever the time signature.</li>
 <li><b>Time signature</b>: in METER, to the right of TEMPO, choose the upper number (1–16) and the lower number (4 or 8); the default is 4/4. A project has one time signature, with no changes during the song. Changing it does not move clips or notes: only the bar lines fall elsewhere.</li>
 <li><b>Metronome</b>: turn it on to hear a click while playing or recording; the first beat of a bar is higher. With 8 as the lower number it clicks on every eighth note. Turned on during playback or recording, it starts clicking from the next beat.</li>
-<li><b>Ruler</b>: button 18 in figure 3-2 switches between time and bars/beats. In bars/beats, the beat numbers (2, 3, 4 …) are shown above the beat lines as well as the bar numbers; at a zoom of 25 or less the beat numbers are left out.</li>
+<li><b>Ruler</b>: click the time display in the transport bar (at the left of item 16 in figure 3-2) to switch between time and bars/beats. In bars/beats, the beat numbers (2, 3, 4 …) are shown above the beat lines as well as the bar numbers; at a zoom of 25 or less the beat numbers are left out.</li>
 <li><b>Tempo in plug-ins</b>: the tempo and time signature also reach the SYNC of MyDelay and MyChorusPan and other plug-ins that can follow a tempo. Some plug-ins need their own tempo setting matched by hand.</li>
 <li><b>Click timing and volume</b>: <b>Click timing</b> (ms) and <b>Click volume</b> in the settings.</li>
 </ul>
@@ -1021,7 +1118,7 @@ pre { background: #f3f5f7; padding: 8px 12px; border-radius: 4px; font-size: 9.5
 <li>A project that has been moved or deleted is shown greyed out and struck through, and cannot be opened. Put it back where it was and it can be opened again.</li>
 <li>To take an entry off the list, right-click it and choose <b>Remove from List</b> (the project files are not deleted).</li>
 </ul>
-<p>Saved with the project: track settings (name, colour, volume, pan, mute, solo, input, R/I), clip positions and edits, mixer and FX, plug-ins and their settings, sample rate, tempo, time signature, metronome, punch range, song start and end flags, and view settings.</p>
+<p>Saved with the project: track settings (name, colour, volume, pan, mute, solo, input, R/I), folders, clip positions and edits, takes, MIDI clips, instruments and their settings, the mixer (FX, buses, output destinations), plug-ins and their settings, volume automation, the chord track, sample rate, tempo, time signature, metronome, punch range, song start and end flags, and view settings.</p>
 <div class="warn"><b>Moving to another PC or Mac</b>Copy (or zip) the <b>whole project folder</b>, not just the <code>.mydaw</code> file. Install the plug-ins you use on the other computer too. Renaming or moving the <code>Recordings</code> folder makes clips impossible to load.</div>
 <div class="note"><b>Working with the Mac version</b>Copy the whole project folder, and a project made in MyDAW on the Mac opens in the Windows version (and the other way round). Recordings, edits, the mixer and the built-in effects' settings carry over as they are. Mac Audio Unit plug-ins are shown as not found on Windows, but their settings are kept, so they sound as before when the project is opened on the Mac again. VST3 plug-ins available on both are loaded as the same plug-in.</div>
 <div class="note"><b>Quitting</b>Whether you choose <b>File → Exit</b> or close the window (<span class="key">Alt+F4</span>), you are asked whether to save (Save / Don't Save / Cancel). Cancel keeps MyDAW open.</div>
@@ -1067,7 +1164,7 @@ pre { background: #f3f5f7; padding: 8px 12px; border-radius: 4px; font-size: 9.5
 <h3>Importing a WAV file</h3>
 <ol class="steps">
 <li>Select the WAV file in File Explorer.</li>
-<li>Drag it onto a track lane. It is added as a clip at the playhead.</li>
+<li>Stop playback and recording. Drag it onto a track lane. It is added as a clip at the playhead.</li>
 </ol>
 <p>The file is copied into the project's <code>Recordings</code> folder as <code>Import_001.wav</code>, <code>Import_002.wav</code> and so on (the original is untouched). Files at a different sample rate, and 16-bit or 32-bit files, are <b>converted automatically to a 24-bit WAV at the current sample rate</b> as they are copied. Converting a long file may briefly pause the screen.</p>
 
@@ -1095,7 +1192,7 @@ pre { background: #f3f5f7; padding: 8px 12px; border-radius: 4px; font-size: 9.5
 <h2 class="chapter" id="ch17">17. Settings (audio and language)</h2>
 <p>Open <b>Settings</b> with the gear button on the transport bar, or with <b>File → Settings…</b> (<span class="key">Ctrl+,</span>) (not available while playing or recording). Click <b>Apply</b> after changing anything.</p>
 <figure class="shot"><img src="images/settings-dialog.png" alt="Settings" style="width:100%"><figcaption>Figure 17-1 Settings (with ASIO chosen as the audio driver)</figcaption></figure>
-<table>
+<table style="break-inside:auto;page-break-inside:auto">
 <tr><th colspan="2">Environment</th></tr>
 <tr><td class="n">1</td><td><b>Language</b>: the screen language (English / 日本語). At first it follows the Windows display language.</td></tr>
 <tr><th colspan="2">Audio</th></tr>
@@ -1232,7 +1329,7 @@ gemini mcp list</pre>
 <div class="note"><b>About AI other than Claude</b>MyDAW is tested with Claude. Other AI may not always operate it correctly. These steps are as of December 2026; screens and commands may change when the apps are updated.</div>
 
 <h2 class="chapter" id="ch19">19. Keyboard shortcuts</h2>
-<table>
+<table style="break-inside:auto;page-break-inside:auto">
 <tr><th>Key</th><th>Action</th></tr>
 <tr><td><span class="key">Space</span></td><td>Play / stop</td></tr>
 <tr><td><span class="key">R</span></td><td>Record (same as the red Record button; stops when running)</td></tr>
@@ -1263,6 +1360,7 @@ gemini mcp list</pre>
 <tr><td><span class="key">Shift</span>-drag (clip)</td><td>Move to a track above or below without changing the time (with <span class="key">Alt</span>: copy)</td></tr>
 <tr><td>Drag (lower half of a take)</td><td>Select a range in the take</td></tr>
 <tr><td>Double-click (fade diamond)</td><td>Reset the fade shape to Auto</td></tr>
+<tr><td>Click (time display in the transport bar)</td><td>Switch between beats and time</td></tr>
 <tr><td>Mouse wheel over the ruler / <span class="key">Ctrl</span> + mouse wheel / pinch</td><td>Horizontal zoom</td></tr>
 <tr><td><span class="key">Alt</span> + mouse wheel</td><td>Track height</td></tr>
 <tr><td><span class="key">Alt+Shift</span> + mouse wheel</td><td>Waveform height</td></tr>
@@ -1274,7 +1372,7 @@ gemini mcp list</pre>
 </table>
 <p>Menus and right-click menus also show these keys next to their items. Press and release <span class="key">Alt</span> to use the menu bar from the keyboard.</p>
 <p>After you click the piano roll, these keys work there (click elsewhere to go back to the tracks).</p>
-<table>
+<table style="break-inside:auto;page-break-inside:auto">
 <tr><th>Key</th><th>Action (piano roll)</th></tr>
 <tr><td><span class="key">Delete</span></td><td>Delete the selected notes</td></tr>
 <tr><td><span class="key">↑</span> / <span class="key">↓</span></td><td>Move the selected notes up / down a semitone (<span class="key">Shift</span>: an octave). In the drum piano roll: to another way of striking the same drum (<span class="key">Alt</span>: also on to the next drum)</td></tr>
@@ -1288,7 +1386,7 @@ gemini mcp list</pre>
 <p><span class="key">Space</span>, <span class="key">R</span> and <span class="key">←</span> also work while you are using a plug-in window (except while typing a value).</p>
 
 <h2 class="chapter" id="ch20">20. Troubleshooting</h2>
-<table>
+<table style="break-inside:auto;page-break-inside:auto">
 <tr><th>Problem</th><th>What to check</th></tr>
 <tr><td>Cannot record / meter does not move</td><td>Input device, the track's R button, the input channel. With Windows Audio, also check microphone access (Windows <b>Settings</b> → <b>Privacy &amp; security</b> → <b>Microphone</b>: “Microphone access” and “Let desktop apps access your microphone” on).</td></tr>
 <tr><td>No sound</td><td>Output device, MASTER and track faders, M (mute) / S (solo), speaker or headphone volume.</td></tr>
@@ -1312,7 +1410,7 @@ gemini mcp list</pre>
 </table>
 
 <h2 class="chapter" id="ch21">21. Glossary</h2>
-<table>
+<table style="break-inside:auto;page-break-inside:auto">
 <tr><th>Term</th><th>Meaning</th></tr>
 <tr><td>DAW</td><td>Digital Audio Workstation — software for recording, editing and mixing.</td></tr>
 <tr><td>Track</td><td>A lane that records and plays one instrument or part.</td></tr>
@@ -1349,6 +1447,6 @@ gemini mcp list</pre>
 <tr><td>Claude / Claude Code</td><td>Anthropic's AI / the tool for using that AI on a computer. MyDAW's chat talks to Claude through Claude Code.</td></tr>
 <tr><td>External control</td><td>A program such as an AI operating MyDAW. Accepted only when turned on in Settings.</td></tr>
 </table>
-<p class="small">MyDAW for Windows Operation Manual v4.0 / for Windows 10 and 11 (64-bit) / <code>https://github.com/ToshiSoftware/MyDAW-Windows</code></p>
+<p class="small">MyDAW for Windows Operation Manual v5.3 / for Windows 10 and 11 (64-bit) / <code>https://github.com/ToshiSoftware/MyDAW-Windows</code></p>
 </body>
 </html>

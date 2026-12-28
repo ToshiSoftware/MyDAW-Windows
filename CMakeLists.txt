@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.22)
 
-project(MyDAW VERSION 5.2 LANGUAGES C CXX)
+project(MyDAW VERSION 5.3 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -111,6 +111,7 @@ set(MYDAW_MODEL_SOURCES
     Source/Models/RecordingFileName.h
     Source/Models/Audibility.cpp
     Source/Models/Audibility.h
+    Source/Models/KWeighting.h
     Source/Models/MixerScale.cpp
     Source/Models/MixerScale.h
     Source/Models/VolumeAutomation.cpp
@@ -142,6 +143,8 @@ set(MYDAW_MODEL_SOURCES
 set(MYDAW_DSP_SOURCES
     Source/BuiltIn/MyFX.cpp
     Source/BuiltIn/MyFX.h
+    Source/BuiltIn/MyAmbient.cpp
+    Source/BuiltIn/MyAmbient.h
     Source/BuiltIn/MyChannelStrip.cpp
     Source/BuiltIn/MyChannelStrip.h
     Source/BuiltIn/MyChorusPan.cpp
@@ -150,8 +153,12 @@ set(MYDAW_DSP_SOURCES
     Source/BuiltIn/MyDeEsser.h
     Source/BuiltIn/MyDelay.cpp
     Source/BuiltIn/MyDelay.h
+    Source/BuiltIn/MyExpander.cpp
+    Source/BuiltIn/MyExpander.h
     Source/BuiltIn/MyMaximizer.cpp
     Source/BuiltIn/MyMaximizer.h
+    Source/BuiltIn/MyOverDrive.cpp
+    Source/BuiltIn/MyOverDrive.h
     Source/BuiltIn/MyReverb.cpp
     Source/BuiltIn/MyReverb.h
     Source/BuiltIn/MyTuner.cpp
@@ -166,6 +173,7 @@ target_sources(MyDAW PRIVATE
     Source/BuiltIn/BuiltInCatalog.h
     Source/BuiltIn/BuiltInProcessor.cpp
     Source/BuiltIn/BuiltInProcessor.h
+    Source/BuiltIn/Editor/AmbientEditor.cpp
     Source/BuiltIn/Editor/BasicEditors.cpp
     Source/BuiltIn/Editor/ChannelStripEditor.cpp
     Source/BuiltIn/Editor/DeEsserEditor.cpp
@@ -173,6 +181,10 @@ target_sources(MyDAW PRIVATE
     Source/BuiltIn/Editor/MaximizerEditor.cpp
     Source/BuiltIn/Editor/MyFXEditor.cpp
     Source/BuiltIn/Editor/MyFXEditor.h
+    Source/BuiltIn/Editor/ExpanderEditor.cpp
+    Source/BuiltIn/Editor/OverDriveEditor.cpp
+    Source/BuiltIn/Editor/Pictures.cpp
+    Source/BuiltIn/Editor/Pictures.h
     Source/Chat/ChatCenter.cpp
     Source/Chat/ChatCenter.h
     Source/Chat/ChatHistory.cpp
@@ -216,6 +228,9 @@ target_sources(MyDAW PRIVATE
     Source/Audio/AudioEngine.h
     Source/Audio/AudioLoadMonitor.cpp
     Source/Audio/AudioLoadMonitor.h
+    Source/Audio/ChannelMeterAnalyzer.cpp
+    Source/Audio/ChannelMeterAnalyzer.h
+    Source/Audio/ChannelMeterCapture.h
     Source/Audio/InstrumentHost.cpp
     Source/Audio/InstrumentHost.h
     Source/Audio/MIDIInputService.cpp
@@ -261,6 +276,8 @@ target_sources(MyDAW PRIVATE
     Source/Views/ArrangerView.h
     Source/Views/AudioLoadIndicator.cpp
     Source/Views/AudioLoadIndicator.h
+    Source/Views/ChannelMeterWindow.cpp
+    Source/Views/ChannelMeterWindow.h
     Source/Views/ChordLane.cpp
     Source/Views/ChordLane.h
     Source/Views/MIDIInputIndicator.h
@@ -389,7 +406,8 @@ target_link_libraries(MyDAW
 # ---------------------------------------------------------------------------
 juce_add_console_app(MyDAWTests PRODUCT_NAME "MyDAWTests")
 target_sources(MyDAWTests PRIVATE ${MYDAW_MODEL_SOURCES} ${MYDAW_DSP_SOURCES}
-    tests/ProjectDocumentRoundTrip.cpp tests/MixingTests.cpp tests/PluginTests.cpp tests/BuiltInTests.cpp tests/MIDITests.cpp tests/ExportTests.cpp tests/LayeringTests.cpp tests/TakeTests.cpp)
+    tests/ProjectDocumentRoundTrip.cpp tests/MixingTests.cpp tests/PluginTests.cpp tests/BuiltInTests.cpp tests/MIDITests.cpp tests/ExportTests.cpp tests/LayeringTests.cpp tests/TakeTests.cpp
+    tests/ChannelMeterTests.cpp Source/Audio/ChannelMeterAnalyzer.cpp)
 target_compile_definitions(MyDAWTests PRIVATE
     JUCE_WEB_BROWSER=0
     JUCE_USE_CURL=0
@@ -401,6 +419,7 @@ target_link_libraries(MyDAWTests
     PRIVATE
         juce::juce_core
         juce::juce_audio_formats
+        juce::juce_dsp
     PUBLIC
         juce::juce_recommended_config_flags
         juce::juce_recommended_warning_flags

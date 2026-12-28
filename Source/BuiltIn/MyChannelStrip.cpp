@@ -48,12 +48,13 @@ Unit unitOf (int address)
     }
     switch (address)
     {
-        case eqOn: case compOn: case compAutoMakeup: case compLink: return Unit::boolean;
+        case eqOn: case compOn: case compAutoMakeup: case compLink:
+        case phaseLeft: case phaseRight: case swap: return Unit::boolean;
         case order: return Unit::indexed;
         case compThreshold: case compKnee: case compMakeup: case outputGain: return Unit::decibels;
         case compRatio: return Unit::ratio;
         case compAttack: case compRelease: return Unit::milliseconds;
-        case compMix: return Unit::percent;
+        case compMix: case width: return Unit::percent;
         default: return Unit::generic;
     }
 }
@@ -67,7 +68,7 @@ ParameterList makeChannelStripParameters()
         Parameter p;
         p.address = address;
         p.identifier = id;
-        p.displayName = name;
+        p.displayName = juce::String::fromUTF8 (name);
         p.minimum = lo;
         p.maximum = hi;
         p.defaultValue = def;
@@ -103,6 +104,10 @@ ParameterList makeChannelStripParameters()
     add (compMix, "comp_mix", "MIX", 0, 100, 100);
     add (outputGain, "output_gain", "GAIN", -24, 24, 0);
     add (order, "order", "ORDER", 0, 1, (float) ChannelStripOrder::eqFirst);
+    add (phaseLeft, "phase_l", "\xc3\xb8 L", 0, 1, 0);
+    add (phaseRight, "phase_r", "\xc3\xb8 R", 0, 1, 0);
+    add (swap, "swap_lr", "L\xe2\x87\x84R", 0, 1, 0);
+    add (width, "width", "WIDTH", 0, 200, 100);
 
     for (auto& p : list)
     {
@@ -144,11 +149,13 @@ ParameterList makeChannelStripParameters()
                     return format (address == compThreshold || address == compKnee ? "%.1f" : "%+.1f", value);
                 case Unit::ratio:        return format (value >= 10.0f ? "%.0f:1" : "%.1f:1", value);
                 case Unit::milliseconds: return format (value < 10.0f ? "%.1f" : "%.0f", value);
-                case Unit::percent:      return format ("%.0f%%", value);
+                case Unit::percent:
+                    if (address == width && value < 0.5f) return "MONO";
+                    return format ("%.0f%%", value);
                 default:                 return format (value < 10.0f ? "%.2f" : "%.1f", value);
             }
         };
-        p.parse = [unit, strings, clampFn] (const juce::String& string) -> std::optional<float>
+        p.parse = [address, unit, strings, clampFn] (const juce::String& string) -> std::optional<float>
         {
             const auto trimmed = string.trim();
             for (int i = 0; i < strings.size(); ++i)
@@ -159,6 +166,8 @@ ParameterList makeChannelStripParameters()
                 if (trimmed.toLowerCase() == "on") return 1.0f;
                 if (trimmed.toLowerCase() == "off") return 0.0f;
             }
+            if (address == width && trimmed.toLowerCase() == "mono")
+                return 0.0f;
             const auto n = splitNumber (trimmed, true);
             if (! n.has_value())
                 return std::nullopt;
@@ -574,6 +583,62 @@ void ChannelStripAnalysisRing::copyLatest (float* destination, int count) const 
         destination[i] = samples[(size_t) ((end - count + i) & (capacity - 1))];
 }
 
+// Stereo --------------------------------------------------------------------------------
+
+/** Mono has only the left channel's polarity. */
+ChannelStripStereo::Matrix ChannelStripStereo::matrixFor (const ChannelStripStereoSettings& settings, bool isStereo) noexcept
+{
+    const double left = settings.invertsLeft ? -1 : 1;
+    if (! isStereo)
+        return { left, 0, 0, 1 };
+    const double right = settings.invertsRight ? -1 : 1;
+    const double same = (1 + (double) settings.width) / 2, other = (1 - (double) settings.width) / 2;
+    if (settings.swaps)
+        return { other * left, same * right, same * left, other * right };
+    return { same * left, other * right, other * left, same * right };
+}
+
+void ChannelStripStereo::process (float* left, float* right, int count, const ChannelStripStereoSettings& settings,
+                                  double smoothing) noexcept
+{
+    const auto target = matrixFor (settings, right != nullptr);
+    if (jumps)
+    {
+        matrix = target;
+        jumps = false;
+    }
+    if (matrix == Matrix() && target == Matrix())
+        return;
+    auto m = matrix;
+    const bool glides = ! (m == target);
+    for (int i = 0; i < count; ++i)
+    {
+        if (glides)
+        {
+            m.ll += (target.ll - m.ll) * smoothing;
+            m.lr += (target.lr - m.lr) * smoothing;
+            m.rl += (target.rl - m.rl) * smoothing;
+            m.rr += (target.rr - m.rr) * smoothing;
+        }
+        const double l = left[i];
+        if (right != nullptr)
+        {
+            const double r = right[i];
+            left[i] = (float) (m.ll * l + m.lr * r);
+            right[i] = (float) (m.rl * l + m.rr * r);
+        }
+        else
+        {
+            left[i] = (float) (m.ll * l);
+        }
+    }
+    // Settle exactly, so the identity stops costing anything.
+    if (glides && std::max ({ std::abs (m.ll - target.ll), std::abs (m.lr - target.lr), std::abs (m.rl - target.rl),
+                              std::abs (m.rr - target.rr) }) < 1e-6)
+        m = target;
+    matrix = m;
+}
+
 // Kernel ------------------------------------------------------------------------------
 
 namespace
@@ -614,7 +679,7 @@ void ChannelStripKernel::prepare (double rate, int)
     for (auto& band : bands)
         band->prepare (rate, chunkSize, glideSeconds, fadeSeconds);
     compressor->prepare (rate, glideSeconds, fadeSeconds);
-    smoothing = (float) (1 - std::exp (-1 / (glideSeconds * rate)));
+    smoothing = 1 - std::exp (-1 / (glideSeconds * rate));
     gateStep = (float) (1 / (fadeSeconds * rate));
     isPrepared = true;
     reset();
@@ -628,9 +693,10 @@ void ChannelStripKernel::reset()
         bands[(size_t) i]->reset (s.shape, s.frequency, s.gain, s.q);
     }
     compressor->reset (compressorSettings());
+    stereo.reset();
     order = targetOrder();
     gate = 1.0f;
-    outputGain = linear (target (ChannelStripParameter::outputGain));
+    outputGain = (double) linear (target (ChannelStripParameter::outputGain));
     takeResetRequest();
 }
 
@@ -666,22 +732,33 @@ ChannelStripKernel::CompressorSettings ChannelStripKernel::compressorSettings() 
     return s;
 }
 
-void ChannelStripKernel::applyOutput (float* left, float* right, int count, float gainTarget,
+ChannelStripStereoSettings ChannelStripKernel::stereoSettings() const
+{
+    using namespace ChannelStripParameter;
+    ChannelStripStereoSettings s;
+    s.invertsLeft = target (phaseLeft) >= 0.5f;
+    s.invertsRight = target (phaseRight) >= 0.5f;
+    s.swaps = target (swap) >= 0.5f;
+    s.width = target (width) / 100;
+    return s;
+}
+
+void ChannelStripKernel::applyOutput (float* left, float* right, int count, double gainTarget,
                                       ChannelStripOrder wantedOrder) noexcept
 {
     const float gateTarget = wantedOrder == order ? 1.0f : 0.0f;
-    if (outputGain == 1.0f && gainTarget == 1.0f && gate == 1.0f && gateTarget == 1.0f)
+    if (outputGain == 1.0 && gainTarget == 1.0 && gate == 1.0f && gateTarget == 1.0f)
         return;
     for (int i = 0; i < count; ++i)
     {
         outputGain += (gainTarget - outputGain) * smoothing;
         gate = gateTarget > gate ? std::min (1.0f, gate + gateStep) : std::max (0.0f, gate - gateStep);
-        const float level = outputGain * gate;
+        const float level = (float) outputGain * gate;
         left[i] *= level;
         if (right != nullptr)
             right[i] *= level;
     }
-    if (std::abs (gainTarget - outputGain) < 1e-6f)
+    if (std::abs (gainTarget - outputGain) < 1e-6)
         outputGain = gainTarget;
 }
 
@@ -701,7 +778,8 @@ void ChannelStripKernel::process (const float* inputLeft, const float* inputRigh
     for (int i = 0; i < (int) bandSettings.size(); ++i)
         bandSettings[(size_t) i] = bandTargets (i);
     const auto settings = compressorSettings();
-    const float gainTarget = linear (target (ChannelStripParameter::outputGain));
+    const auto stereoTargets = stereoSettings();
+    const double gainTarget = (double) linear (target (ChannelStripParameter::outputGain));
     const bool analysing = isAnalysing.load (std::memory_order_relaxed);
     float deepest = readReduction.load (std::memory_order_relaxed);
     float detector = readDetector.load (std::memory_order_relaxed);
@@ -726,6 +804,7 @@ void ChannelStripKernel::process (const float* inputLeft, const float* inputRigh
         deepest = std::min (deepest, compressor->deepestReduction);
         detector = std::max (detector, compressor->detectorPeak);
 
+        stereo.process (left, right, count, stereoTargets, smoothing);
         applyOutput (left, right, count, gainTarget, wantedOrder);
         offset += count;
 
