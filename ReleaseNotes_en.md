@@ -17,6 +17,8 @@ Released: 2026-12-28
 - Each mixer channel has a button that opens a large meter: the level coming into the channel and leaving it (PEAK / VU / RMS / loudness), and the spectrum.
 - Click the time display in the transport bar to switch between beats and time (its separate button is gone).
 - The right-click menu of an audio clip shows the clip's layer number before the file name.
+- The piano roll now has a vertical scroll bar at its right edge.
+- The height of the piano roll's lower lane (velocity and so on) can be changed by dragging the empty space right of its tabs.
 
 ## Changes in 5.2
 

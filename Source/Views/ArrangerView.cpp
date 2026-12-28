@@ -2619,13 +2619,11 @@ ArrangerView::ArrangerView (ProjectState& state) : projectState (state)
     for (auto* bar : { &verticalBar, &horizontalBar })
     {
         bar->addListener (this);
-        bar->setAutoHide (false);
-        bar->setColour (juce::ScrollBar::thumbColourId, white (0.35));
+        bar->setAutoHide (true);   // no thumb when everything shows
+        bar->setColour (juce::ScrollBar::thumbColourId, scrollThumb);
         bar->setColour (juce::ScrollBar::trackColourId, juce::Colours::transparentBlack);
         addAndMakeVisible (*bar);
     }
-    horizontalBar.setColour (juce::ScrollBar::thumbColourId, scrollThumb);
-    horizontalBar.setAutoHide (true);   // no thumb when everything shows
 
     projectState.addChangeListener (this);
     projectState.engine().addListener (this);
@@ -3276,7 +3274,7 @@ void ArrangerView::resized()
         chordLane->setBounds (area.removeFromTop (ChordTrack::laneHeight));
 
     auto bottom = area.removeFromBottom (scrollBarHeight);
-    horizontalBar.setBounds (bottom.withTrimmedLeft (headerColumnWidth).withTrimmedRight (10).reduced (0, 3));
+    horizontalBar.setBounds (bottom.withTrimmedLeft (headerColumnWidth).withTrimmedRight (scrollBarHeight).reduced (0, 3));
 
     const bool masterShown = projectState.document().isMasterVolumeAutomationEnabled;
     masterLane->setVisible (masterShown);
@@ -3285,7 +3283,7 @@ void ArrangerView::resized()
 
     headerColumn->setBounds (area.removeFromLeft (headerColumnWidth));
     dropOverlay->setBounds (headerColumn->getBounds());
-    verticalBar.setBounds (area.removeFromRight (12));
+    verticalBar.setBounds (area.removeFromRight (scrollBarHeight).reduced (3, 0));   // as thick as the horizontal one
     lanes->setBounds (area);
     projectState.timelineViewportWidth = visibleWidth();
     layoutRows();

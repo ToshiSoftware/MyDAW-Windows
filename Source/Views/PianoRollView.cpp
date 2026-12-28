@@ -4,6 +4,7 @@
 #include "PianoRollView.h"
 #include "Theme.h"
 #include "../Audio/AudioEngine.h"
+#include "../Models/AppSettings.h"
 #include "../Models/Localization.h"
 #include "../Models/MIDITiming.h"
 
@@ -572,7 +573,8 @@ private:
 /** Keyboard (left), ruler (top), note grid and the lane (bottom) in one
     component that scrolls itself: the wheel scrolls, Ctrl-wheel (or the wheel
     over the ruler) zooms in time and Alt-wheel zooms the rows; the scroll bar
-    under it scrolls in time. C3 is MIDI note 60. */
+    under it scrolls in time, the one at the right edge scrolls the rows. C3 is
+    MIDI note 60. */
 class PianoRollView::Canvas : public juce::Component
 {
 public:
@@ -581,18 +583,21 @@ public:
     static constexpr float drumKeyWidth = 164.0f;
     static constexpr float drumNameWidth = 66.0f;
     static constexpr float rulerHeight = 22.0f;
-    static constexpr float velocityHeight = 80.0f;
+    /** The lane below the notes: its normal height, and half to twice of it. */
+    static constexpr float defaultLaneHeight = 80.0f, minimumLaneHeight = 40.0f, maximumLaneHeight = 160.0f;
     static constexpr float laneTabHeight = 18.0f;
     static constexpr float edgeZone = 5.0f;
     static constexpr float velocityDotGrabRadius = 5.0f;
 
-    /** The scroll bar follows (range and position in ticks). */
+    /** The scroll bars follow (time in ticks, rows in pixels). */
     std::function<void()> onScrollChanged;
 
     Canvas (ProjectState& state, PianoRollController& c) : projectState (state), controller (c), outsideClicks (*this)
     {
         setWantsKeyboardFocus (true);
         setMouseClickGrabsKeyboardFocus (true);
+        laneHeight = juce::jlimit (minimumLaneHeight, maximumLaneHeight,
+                                   (float) AppSettings::get().properties().getDoubleValue (AppSettings::pianoRollLaneHeightKey, defaultLaneHeight));
         playheadTimer.callback = [this] { playheadTick(); };
         playheadTimer.startTimerHz (30);
         velocityAuditionTimer.callback = [this] { playVelocityAudition(); };
@@ -625,6 +630,19 @@ public:
             return;
         controller.followsArranger = false;
         scrollTick = tick;
+        clampScroll();
+        repaint();
+    }
+
+    double rowsHeight() const { return (double) rowCount() * rowHeight(); }
+    double rowsScroll() const { return scrollY; }
+    juce::Rectangle<float> rowsArea() const { return gridRect(); }
+
+    void scrollRowsFromBar (double y)
+    {
+        if (std::abs ((float) y - scrollY) < 0.1f)
+            return;
+        scrollY = (float) y;
         clampScroll();
         repaint();
     }
@@ -756,6 +774,15 @@ public:
                     repaint();
                     return;
                 }
+        // Changes the view only, so it also works while recording.
+        if (controller.clip() != nullptr && laneHeightHandle().contains (point))
+        {
+            drag = {};
+            drag.kind = Drag::laneResize;
+            drag.startY = point.y;
+            drag.startHeight = velocityHeight();
+            return;
+        }
         const auto grid = gridRect();
         // Folding changes the view only, so it also works while recording.
         if (drumLayout != nullptr && controller.clip() != nullptr && point.x < drumNameWidth
@@ -932,6 +959,11 @@ public:
                 locatePlayhead (point.x);
                 edited = false;
                 break;
+            case Drag::laneResize:
+                laneHeight = juce::jlimit (minimumLaneHeight, maximumLaneHeight, drag.startHeight + drag.startY - point.y);
+                clampScroll();
+                edited = false;
+                break;
             case Drag::move:
             {
                 auto anchorIt = drag.originals.find (drag.anchor);
@@ -1102,6 +1134,9 @@ public:
             case Drag::keyboard:
                 controller.stopAudition (drag.pitch);
                 break;
+            case Drag::laneResize:
+                AppSettings::get().properties().setValue (AppSettings::pianoRollLaneHeightKey, (double) laneHeight);
+                break;
             case Drag::none: case Drag::rubberBand: case Drag::ruler:
                 break;
         }
@@ -1192,6 +1227,7 @@ private:
 
     double scrollTick = 0.0;
     float scrollY = 0.0f;
+    float laneHeight = defaultLaneHeight;   // as dragged; see velocityHeight()
     int handledScrollRequest = -1;
     bool needsFit = false;
     FunctionTimer playheadTimer, velocityAuditionTimer;
@@ -1207,7 +1243,7 @@ private:
     struct Drag
     {
         enum Kind { none, move, resizeEnd, resizeStart, rubberBand, erase, keyboard, velocity, velocityNote,
-                    velocityLine, ruler, laneDraw, laneLine, laneErase, lanePoint } kind = none;
+                    velocityLine, ruler, laneResize, laneDraw, laneLine, laneErase, lanePoint } kind = none;
         int anchor = 0;
         std::map<int, MIDINote> originals;
         juce::int64 startTick = 0;
@@ -1215,7 +1251,7 @@ private:
         juce::Point<float> start, current;
         std::set<int> base;
         int pitch = 0, index = 0;
-        float lastX = 0.0f, startY = 0.0f, startX = 0.0f;
+        float lastX = 0.0f, startY = 0.0f, startX = 0.0f, startHeight = 0.0f;
         int lastValue = 0, startVelocity = 0, startValue = 0;
         std::map<int, int> velocityOriginals;
         std::pair<juce::int64, int> laneLast, laneStart;
@@ -1230,15 +1266,23 @@ private:
     int rowCount() const { return drumLayout != nullptr ? (int) drumLayout->rows.size() : 128; }
     bool isLocked() const { return projectState.isEditLocked(); }
 
+    /** The lane's height on screen: one made higher than normal gives way in a low
+        panel, so some rows stay in view. */
+    float velocityHeight() const
+    {
+        const float room = (float) getHeight() - rulerHeight - laneTabHeight - 60.0f;
+        return std::min (laneHeight, std::max (defaultLaneHeight, room));
+    }
+
     juce::Rectangle<float> gridRect() const
     {
         return { keyWidth(), rulerHeight, std::max (0.0f, (float) getWidth() - keyWidth()),
-                 std::max (0.0f, (float) getHeight() - rulerHeight - velocityHeight - laneTabHeight) };
+                 std::max (0.0f, (float) getHeight() - rulerHeight - velocityHeight() - laneTabHeight) };
     }
 
     juce::Rectangle<float> velocityRect() const
     {
-        return { keyWidth(), (float) getHeight() - velocityHeight, std::max (0.0f, (float) getWidth() - keyWidth()), velocityHeight };
+        return { keyWidth(), (float) getHeight() - velocityHeight(), std::max (0.0f, (float) getWidth() - keyWidth()), velocityHeight() };
     }
 
     float xOfTick (juce::int64 tick) const { return keyWidth() + (float) ((double) tick - scrollTick) * ppt(); }
@@ -1659,6 +1703,13 @@ private:
         return result;
     }
 
+    /** The tab row right of the last tab: dragged to change the lane's height. */
+    juce::Rectangle<float> laneHeightHandle() const
+    {
+        const float left = laneTabRects().back().second.getRight() + 2.0f;
+        return { left, velocityRect().getY() - laneTabHeight, std::max (0.0f, (float) getWidth() - left), laneTabHeight };
+    }
+
     void drawLane (juce::Graphics& g, const MIDIClipDocument& clip, const MusicalMeter& meter) const
     {
         const auto lane = velocityRect();
@@ -2044,7 +2095,9 @@ private:
             }
             return juce::MouseCursor::NormalCursor;
         };
-        if (lane.contains (point))
+        if (controller.clip() != nullptr && laneHeightHandle().contains (point))
+            shape = juce::MouseCursor::UpDownResizeCursor;
+        else if (lane.contains (point))
         {
             if (controller.lane == Lane::velocity)
             {
@@ -2251,13 +2304,16 @@ PianoRollView::PianoRollView (ProjectState& state) : projectState (state), contr
     toolbar = std::make_unique<Toolbar> (state, controller);
     addChildComponent (*toolbar);
     canvas = std::make_unique<Canvas> (state, controller);
-    canvas->onScrollChanged = [this] { layoutScrollBar(); };
+    canvas->onScrollChanged = [this] { layoutScrollBars(); };
     addChildComponent (*canvas);
-    scrollBar.addListener (this);
-    scrollBar.setColour (juce::ScrollBar::thumbColourId, scrollThumb);
-    scrollBar.setAutoHide (true);   // no thumb when everything shows
-    scrollBar.setColour (juce::ScrollBar::trackColourId, juce::Colours::transparentBlack);
-    addChildComponent (scrollBar);
+    for (auto* bar : { &scrollBar, &rowsScrollBar })
+    {
+        bar->addListener (this);
+        bar->setColour (juce::ScrollBar::thumbColourId, scrollThumb);
+        bar->setAutoHide (true);   // no thumb when everything shows
+        bar->setColour (juce::ScrollBar::trackColourId, juce::Colours::transparentBlack);
+        addChildComponent (*bar);
+    }
     projectState.addChangeListener (this);
     controller.addChangeListener (this);
     refresh();
@@ -2292,12 +2348,14 @@ void PianoRollView::resized()
     inspector->setSize (inspector->getWidth(), inspector->preferredHeight());
     toolbar->setBounds (r.removeFromTop (28));
     auto bar = r.removeFromBottom (20);   // as the mixer's scroll bar row
+    bar.removeFromRight (20);
+    r.removeFromRight (20);   // the rows' scroll bar
     canvas->setBounds (r);
     scrollBar.setBounds (bar.withTrimmedLeft (juce::roundToInt (canvas->keyWidth())).reduced (0, 3));
-    layoutScrollBar();
+    layoutScrollBars();
 }
 
-void PianoRollView::layoutScrollBar()
+void PianoRollView::layoutScrollBars()
 {
     if (canvas == nullptr)
         return;
@@ -2307,11 +2365,20 @@ void PianoRollView::layoutScrollBar()
         scrollBar.setBounds (bar.withLeft (left));
     scrollBar.setRangeLimits (0.0, canvas->scrollableTicks(), juce::dontSendNotification);
     scrollBar.setCurrentRange (canvas->scrollTickValue(), canvas->visibleTicks(), juce::dontSendNotification);
+
+    // Beside the rows only: the ruler and the lane below do not scroll with them.
+    const auto rows = canvas->rowsArea().toNearestInt();
+    rowsScrollBar.setBounds (canvas->getRight() + 3, canvas->getY() + rows.getY(), 14, rows.getHeight());
+    rowsScrollBar.setRangeLimits (0.0, std::max (canvas->rowsHeight(), (double) canvas->rowsArea().getHeight()), juce::dontSendNotification);
+    rowsScrollBar.setCurrentRange (canvas->rowsScroll(), (double) canvas->rowsArea().getHeight(), juce::dontSendNotification);
 }
 
-void PianoRollView::scrollBarMoved (juce::ScrollBar*, double newRangeStart)
+void PianoRollView::scrollBarMoved (juce::ScrollBar* bar, double newRangeStart)
 {
-    canvas->scrollFromBar (newRangeStart);
+    if (bar == &rowsScrollBar)
+        canvas->scrollRowsFromBar (newRangeStart);
+    else
+        canvas->scrollFromBar (newRangeStart);
 }
 
 void PianoRollView::changeListenerCallback (juce::ChangeBroadcaster*)
@@ -2322,7 +2389,7 @@ void PianoRollView::changeListenerCallback (juce::ChangeBroadcaster*)
 void PianoRollView::refresh()
 {
     const bool hasClip = controller.clip() != nullptr;
-    for (auto* c : std::initializer_list<juce::Component*> { inspectorViewport.get(), toolbar.get(), canvas.get(), &scrollBar })
+    for (auto* c : std::initializer_list<juce::Component*> { inspectorViewport.get(), toolbar.get(), canvas.get(), &scrollBar, &rowsScrollBar })
         c->setVisible (hasClip);
     if (hasClip != hadClip)
     {

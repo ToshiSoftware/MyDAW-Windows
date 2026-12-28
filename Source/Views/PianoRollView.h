@@ -4,7 +4,8 @@
 // The piano roll in the bottom panel, switched with the mixer
 // (PianoRollView.swift): an inspector on the left, a toolbar, and the canvas
 // with the keyboard (or a drum map's rows), the ruler, the notes and the lane
-// below them (velocity, pitch bend, modulation, aftertouch), and a scroll bar.
+// below them (velocity, pitch bend, modulation, aftertouch; its height is
+// dragged by the empty part of its tab row), and scroll bars for time and rows.
 //
 // The canvas takes the keyboard when clicked: Delete, ↑↓ (transpose, or the
 // next way of striking on a drum map), Q (quantize), and through MainDAWView
@@ -42,13 +43,13 @@ private:
     std::unique_ptr<Inspector> inspector;
     std::unique_ptr<Toolbar> toolbar;
     std::unique_ptr<Canvas> canvas;
-    juce::ScrollBar scrollBar { false };
+    juce::ScrollBar scrollBar { false }, rowsScrollBar { true };
     bool hadClip = false;
 
     void changeListenerCallback (juce::ChangeBroadcaster*) override;
     void scrollBarMoved (juce::ScrollBar*, double newRangeStart) override;
     void refresh();
-    void layoutScrollBar();
+    void layoutScrollBars();
 
     JUCE_DECLARE_NON_COPYABLE (PianoRollView)
 };
