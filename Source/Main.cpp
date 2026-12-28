@@ -83,6 +83,8 @@ public:
 
         // A font with Japanese glyphs that is on every Windows 10 / 11.
         juce::LookAndFeel::getDefaultLookAndFeel().setDefaultSansSerifTypefaceName ("Yu Gothic UI");
+        // Grey scroll bars, as in the track list (JUCE's own colour is cyan).
+        juce::LookAndFeel::getDefaultLookAndFeel().setColour (juce::ScrollBar::thumbColourId, juce::Colours::white.withAlpha (0.35f));
 
         // Something on screen at once: opening the audio device can take many
         // seconds with some ASIO drivers. (The plug-in scan runs in the background.)

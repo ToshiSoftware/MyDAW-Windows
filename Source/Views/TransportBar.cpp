@@ -78,10 +78,10 @@ public:
     {
         for (auto it = activity.entries().rbegin(); it != activity.entries().rend(); ++it)
             entries.push_back (*it);
+        model.entries = &entries;   // before setModel: the list counts its rows there
         list.setModel (&model);
         list.setRowHeight (18);
         list.setColour (juce::ListBox::backgroundColourId, juce::Colours::transparentBlack);
-        model.entries = &entries;
         addAndMakeVisible (list);
         setSize (460, entries.empty() ? 60 : std::min (360, 34 + (int) entries.size() * 18 + 8));
     }
