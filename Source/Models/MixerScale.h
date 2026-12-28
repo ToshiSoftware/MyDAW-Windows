@@ -23,7 +23,7 @@ namespace MixerGain
 namespace MixerScale
 {
     /** Fader labels: +6 … -72 dB. */
-    constexpr std::array<double, 8> ticks { 6, 0, -6, -12, -24, -36, -48, -72 };
+    constexpr std::array<double, 8> ticks { 0, -72, 6, -24, -12, -48, -6, -36 };   // the most useful first: a short fader leaves out the others
     constexpr double floorDecibels = -96.0;
 
     /** -inf for 0. */

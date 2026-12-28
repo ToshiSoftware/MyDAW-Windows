@@ -314,20 +314,25 @@ void TrackHeader::paint (juce::Graphics& g)
     // Meter: "OUT" (or "REC IN") and the level above a green / yellow / red bar.
     if (showsControls() && ! meterBounds.isEmpty())
     {
+        // In a low row the bar gets thinner, then the label goes: the bar never covers the label.
         const auto m = meterBounds.toFloat();
+        const bool labelled = m.getHeight() >= 12.0f;
+        const float barHeight = std::min (7.0f, labelled ? m.getHeight() - 9.0f : m.getHeight());
         const bool armed = t->isRecordArmed && t->kind == "audio";
         const float level = std::max (0.0f, meterLevel);
         const double db = level > 0.001f ? 20.0 * std::log10 (level) : -60.0;
         g.setFont (font (7.0f, true));
         g.setColour (armed ? red : white (0.4));
-        g.drawText (armed ? "REC IN" : "OUT", m.withHeight (9.0f), juce::Justification::left);
+        if (labelled)
+            g.drawText (armed ? "REC IN" : "OUT", m.withHeight (9.0f), juce::Justification::left);
         g.setColour (db >= -6.0 ? red : (db >= -12.0 ? yellow : green));
         // Segoe UI (not the monospaced face) has the infinity glyph and stays legible at this size.
         g.setFont (font (8.0f, true));
-        g.drawText (level > 0.001f ? juce::String::formatted ("%+.0fdB", db) : juce::String::fromUTF8 ("-\xe2\x88\x9e" "dB"),
-                    m.withHeight (9.0f).expanded (0.0f, 1.0f), juce::Justification::right, false);
+        if (labelled)
+            g.drawText (level > 0.001f ? juce::String::formatted ("%+.0fdB", db) : juce::String::fromUTF8 ("-\xe2\x88\x9e" "dB"),
+                        m.withHeight (9.0f).expanded (0.0f, 1.0f), juce::Justification::right, false);
 
-        const auto bar = juce::Rectangle<float> (m.getX(), m.getBottom() - 7.0f, m.getWidth(), 7.0f);
+        const auto bar = juce::Rectangle<float> (m.getX(), m.getBottom() - barHeight, m.getWidth(), barHeight);
         g.setColour (black (0.7));
         g.fillRoundedRectangle (bar, 2.0f);
         const float fraction = meterFraction (db);
@@ -447,7 +452,8 @@ void TrackHeader::resized()
     const int inputWidth = std::min (110, buttons.getWidth());
     inputButton.setBounds (buttons.removeFromRight (inputWidth).withSizeKeepingCentre (inputWidth, 18));
     area.removeFromTop (5);
-    meterBounds = area.removeFromTop (18);
+    // What is left above the resize handle, up to the full meter (label over bar).
+    meterBounds = area.withHeight (juce::jlimit (0, 18, getHeight() - 4 - area.getY()));
 }
 
 void TrackHeader::mouseDown (const juce::MouseEvent& e)

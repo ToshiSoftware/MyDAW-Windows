@@ -89,9 +89,15 @@ void FaderScale::paint (juce::Graphics& g)
 {
     const float travel = std::max (1.0f, (float) getHeight() - VolumeFader::capHeight);
     g.setFont (monoFont (7.0f));
+    // A short fader leaves out the labels that would overlap an earlier one.
+    constexpr float minimumDistance = 6.5f;
+    std::vector<float> drawn;
     for (double db : MixerScale::ticks)
     {
         const float y = VolumeFader::capHeight / 2.0f + (float) (1.0 - MixerScale::fraction (db)) * travel;
+        if (std::any_of (drawn.begin(), drawn.end(), [y] (float other) { return std::abs (other - y) < minimumDistance; }))
+            continue;
+        drawn.push_back (y);
         g.setColour (white (db == 0.0 ? 0.85 : 0.5));
         g.drawText (db > 0 ? "+" + juce::String ((int) db) : juce::String ((int) db),
                     juce::Rectangle<float> (0.0f, y - 5.0f, (float) getWidth(), 10.0f), juce::Justification::centredRight, false);
