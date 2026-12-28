@@ -975,6 +975,7 @@ private:
     bool handledOnPress = false;
     double initialStart = 0.0, initialValue = 0.0;
     float dragBoxHeight = 20.0f;
+    std::optional<float> imageOriginX;   // while a lane is painted into an image (paintInverted)
     int dragTrackDelta = 0;
     juce::int64 midiDragStartTick = 0;   // the pressed MIDI clip's start, or the trimmed edge
     float midiDragOffset = 0.0f;         // while MIDI clips are dragged to another track
@@ -1669,6 +1670,22 @@ private:
         }
     }
 
+    /** x moved to the nearest edge of a physical pixel. The bars of a waveform share their edges: between two
+        pixels (display scale 125 % or 150 %, scrolled by a fraction) each seam would show as a faint stripe. */
+    struct PixelColumns
+    {
+        float scale, origin;
+        float operator() (float x) const { return std::round ((x + origin) * scale) / scale - origin; }
+    };
+
+    PixelColumns pixelColumns (juce::Graphics& g) const
+    {
+        const float scale = g.getInternalContext().getPhysicalPixelScaleFactor();
+        const float origin = imageOriginX.has_value() ? *imageOriginX
+                                                      : getTopLevelComponent()->getLocalPoint (this, juce::Point<float>()).x;
+        return { scale > 0.0f ? scale : 1.0f, origin };
+    }
+
     /** One rectangle per pixel column, from its lowest to its highest sample, at the level it is heard. */
     void paintWaveform (juce::Graphics& g, const juce::File& file, const WaveformPeaks& peaks, int channel, juce::Rectangle<float> r,
                         double clipStart, double sourceStart, double duration, double verticalScale,
@@ -1695,6 +1712,7 @@ private:
         const double envelopeOrigin = shaped ? envelope->span().start : 0.0;
 
         juce::RectangleList<float> bars;
+        const auto snapped = pixelColumns (g);
         const double startSample = sourceStart * rate;
 
         // Zoomed in past the fine level, the raw samples of the visible part
@@ -1761,7 +1779,10 @@ private:
             top = juce::jlimit (r.getY(), r.getBottom(), top);
             bottom = juce::jlimit (r.getY(), r.getBottom(), bottom);
             if (bottom > top)
-                bars.addWithoutMerging ({ clipX + (float) column, top, 1.0f, bottom - top });
+            {
+                const float left = snapped (clipX + (float) column);
+                bars.addWithoutMerging ({ left, top, snapped (clipX + (float) (column + 1)) - left, bottom - top });
+            }
         }
         g.setGradientFill (juce::ColourGradient (c.withAlpha (0.95f), 0.0f, r.getY(), c.withAlpha (0.6f), 0.0f, r.getBottom(), false));
         g.fillRectList (bars);
@@ -1812,6 +1833,7 @@ private:
             juce::Graphics lane (image);
             lane.addTransform (juce::AffineTransform::translation ((float) -area.getX(), (float) -area.getY()).scaled (scale));
             const auto& state = owner.projectState;
+            const juce::ScopedValueSetter<std::optional<float>> origin (imageOriginX, (float) -area.getX());
             paintRow (lane, row, state.isProjectOpen() ? state.projectFolder() : juce::File());
         }
         {
@@ -2004,6 +2026,7 @@ private:
             g.setColour (white (0.12));
             g.fillRect (r.getX(), centreY - 0.5f, r.getWidth(), 1.0f);
             juce::RectangleList<float> bars;
+            const auto snapped = pixelColumns (g);
             const int firstColumn = std::max (0, (int) std::floor (-x));
             const int lastColumn = (int) std::ceil (std::min ((double) w, getWidth() - (double) x));
             for (int column = firstColumn; column < lastColumn; ++column)
@@ -2033,7 +2056,10 @@ private:
                 top = juce::jlimit (r.getY(), r.getBottom(), top);
                 bottom = juce::jlimit (r.getY(), r.getBottom(), bottom);
                 if (bottom > top)
-                    bars.addWithoutMerging ({ x + (float) column, top, 1.0f, bottom - top });
+                {
+                    const float left = snapped (x + (float) column);
+                    bars.addWithoutMerging ({ left, top, snapped (x + (float) (column + 1)) - left, bottom - top });
+                }
             }
             g.setGradientFill (juce::ColourGradient (c.withAlpha (0.95f), 0.0f, r.getY(), c.withAlpha (0.6f), 0.0f, r.getBottom(), false));
             g.fillRectList (bars);

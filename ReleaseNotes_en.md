@@ -15,6 +15,7 @@ Released: 2026-12-28
 - Fixed: the AI could not move a track into the folder right above it.
 - Fixed: audio files with another sample rate than the audio device (such as 44.1 kHz files on a 48 kHz device) played about 2 milliseconds late.
 - Fixed: with the track height slider (or Alt + mouse wheel), tracks resized one by one kept their different height. They now return to the standard height, so that all tracks scale together, and the slider keeps the current track in place.
+- Fixed: with a Windows display scale such as 150 %, faint vertical stripes showed in the waveforms of audio clips.
 
 ## Changes in 5.3
 
