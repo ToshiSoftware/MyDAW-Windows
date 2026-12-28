@@ -120,6 +120,8 @@ AudioEngine::~AudioEngine()
         finishExport();
     stop();
     devices.manager().removeAudioCallback (this);
+    deviceRunning.store (false);
+    collectAbandonedSessions();
     for (auto& [id, channel] : channels)
         if (channel->renderer != nullptr)
             TrackStreamer::instance().remove (channel->renderer.get());
@@ -953,6 +955,8 @@ void AudioEngine::stop (bool atSongEnd)
     if (! playing)
         return;
     const double now = currentTime();
+    // A device that gives no callbacks never took the recording up.
+    const bool neverTaken = session != nullptr && commandSession.exchange (nullptr) == session.get();
     postCommand (Command::stop, 0, nullptr);
     const bool acknowledged = waitForAudioThread();
 
@@ -970,19 +974,16 @@ void AudioEngine::stop (bool atSongEnd)
     if (session != nullptr)
     {
         auto finished = std::move (session);
-        if (! acknowledged && deviceRunning.load())
+        if (! neverTaken && ! acknowledged && deviceRunning.load())
         {
             // The audio thread may still be writing: never free what it uses.
-            juce::ignoreUnused (finished.release());
+            abandonedSessions.push_back (std::move (finished));
         }
         else
         {
             for (auto& take : finished->takes)
             {
-                take->writer.reset();   // flushes the rest and closes the file
-                if (take->dropped.load() > 0)
-                    juce::Logger::writeToLog ("Recording " + take->file.getFileName() + ": " + juce::String (take->dropped.load()) + " frames dropped");
-                if (! take->file.existsAsFile())
+                if (! closeTake (*take))
                     continue;
                 RecordedTake t;
                 t.trackID = take->trackID;
@@ -1016,6 +1017,30 @@ void AudioEngine::stop (bool atSongEnd)
         onMIDIRecordingStopped (atSongEnd && songEnd.has_value() ? std::min (now, *songEnd) : now);
     if (! takes.empty() && onTakesRecorded)
         onTakesRecorded (std::move (takes));
+}
+
+/** Flushes the rest and closes the file; false when there is no recording: a
+    file without a single frame is deleted. */
+bool AudioEngine::closeTake (RecordSession::Take& take)
+{
+    take.writer.reset();
+    if (take.dropped.load() > 0)
+        juce::Logger::writeToLog ("Recording " + take.file.getFileName() + ": " + juce::String (take.dropped.load()) + " frames dropped");
+    if (take.written.load() == 0)
+        take.file.deleteFile();
+    return take.file.existsAsFile();
+}
+
+/** Closes the files of abandoned sessions once the audio thread is done with them. */
+void AudioEngine::collectAbandonedSessions()
+{
+    if (abandonedSessions.empty()
+        || (deviceRunning.load() && handledGeneration.load (std::memory_order_acquire) != commandGeneration.load()))
+        return;
+    for (auto& abandoned : abandonedSessions)
+        for (auto& take : abandoned->takes)
+            closeTake (*take);
+    abandonedSessions.clear();
 }
 
 double AudioEngine::currentTime() const
@@ -1513,6 +1538,7 @@ void AudioEngine::notify()
 
 void AudioEngine::timerCallback()
 {
+    collectAbandonedSessions();
     graphSwap.collect();
     for (auto& [id, channel] : channels)
         channel->automation.curve.collect();
@@ -1610,7 +1636,7 @@ void AudioEngine::audioDeviceIOCallbackWithContext (const float* const* inputs, 
         {
             transportFrame = commandFrame.load();
             audioStartFrame = commandStartFrame.load();
-            audioSession = commandSession.load();
+            audioSession = commandSession.exchange (nullptr);
             audioPlaying = true;
             for (auto& v : clickVoices)
                 v = {};
@@ -2049,7 +2075,9 @@ void AudioEngine::writeTakes (const float* const* inputs, int numInputs, int inp
         if (take->writer == nullptr)
             continue;
         const float* data[2] = { source (take->firstChannel), source (take->secondChannel) };
-        if (! take->writer->write (data, frames))
+        if (take->writer->write (data, frames))
+            take->written.fetch_add (frames, std::memory_order_relaxed);
+        else
             take->dropped.fetch_add (frames, std::memory_order_relaxed);
 
         // Live waveform peaks.

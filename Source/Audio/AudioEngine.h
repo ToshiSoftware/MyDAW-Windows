@@ -433,7 +433,7 @@ private:
             int firstChannel = 0, secondChannel = 0;   // input channels (the same for a mono take)
             int numChannels = 2;
             std::unique_ptr<juce::AudioFormatWriter::ThreadedWriter> writer;
-            std::atomic<juce::int64> dropped { 0 };
+            std::atomic<juce::int64> written { 0 }, dropped { 0 };   // frames
 
             // Live waveform: min, max per channel for each livePeakFrames
             // frames, from the audio thread to the message thread.
@@ -545,6 +545,11 @@ private:
     double recordingStartTime = 0.0;
     double recordingCompensation = 0.0;
     std::unique_ptr<RecordSession> session;
+    /** Sessions the audio thread had taken but did not give back when recording
+        stopped (a device that stalled); see collectAbandonedSessions(). */
+    std::vector<std::unique_ptr<RecordSession>> abandonedSessions;
+    static bool closeTake (RecordSession::Take&);
+    void collectAbandonedSessions();
     std::map<juce::String, LiveTake> liveTakes;
     double manualCompensationMs = 0.0;
     void drainLivePeaks();
@@ -560,7 +565,7 @@ private:
     std::atomic<int> commandGeneration { 0 }, handledGeneration { 0 };
     std::atomic<Command> command { Command::none };
     std::atomic<juce::int64> commandFrame { 0 }, commandStartFrame { 0 };
-    std::atomic<RecordSession*> commandSession { nullptr };
+    std::atomic<RecordSession*> commandSession { nullptr };   // whoever exchanges it for null has the session
     std::atomic<juce::int64> renderedFrame { 0 };
     std::atomic<bool> metronomeOn { false };
     std::atomic<double> bpm { 120.0 }, metronomeOffsetMs { 0.0 }, metronomeVolume { 1.0 };
