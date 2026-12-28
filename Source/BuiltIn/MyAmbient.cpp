@@ -39,6 +39,8 @@ ParameterList makeAmbientParameters()
         p.minimum = s.lo;
         p.maximum = s.hi;
         p.defaultValue = s.def;
+        if (s.address == type)
+            p.valueStrings = juce::StringArray (ambientTypeNames, ambientTypeCount);
         const int address = s.address;
         const float lo = s.lo, hi = s.hi, def = s.def;
         p.customClamp = [address, lo, hi, def] (float value)

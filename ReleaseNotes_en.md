@@ -17,6 +17,7 @@ Released: 2026-12-28
 - Fixed: with the track height slider (or Alt + mouse wheel), tracks resized one by one kept their different height. They now return to the standard height, so that all tracks scale together, and the slider keeps the current track in place.
 - Fixed: with a Windows display scale such as 150 %, faint vertical stripes showed in the waveforms of audio clips.
 - Fixed: in low track rows the meter covered its “REC IN” / “OUT” label, and in a low mixer the numbers of the fader scale overlapped.
+- Fixed: the AI was not told the names of MyAmbient's rooms (BOOTH, STUDIO, WOOD, STONE).
 
 ## Changes in 5.3
 
