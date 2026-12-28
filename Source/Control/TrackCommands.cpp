@@ -68,7 +68,7 @@ juce::var folderJSON (const juce::String& id, ProjectState& state)
     for (const auto& trackID : state.trackIDsIn (id))
         if (auto* t = state.track (trackID))
             names.add (t->name);
-    return obj ({ { "index", index }, { "id", f->id }, { "name", f->name }, { "open", f->isOpen },
+    return obj ({ { "index", index }, { "id", f->id }, { "name", f->name }, { "group", f->isGroup }, { "open", f->isOpen },
                   { "mute", f->isMuted }, { "solo", f->isSoloed }, { "tracks", strings (names) } });
 }
 
@@ -99,6 +99,61 @@ void stoppedForInstruments (ProjectState& state, const juce::String& what)
 {
     if (! state.canChangeInstrument())
         throw ControlError (ControlError::Reason::engineRunning, what + " only while stopped.", {}, "Stop first (transport.stop).");
+}
+
+struct Place
+{
+    juce::String folderID, beforeRowID;
+};
+
+/** Where track.move puts a track. */
+Place movePlace (const TrackDocument& t, const Params& params, ProjectState& state)
+{
+    const auto* before = params.has ("before") ? &References::track (params.raw ("before"), state, "before") : nullptr;
+    const auto beforeID = before != nullptr ? before->id : juce::String();
+    auto* values = params.all().getDynamicObject();
+    if (values == nullptr || ! values->hasProperty ("folder"))
+        return { (before != nullptr ? before->folderID : t.folderID).value_or (juce::String()), beforeID };
+    if (! params.has ("folder"))
+        return { {}, beforeID };
+    const auto folderID = References::folder (params.raw ("folder"), state).id;
+    // The row after the folder; not the track itself or its takes, when it lies right below.
+    return { folderID, before != nullptr ? beforeID : state.rowAfterFolder (folderID, t.id) };
+}
+
+/** What is lost when a group is turned off or its folder removed. */
+std::optional<juce::String> groupLoss (const TrackFolderDocument& f, ProjectState& state)
+{
+    if (! f.isGroup || state.tracksWithTakes (f.id).empty())
+        return std::nullopt;
+    return "The tracks of the group folder \"" + f.name + "\" and their takes stay, but tracks with takes cannot be put in a group again.";
+}
+
+/** Turning a folder's group on or off, as its G button does. Clips that do not
+    start and end together are filled with silence first. */
+void setGroup (const juce::String& folderID, bool isGroup, ProjectState& state)
+{
+    const auto& f = *state.folder (folderID);
+    if (f.isGroup == isGroup)
+        return;
+    if (! state.canChangeTakes())
+        throw ControlError (ControlError::Reason::engineRunning, "A group is turned on or off only while stopped.", {}, "Stop first (transport.stop).");
+    if (isGroup)
+    {
+        juce::StringArray names;
+        for (const auto& id : state.tracksWithTakes (folderID))
+            names.add (state.track (id)->name);
+        if (! names.isEmpty())
+            throw ControlError (ControlError::Reason::invalidParams,
+                                "Folder \"" + f.name + "\" cannot become a group: these tracks have takes: " + names.joinIntoString (", ") + ".",
+                                "group", "track.duplicate or folder.duplicate with without_takes makes copies that can.",
+                                obj ({ { "tracks", strings (names) } }));
+        if (! state.areFolderClipsAligned (folderID))
+            if (const auto result = state.alignClips (folderID); result.failed())
+                throw ControlError (ControlError::Reason::internalError,
+                                    "The clips could not be aligned, so the group was not made: " + result.getErrorMessage());
+    }
+    state.setGroup (folderID, isGroup);
 }
 
 const char* const colorDescription = "\"#RRGGBB\" or red, orange, yellow, green, cyan, blue, purple, pink, gray.";
@@ -183,59 +238,68 @@ void registerTrackCommands (CommandRegistry& registry)
                     } });
 
     registry.add ({ "track.duplicate",
-                    "Adds a copy of a track right below it, with its settings, clips, plug-ins and sends. Returns the copy.",
-                    Schema::properties ({ { "track", Schema::track() } }),
+                    "Adds a copy of a track right below it, with its settings, clips, plug-ins and sends, and its takes unless without_takes is true (then the copy is an ordinary track; the copy of a track in a group folder goes below the folder). Returns the copy.",
+                    Schema::properties ({ { "track", Schema::track() },
+                                          { "without_takes", Schema::boolean ("Leave out the takes (default false).") } }),
                     { "track" }, Attribute::needsProject | Attribute::mutating | Attribute::stoppedOnly, {},
                     [] (Context& c) -> juce::var
                     {
-                        const auto id = c.state.controlDuplicateRow (References::track (c.params, c.state).id);
+                        const auto id = c.state.controlDuplicateRow (References::track (c.params, c.state).id,
+                                                                    c.params.boolean ("without_takes").value_or (false));
                         if (id.isEmpty() || c.state.track (id) == nullptr)
                             throw ControlError (ControlError::Reason::internalError, "The track could not be duplicated.");
                         return trackJSON (id, c.state);
                     } });
 
     registry.add ({ "track.move",
-                    "Moves a track before another track, into a folder (at its end), or to the end. 'folder': null takes it out of its folder.",
+                    "Moves a track before another track, into a folder (at its end), or to the end. 'folder': null takes it out of its folder. A track with takes cannot go into a group folder; one put in a group with takes gets the same takes, empty.",
                     Schema::properties ({ { "track", Schema::track() }, { "before", Schema::track() },
                                           { "folder", Schema::string ("Folder (ID, number or name), or null for none.") } }),
-                    { "track" }, Attribute::needsProject | Attribute::mutating, {},
+                    { "track" }, Attribute::needsProject | Attribute::mutating | Attribute::destructive,
+                    [] (Context& c) -> std::optional<juce::String>
+                    {
+                        using Question = ProjectState::GroupMoveQuestion;
+                        try
+                        {
+                            const auto& t = References::track (c.params, c.state);
+                            const auto place = movePlace (t, c.params, c.state);
+                            if (c.state.groupMoveRefusal (t.id, place.folderID) != ProjectState::GroupMoveRefusal::none)
+                                return std::nullopt;
+                            switch (c.state.groupMoveQuestion (t.id, place.folderID))
+                            {
+                                case Question::leavesWithTakes:
+                                    return "Track \"" + t.name + "\" and its takes stay, but a track with takes cannot be put in a group folder again.";
+                                case Question::getsTakes:
+                                    return "In the group folder \"" + c.state.folder (place.folderID)->name + "\" track \"" + t.name
+                                               + "\" gets the same takes as the others, empty (its clips stay on the track). Take mode cannot be turned off again.";
+                                case Question::none:
+                                    break;
+                            }
+                        }
+                        catch (const ControlError&) {}   // a bad reference: the handler answers
+                        return std::nullopt;
+                    },
                     [] (Context& c) -> juce::var
                     {
                         auto& state = c.state;
-                        const auto& params = c.params;
-                        const auto& t = References::track (params, state);
+                        const auto& t = References::track (c.params, state);
                         if (isMixerOnly (t))
                             throw ControlError::invalid ("track", "an arranger track (not a bus)");
                         const auto id = t.id;
-                        juce::String folderID = t.folderID.value_or (juce::String());
-                        juce::String beforeRowID;
-                        std::optional<juce::String> beforeFolder;
-                        if (params.has ("before"))
+                        const auto place = movePlace (t, c.params, state);
+                        switch (state.groupMoveRefusal (id, place.folderID))
                         {
-                            const auto& before = References::track (params.raw ("before"), state, "before");
-                            beforeRowID = before.id;
-                            beforeFolder = before.folderID.value_or (juce::String());
+                            case ProjectState::GroupMoveRefusal::hasTakes:
+                                throw ControlError (ControlError::Reason::invalidParams,
+                                                    "Track \"" + t.name + "\" has takes, so it cannot be put in a group folder.", "folder",
+                                                    "track.duplicate with without_takes makes a copy that can.");
+                            case ProjectState::GroupMoveRefusal::notStopped:
+                                throw ControlError (ControlError::Reason::engineRunning, "A track is put in a group with takes only while stopped.", {},
+                                                    "Stop first (transport.stop).");
+                            case ProjectState::GroupMoveRefusal::none:
+                                break;
                         }
-                        auto* values = params.all().getDynamicObject();
-                        if (values != nullptr && values->hasProperty ("folder"))
-                        {
-                            if (params.has ("folder"))
-                            {
-                                const auto& f = References::folder (params.raw ("folder"), state);
-                                folderID = f.id;
-                                if (! beforeFolder)
-                                    beforeRowID = state.rowAfterFolder (f.id);
-                            }
-                            else
-                            {
-                                folderID = {};
-                            }
-                        }
-                        else if (beforeFolder)
-                        {
-                            folderID = *beforeFolder;
-                        }
-                        state.moveTrack (id, beforeRowID, folderID);
+                        state.moveTrack (id, place.beforeRowID, place.folderID);
                         return trackJSON (id, state);
                     } });
 
@@ -433,7 +497,12 @@ void registerTrackCommands (CommandRegistry& registry)
 
     registry.add ({ "folder.delete", "Removes a folder. Its tracks are kept and stay where they are, out of the folder.",
                     Schema::properties ({ { "folder", Schema::string ("Folder ID, number or name.") } }),
-                    { "folder" }, Attribute::needsProject | Attribute::mutating, {},
+                    { "folder" }, Attribute::needsProject | Attribute::mutating | Attribute::destructive,
+                    [] (Context& c) -> std::optional<juce::String>
+                    {
+                        try { return groupLoss (References::folder (c.params.raw ("folder"), c.state), c.state); }
+                        catch (const ControlError&) { return std::nullopt; }
+                    },
                     [] (Context& c) -> juce::var
                     {
                         const auto& f = References::folder (c.params.raw ("folder"), c.state);
@@ -442,12 +511,14 @@ void registerTrackCommands (CommandRegistry& registry)
                         return obj ({ { "deleted", name } });
                     } });
 
-    registry.add ({ "folder.duplicate", "Copies a folder with its tracks, right below it.",
-                    Schema::properties ({ { "folder", Schema::string ("Folder ID, number or name.") } }),
+    registry.add ({ "folder.duplicate", "Copies a folder with its tracks, right below it. With without_takes the copies are ordinary tracks and the new folder is not a group, but can become one.",
+                    Schema::properties ({ { "folder", Schema::string ("Folder ID, number or name.") },
+                                          { "without_takes", Schema::boolean ("Leave out the takes (default false).") } }),
                     { "folder" }, Attribute::needsProject | Attribute::mutating | Attribute::stoppedOnly, {},
                     [] (Context& c) -> juce::var
                     {
-                        const auto id = c.state.controlDuplicateRow (References::folder (c.params.raw ("folder"), c.state).id);
+                        const auto id = c.state.controlDuplicateRow (References::folder (c.params.raw ("folder"), c.state).id,
+                                                                    c.params.boolean ("without_takes").value_or (false));
                         if (id.isEmpty() || c.state.folder (id) == nullptr)
                             throw ControlError (ControlError::Reason::internalError, "The folder could not be duplicated.");
                         return folderJSON (id, c.state);
@@ -473,14 +544,31 @@ void registerTrackCommands (CommandRegistry& registry)
                     } });
 
     registry.add ({ "folder.set",
-                    "Changes a folder's name, color, open/closed, M or S (the folder's M / S hold all its tracks).",
+                    "Changes a folder's name, color, open/closed, M or S (the folder's M / S hold all its tracks), or group: in a group folder the audio tracks (the microphones of a drum kit, say) are recorded, edited and comped together, while the mixer stays per track. Only a folder whose tracks have no takes can become a group.",
                     Schema::properties ({ { "folder", Schema::string ("Folder ID, number or name.") },
                                           { "name", Schema::string ("New name.") },
                                           { "color", Schema::string ("\"#RRGGBB\" or a color name.") },
                                           { "open", Schema::boolean ("Open (true) or closed.") },
                                           { "mute", Schema::boolean ("Folder M.") },
-                                          { "solo", Schema::boolean ("Folder S.") } }),
-                    { "folder" }, Attribute::needsProject | Attribute::mutating, {},
+                                          { "solo", Schema::boolean ("Folder S.") },
+                                          { "group", Schema::boolean ("Group (the G button). Only while stopped.") } }),
+                    { "folder" }, Attribute::needsProject | Attribute::mutating | Attribute::destructive,
+                    [] (Context& c) -> std::optional<juce::String>
+                    {
+                        try
+                        {
+                            const auto& f = References::folder (c.params.raw ("folder"), c.state);
+                            const auto group = c.params.boolean ("group");
+                            if (! group || *group == f.isGroup || ! c.state.canChangeTakes())
+                                return std::nullopt;
+                            if (! *group)
+                                return groupLoss (f, c.state);
+                            if (c.state.tracksWithTakes (f.id).empty() && ! c.state.areFolderClipsAligned (f.id))
+                                return "The clips in \"" + f.name + "\" do not start and end together. They are filled with silence up to the longest clip, as new files; the recordings are not changed, and Undo brings the original clips back.";
+                        }
+                        catch (const ControlError&) {}   // the handler answers
+                        return std::nullopt;
+                    },
                     [] (Context& c) -> juce::var
                     {
                         auto& state = c.state;
@@ -490,6 +578,9 @@ void registerTrackCommands (CommandRegistry& registry)
                         const auto open = params.boolean ("open");
                         const auto mute = params.boolean ("mute");
                         const auto solo = params.boolean ("solo");
+                        // First: when it is refused, nothing else has been changed.
+                        if (const auto group = params.boolean ("group"))
+                            setGroup (id, *group, state);
                         if (auto name = params.string ("name"); name && name->trim().isNotEmpty())
                             state.renameFolder (id, name->trim());
                         if (color)

@@ -29,6 +29,7 @@ Sample song projects are on the Releases page of the Mac version: https://github
 - Recording to 24-bit WAV with latency compensation, punch in/out, rollback recording, metronome and input monitoring
 - Arranger: clip move, trim, gain, fades, split, duplicate, normalize, reverse, silence trimming, range editing, undo/redo
 - Takes: record several versions on one audio track and copy the best parts to the track
+- Group folders: record, comp and edit tracks recorded with several microphones (such as drums) together
 - Tracks and folders, track colours, drag-and-drop import of WAV/AIFF
 - Mixer with track, FX and master strips, sends, inserts, meters and volume automation (with curves; dots can be selected, moved and copied together)
 - VST3 effects and instruments with latency compensation; plug-in state is saved in the project

@@ -703,11 +703,7 @@ public:
             case Mode::pendingTrimRight:
                 if (distance < 10 || c == nullptr)
                     return;
-                state.beginClipEdit();
-                initialStart = c->startTime;
-                initialSource = c->sourceStartTime;
-                initialDuration = c->duration;
-                state.selectClip (hitTrackID, hitClipID);
+                state.beginClipHandleEdit (hitTrackID, hitClipID);
                 mode = mode == Mode::pendingTrimLeft ? Mode::trimLeft : Mode::trimRight;
                 break;
             default:
@@ -735,22 +731,16 @@ public:
             case Mode::trimLeft:
                 if (c != nullptr)
                 {
-                    const double snapped = state.snappedTimelineTime (std::max (0.0, current.x / pps));
-                    // From the clamped delta: past the file's first sample (or the minimum length) the edge stops.
-                    const double delta = std::min (initialDuration - ClipEdit::minimumDuration,
-                                                   std::max (-initialSource, snapped - initialStart));
-                    ClipEdit::setTrim (*c, initialStart + delta, initialSource + delta, initialDuration - delta);
-                    state.sendChangeMessage();
+                    // Past the file's first sample (or the minimum length) the edge stops.
+                    const double time = state.snappedTimelineTime (std::max (0.0, current.x / pps));
+                    state.editClipHandle ([time] (const auto& handle, auto& doc) { handle.trimStart (doc, time); });
                 }
                 break;
             case Mode::trimRight:
                 if (c != nullptr)
                 {
-                    const double maxDuration = std::max (ClipEdit::minimumDuration, c->originalDuration - initialSource);
-                    const double snappedEnd = state.snappedTimelineTime (std::max (0.0, current.x / pps));
-                    ClipEdit::setTrim (*c, initialStart, initialSource,
-                                       std::min (maxDuration, std::max (ClipEdit::minimumDuration, snappedEnd - initialStart)));
-                    state.sendChangeMessage();
+                    const double time = state.snappedTimelineTime (std::max (0.0, current.x / pps));
+                    state.editClipHandle ([time] (const auto& handle, auto& doc) { handle.trimEnd (doc, time); });
                 }
                 break;
             case Mode::gain:
@@ -758,22 +748,22 @@ public:
                 {
                     // 24 dB per 80 points; from -inf the drag starts at the lowest finite gain.
                     const double base = ClipEdit::isSilentGain (initialValue) ? ClipEdit::silenceGainDB : initialValue;
-                    ClipEdit::setGainDB (*c, base - e.getDistanceFromDragStartY() * (24.0 / 80.0));
-                    state.sendChangeMessage();
+                    const double gainDB = base - e.getDistanceFromDragStartY() * (24.0 / 80.0);
+                    state.editClipHandle ([gainDB] (const auto& handle, auto& doc) { handle.setGain (doc, gainDB); });
                 }
                 break;
             case Mode::fadeIn:
                 if (c != nullptr)
                 {
-                    ClipEdit::setFadeIn (*c, std::min (c->duration, std::max (0.0, initialValue + e.getDistanceFromDragStartX() / pps)));
-                    state.sendChangeMessage();
+                    const double length = std::min (c->duration, std::max (0.0, initialValue + e.getDistanceFromDragStartX() / pps));
+                    state.editClipHandle ([length] (const auto& handle, auto& doc) { handle.setFade (doc, true, length); });
                 }
                 break;
             case Mode::fadeOut:
                 if (c != nullptr)
                 {
-                    ClipEdit::setFadeOut (*c, std::min (c->duration, std::max (0.0, initialValue - e.getDistanceFromDragStartX() / pps)));
-                    state.sendChangeMessage();
+                    const double length = std::min (c->duration, std::max (0.0, initialValue - e.getDistanceFromDragStartX() / pps));
+                    state.editClipHandle ([length] (const auto& handle, auto& doc) { handle.setFade (doc, false, length); });
                 }
                 break;
             case Mode::curveIn:
@@ -781,8 +771,8 @@ public:
                 if (c != nullptr)
                 {
                     const auto curve = Fade::withMidpoint (initialValue - e.getDistanceFromDragStartY() / std::max (20.0, (double) dragBoxHeight));
-                    (mode == Mode::curveIn ? c->fadeInCurve : c->fadeOutCurve) = curve;
-                    state.sendChangeMessage();
+                    const bool atStart = mode == Mode::curveIn;
+                    state.editClipHandle ([curve, atStart] (const auto& handle, auto& doc) { handle.setCurve (doc, atStart, curve); });
                 }
                 break;
             default:
@@ -831,7 +821,7 @@ public:
             case Mode::fadeOut:
             case Mode::curveIn:
             case Mode::curveOut:
-                state.endClipEdit();
+                state.endClipHandleEdit();
                 break;
             case Mode::automation:
                 automation.mouseUp();
@@ -874,11 +864,12 @@ public:
             state.createMIDIClip (t->id, toContent (e.position).x / owner.pixelsPerSecond());
             return;
         }
-        if (auto* c = state.clip (hit.trackID, hit.clipID))
+        if (state.clip (hit.trackID, hit.clipID) != nullptr)
         {
-            state.beginClipEdit();
-            (hit.target == Target::curveIn ? c->fadeInCurve : c->fadeOutCurve) = FadeCurve();
-            state.endClipEdit();
+            const bool atStart = hit.target == Target::curveIn;
+            state.beginClipHandleEdit (hit.trackID, hit.clipID);
+            state.editClipHandle ([atStart] (const auto& handle, auto& doc) { handle.setCurve (doc, atStart, FadeCurve()); });
+            state.endClipHandleEdit();
         }
     }
 
@@ -982,7 +973,7 @@ private:
     juce::Point<double> pressContent;
     juce::String hitTrackID, hitClipID;
     bool handledOnPress = false;
-    double initialStart = 0.0, initialSource = 0.0, initialDuration = 0.0, initialValue = 0.0;
+    double initialStart = 0.0, initialValue = 0.0;
     float dragBoxHeight = 20.0f;
     int dragTrackDelta = 0;
     juce::int64 midiDragStartTick = 0;   // the pressed MIDI clip's start, or the trimmed edge
@@ -1210,7 +1201,6 @@ private:
     void beginHandle (Target target, const ClipDocument& c)
     {
         auto& state = owner.projectState;
-        state.beginClipEdit();
         const auto* row = rowAt (pressContent.y);
         dragBoxHeight = boxHeightFor (row != nullptr ? (float) row->height : 24.0f);
         switch (target)
@@ -1231,7 +1221,7 @@ private:
             default:
                 break;
         }
-        state.selectClip (hitTrackID, hitClipID);
+        state.beginClipHandleEdit (hitTrackID, hitClipID);
         repaint();
     }
 
@@ -2591,6 +2581,7 @@ private:
 //==============================================================================
 ArrangerView::ArrangerView (ProjectState& state) : projectState (state)
 {
+    projectState.trackHeightZoomAroundCurrentTrack = [this] (double scale) { zoomTrackHeight (scale, std::nullopt); };
     ruler = std::make_unique<Ruler> (*this);
     lanes = std::make_unique<Lanes> (*this);
     headerColumn = std::make_unique<HeaderColumn> (*this);
@@ -2635,6 +2626,7 @@ ArrangerView::ArrangerView (ProjectState& state) : projectState (state)
 
 ArrangerView::~ArrangerView()
 {
+    projectState.trackHeightZoomAroundCurrentTrack = nullptr;
     projectState.engine().removeListener (this);
     projectState.removeChangeListener (this);
 }
@@ -2730,6 +2722,12 @@ void ArrangerView::showHeaderMenu (const ProjectState::Row& row)
     else
         menu.addItem (juce::PopupMenu::Item (tr ("Duplicate Track")).setEnabled (projectState.canDuplicateRows())
                           .setAction ([s, id] { s->duplicateTrack (id); }));
+    if (row.isFolder && ! projectState.tracksWithTakes (id).empty())
+        menu.addItem (juce::PopupMenu::Item (tr ("Duplicate Folder Without Takes")).setEnabled (projectState.canDuplicateRows())
+                          .setAction ([s, id] { s->duplicateFolder (id, true); }));
+    else if (projectState.hasTakes (id))
+        menu.addItem (juce::PopupMenu::Item (tr ("Duplicate Track Without Takes")).setEnabled (projectState.canDuplicateRows())
+                          .setAction ([s, id] { s->duplicateTrack (id, true); }));
     menu.addSeparator();
     menu.addItem (tr ("Show in Mixer"), [this, id]
     {
@@ -2814,6 +2812,39 @@ void ArrangerView::layoutRows()
     }
     contentHeight = std::max (0, y - 1);
     setScrollY (scrollY);
+}
+
+void ArrangerView::zoomTrackHeight (double scale, std::optional<double> anchorY)
+{
+    // The anchor as a row and a fraction of that row's height.
+    layoutRows();
+    juce::String anchorID;
+    double fraction = 0.5, viewportY = 0.0;
+    for (const auto& r : rows)
+    {
+        if (anchorY.has_value())
+        {
+            anchorID = r.row.id;
+            viewportY = *anchorY;
+            fraction = (scrollY + viewportY - r.top) / std::max (1, r.height);
+            if (scrollY + viewportY < r.top + r.height + 1)
+                break;
+        }
+        else if (r.row.id == projectState.document().selectedTrackId)
+        {
+            anchorID = r.row.id;
+            viewportY = r.top + r.height * 0.5 - scrollY;
+            break;
+        }
+    }
+    projectState.setTrackHeightScale (scale);
+    layoutRows();
+    for (const auto& r : rows)
+        if (anchorID.isNotEmpty() && r.row.id == anchorID)
+        {
+            setScrollY (r.top + r.height * fraction - viewportY);
+            break;
+        }
 }
 
 void ArrangerView::setScrollY (double y)
@@ -3008,7 +3039,11 @@ void ArrangerView::reorderEnd (const ProjectState::Row& row)
         if (row.isFolder)
             projectState.moveFolder (row.id, target->beforeRowID);
         else
-            projectState.moveTrack (row.id, target->beforeRowID, target->folderID);
+            projectState.confirmMove (row.id, target->folderID, [weak = juce::WeakReference<ProjectState> (&projectState), id = row.id, place = *target]
+            {
+                if (auto* s = weak.get())
+                    s->moveTrack (id, place.beforeRowID, place.folderID);
+            });
     }
     layoutRows();
 }
@@ -3205,11 +3240,7 @@ void ArrangerView::mouseWheelMove (const juce::MouseEvent& e, const juce::MouseW
     {
         // Track height around the pointer (the tracks start below the ruler).
         const double anchorY = std::max (0.0, (double) local.y - rulerHeight);
-        const double oldScale = projectState.document().trackHeightScale;
-        projectState.setTrackHeightScale (oldScale + notches * 0.1);
-        const double ratio = projectState.document().trackHeightScale / std::max (0.01, oldScale);
-        layoutRows();
-        setScrollY ((scrollY + anchorY) * ratio - anchorY);
+        zoomTrackHeight (projectState.document().trackHeightScale + notches * 0.1, anchorY);
         return;
     }
     const bool horizontal = mods.isShiftDown() || std::abs (wheel.deltaX) > std::abs (wheel.deltaY);

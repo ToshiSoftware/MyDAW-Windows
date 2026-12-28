@@ -53,8 +53,13 @@ void ProjectState::confirmTurnOnTakeMode (const juce::String& trackID)
     auto* t = track (trackID);
     if (! canChangeTakes() || t == nullptr || t->kind != "audio" || hasTakes (trackID))
         return;
-    auto* window = new juce::AlertWindow (trFormat ("Turn on take mode for \xe2\x80\x9c%@\xe2\x80\x9d?", { t->name }),
-                                          tr ("The track's clips move to take 01 and the track becomes empty. Take mode cannot be turned off again, and the undo history (Ctrl+Z) is cleared."),
+    const auto* group = groupFolderOf (trackID);
+    auto* window = new juce::AlertWindow (group != nullptr
+                                              ? trFormat ("Turn on take mode for the group \xe2\x80\x9c%@\xe2\x80\x9d?", { group->name })
+                                              : trFormat ("Turn on take mode for \xe2\x80\x9c%@\xe2\x80\x9d?", { t->name }),
+                                          group != nullptr
+                                              ? tr ("The clips of every track in the group move to take 01 and the tracks become empty. Take mode cannot be turned off again, and the undo history is cleared.")
+                                              : tr ("The track's clips move to take 01 and the track becomes empty. Take mode cannot be turned off again, and the undo history (Ctrl+Z) is cleared."),
                                           juce::MessageBoxIconType::QuestionIcon);
     window->addButton (tr ("Turn On"), 1, juce::KeyPress (juce::KeyPress::returnKey));
     window->addButton (tr ("Cancel"), 0, juce::KeyPress (juce::KeyPress::escapeKey));
@@ -73,17 +78,24 @@ void ProjectState::turnOnTakeMode (const juce::String& trackID)
         return;
     timeRange.reset();
     clipSelection.clear();
-    std::vector<TrackDocument> takes;
-    for (int number = 1; number <= Takes::initialCount; ++number)
-        takes.push_back (Takes::make (number, *t));
-    takes.front().clips = std::move (t->clips);
-    for (auto& c : takes.front().clips)
-        c.sourceTakeNumber.reset();
-    t->clips.clear();
-    // Recording goes to a take from now on.
-    t->isRecordArmed = false;
-    t->areTakesShown = true;
-    insertTakes (std::move (takes), trackID);
+    // As the other take operations, on every audio track of a group folder.
+    for (const auto& id : groupLanes (trackID))
+    {
+        if (hasTakes (id))
+            continue;
+        t = track (id);
+        std::vector<TrackDocument> takes;
+        for (int number = 1; number <= Takes::initialCount; ++number)
+            takes.push_back (Takes::make (number, *t));
+        takes.front().clips = std::move (t->clips);
+        for (auto& c : takes.front().clips)
+            c.sourceTakeNumber.reset();
+        t->clips.clear();
+        // Recording goes to a take from now on.
+        t->isRecordArmed = false;
+        t->areTakesShown = true;
+        insertTakes (std::move (takes), id);
+    }
     doc.selectedTrackId = trackID;
     // Undoing an earlier edit would bring the clips back on the track while
     // the take keeps them.
@@ -98,13 +110,17 @@ void ProjectState::toggleTakesShown (const juce::String& trackID)
     if (t == nullptr || ! hasTakes (trackID))
         return;
     // Hidden takes keep their clips and R but let go of their selection and S.
-    t->areTakesShown = ! t->areTakesShown;
-    if (! t->areTakesShown)
+    const bool isShown = ! t->areTakesShown;
+    const auto lanes = groupLanes (trackID);
+    for (const auto& id : lanes)
+        track (id)->areTakesShown = isShown;
+    if (! isShown)
     {
         releaseSelectionOfHiddenTracks();
         if (auto* current = track (doc.selectedTrackId.value_or (juce::String()));
-            current != nullptr && Takes::isTake (*current) && current->parentTrackID == trackID)
-            doc.selectedTrackId = trackID;
+            current != nullptr && Takes::isTake (*current)
+            && std::find (lanes.begin(), lanes.end(), current->parentTrackID.value_or (juce::String())) != lanes.end())
+            doc.selectedTrackId = current->parentTrackID;
     }
     sendChangeMessage();
 }
@@ -116,8 +132,9 @@ void ProjectState::toggleTakeRecordArm (const juce::String& takeID)
     const auto* take = track (takeID);
     if (isRecordingLocked() || take == nullptr || Takes::parentOf (doc, *take) == nullptr)
         return;
-    const auto parentID = *take->parentTrackID;
-    Takes::setArmed (doc, parentID, take->isRecordArmed ? juce::String() : takeID);
+    const bool isArmed = ! take->isRecordArmed;
+    for (const auto& id : groupLanes (takeID))
+        Takes::setArmed (doc, *track (id)->parentTrackID, isArmed ? id : juce::String());
     syncMixer();
     sendChangeMessage();
 }
@@ -127,10 +144,16 @@ void ProjectState::toggleTakeSolo (const juce::String& takeID)
     const auto* take = track (takeID);
     if (take == nullptr || Takes::parentOf (doc, *take) == nullptr)
         return;
-    const auto parentID = *take->parentTrackID;
-    Takes::setSoloed (doc, parentID, take->isSoloed ? juce::String() : takeID);
+    setTakeSolo (takeID, ! take->isSoloed);
     syncEngine();   // the track's renderer takes the other clips, also while playing
     sendChangeMessage();
+}
+
+void ProjectState::setTakeSolo (const juce::String& takeID, bool isSoloed)
+{
+    for (const auto& id : groupLanes (takeID))
+        if (const auto* take = track (id); Takes::parentOf (std::as_const (doc), *take) != nullptr)
+            Takes::setSoloed (doc, *take->parentTrackID, isSoloed ? id : juce::String());
 }
 
 // Copying to the track ---------------------------------------------------------------
@@ -138,10 +161,13 @@ void ProjectState::toggleTakeSolo (const juce::String& takeID)
 bool ProjectState::canCopyToTrack (const juce::String& takeID) const
 {
     const auto* take = const_cast<ProjectState*> (this)->track (takeID);
-    return ! isEditLocked() && take != nullptr && Takes::isTake (*take)
-        && timeRange.has_value() && timeRange->trackIDs.size() == 1 && timeRange->trackIDs.front() == takeID
-        && timeRange->end - timeRange->start >= ClipEdit::minimumDuration
-        && Takes::hasSound (*take, timeRange->start, timeRange->end);
+    if (isEditLocked() || take == nullptr || ! Takes::isTake (*take) || ! timeRange.has_value()
+        || timeRange->end - timeRange->start < ClipEdit::minimumDuration)
+        return false;
+    const auto lanes = groupLanes (takeID);
+    return std::set<juce::String> (timeRange->trackIDs.begin(), timeRange->trackIDs.end()) == std::set<juce::String> (lanes.begin(), lanes.end())
+        && std::any_of (lanes.begin(), lanes.end(), [&] (const juce::String& id)
+                        { return Takes::hasSound (*FolderGroup::track (doc, id), timeRange->start, timeRange->end); });
 }
 
 void ProjectState::copySelectedRangeToTrack (const juce::String& takeID)
@@ -156,21 +182,54 @@ void ProjectState::copySelectedRangeToTrack (const juce::String& takeID)
 
 juce::Result ProjectState::copyToTrack (const juce::String& takeID, double start, double end, juce::String& clipID)
 {
-    const auto* take = track (takeID);
-    auto* parent = take != nullptr ? Takes::parentOf (doc, *take) : nullptr;
-    if (parent == nullptr)
+    struct Copy { juce::String parentID; ClipDocument clip; };
+    std::vector<Copy> copies;
+    juce::Array<juce::File> madeFiles;
+    clipID.clear();
+    for (const auto& id : groupLanes (takeID))
+    {
+        const auto* take = track (id);
+        const auto* parent = take != nullptr ? Takes::parentOf (std::as_const (doc), *take) : nullptr;
+        if (parent == nullptr)
+            continue;
+        ClipDocument c;
+        juce::File made;
+        if (const auto result = makeClip (*take, start, end, Takes::recordingName (doc, *take), "Copy_", c, made); result.failed())
+        {
+            for (const auto& file : madeFiles)
+                file.deleteFile();
+            return result;
+        }
+        if (made != juce::File())
+            madeFiles.add (made);
+        c.sourceTakeNumber = Takes::number (*take);
+        if (id == takeID)
+            clipID = c.id;
+        copies.push_back ({ parent->id, std::move (c) });
+    }
+    if (clipID.isEmpty())
         return juce::Result::fail ("The take has no track.");
+    beginClipEdit();
+    for (auto& copy : copies)
+        track (copy.parentID)->clips.push_back (std::move (copy.clip));   // on top of the track's other clips
+    endClipEdit();
+    return juce::Result::ok();
+}
+
+juce::Result ProjectState::makeClip (const TrackDocument& source, double start, double end, const juce::String& name, const juce::String& prefix,
+                                     ClipDocument& c, juce::File& madeFile)
+{
     const auto folder = projectOpen ? projectFolder() : juce::File();
 
     // Playback leaves missing files out; a copy without them would not be what
     // the take holds.
-    const auto spans = ClipLayering::spans (take->clips);
-    for (const auto& c : take->clips)
+    const auto spans = ClipLayering::spans (source.clips);
+    for (const auto& played : source.clips)
     {
-        const auto file = resolvePath (c.filePath, folder);
-        if (c.isMuted || file.existsAsFile())
+        const auto file = resolvePath (played.filePath, folder);
+        if (played.isMuted || file.existsAsFile())
             continue;
-        for (const auto& s : ClipLayering::segments (spans, c.id))
+        for (const auto& s : ClipLayering::segments (spans, played.id))
             if (s.kind != ClipLayering::SegmentKind::hidden && s.start < end && s.end > start)
                 return juce::Result::fail (file.getFullPathName());
     }
@@ -179,42 +238,42 @@ juce::Result ProjectState::copyToTrack (const juce::String& takeID, double start
     // (gain, fades, overlaps, gaps) is written to a new file.
     const double deviceRate = audio.currentSampleRate();
     const double rate = deviceRate > 0.0 ? deviceRate : 48000.0;
-    const auto plan = TrackPlaybackPlan::make (*take, folder);
+    const auto plan = TrackPlaybackPlan::make (source, folder);
     juce::File file;
     double sourceStart = 0.0;
-    if (const auto* source = plan.untouchedClip (start, end, 0.5 / rate))
+    if (const auto* untouched = plan.untouchedClip (start, end, 0.5 / rate))
     {
-        file = source->file;
-        sourceStart = source->sourceStartTime + (start - source->startTime);
+        file = untouched->file;
+        sourceStart = untouched->sourceStartTime + (start - untouched->startTime);
     }
     else
     {
         const auto recordings = takesFolder();
         if (! recordings.createDirectory())
             return juce::Result::fail (recordings.getFullPathName());
-        file = RecordingFileName::nextFile (recordings, "Copy_" + RecordingFileName::cleanTrackName (Takes::recordingName (doc, *take)));
+        file = RecordingFileName::nextFile (recordings, prefix + RecordingFileName::cleanTrackName (name));
         if (const auto result = plan.write (start, end, rate, file); result.failed())
         {
             file.deleteFile();
             return result;
         }
+        madeFile = file;
     }
 
     juce::AudioFormatManager formats;
     formats.registerBasicFormats();
     const std::unique_ptr<juce::AudioFormatReader> reader (formats.createReaderFor (file));
     if (reader == nullptr || reader->sampleRate <= 0.0)
+    {
+        if (madeFile != juce::File())
+            madeFile.deleteFile();
         return juce::Result::fail (file.getFullPathName());
-    ClipDocument c;
+    }
+    c = ClipDocument();
     c.id = ClipEdit::newID();
     c.filePath = relativePath (file, folder);
     c.originalDuration = (double) reader->lengthInSamples / reader->sampleRate;
     ClipEdit::setTrim (c, start, sourceStart, end - start);
-    c.sourceTakeNumber = Takes::number (*take);
-    clipID = c.id;
-    beginClipEdit();
-    parent->clips.push_back (std::move (c));   // on top of the track's other clips
-    endClipEdit();
     return juce::Result::ok();
 }
 
@@ -237,8 +296,12 @@ void ProjectState::addTake (const juce::String& trackID)
     const auto number = Takes::nextNumber (taken);
     if (! number.has_value())
         return;
-    t->areTakesShown = true;
-    insertTakes ({ Takes::make (*number, *t) }, trackID);
+    for (const auto& id : groupLanes (trackID))
+    {
+        t = track (id);
+        t->areTakesShown = true;
+        insertTakes ({ Takes::make (*number, *t) }, id);
+    }
     syncEngine();
     sendChangeMessage();
 }
@@ -255,8 +318,10 @@ void ProjectState::confirmDeleteTake (const juce::String& takeID)
 {
     if (! canDeleteTake (takeID))
         return;
-    confirmDeletion (Takes::recordingName (doc, *track (takeID)),
-                     tr ("The take and its clips will be removed. This cannot be undone."),
+    const auto* group = groupFolderOf (takeID);
+    confirmDeletion (group != nullptr ? group->name + " " + track (takeID)->name : Takes::recordingName (doc, *track (takeID)),
+                     group != nullptr ? tr ("The take with this number and its clips will be removed from every track in the group. This cannot be undone.")
+                                      : tr ("The take and its clips will be removed. This cannot be undone."),
                      [weak = juce::WeakReference<ProjectState> (this), takeID]
                      {
                          if (auto* self = weak.get())
@@ -269,18 +334,24 @@ void ProjectState::deleteTake (const juce::String& takeID)
     if (! canDeleteTake (takeID))
         return;
     // The other takes keep their numbers.
-    const auto* take = track (takeID);
-    const auto parentID = *take->parentTrackID;
-    if (take->isRecordArmed)
-        Takes::setArmed (doc, parentID, {});
-    auto list = rows();
-    list.erase (std::remove_if (list.begin(), list.end(), [&] (const Row& r) { return ! r.isFolder && r.id == takeID; }), list.end());
-    applyRows (list);
-    clipSelection.erase (takeID);
-    if (timeRange.has_value() && std::find (timeRange->trackIDs.begin(), timeRange->trackIDs.end(), takeID) != timeRange->trackIDs.end())
+    const auto lanes = groupLanes (takeID);
+    const std::set<juce::String> deleted (lanes.begin(), lanes.end());
+    for (const auto& id : deleted)
+    {
+        const auto* take = track (id);
+        if (! take->parentTrackID.has_value())
+            continue;
+        if (doc.selectedTrackId == id)
+            doc.selectedTrackId = take->parentTrackID;
+        if (take->isRecordArmed)
+            Takes::setArmed (doc, *take->parentTrackID, {});
+        clipSelection.erase (id);
+    }
+    if (timeRange.has_value() && std::any_of (timeRange->trackIDs.begin(), timeRange->trackIDs.end(), [&] (const juce::String& id) { return deleted.count (id) > 0; }))
         timeRange.reset();
-    if (doc.selectedTrackId == takeID)
-        doc.selectedTrackId = parentID;
+    auto list = rows();
+    list.erase (std::remove_if (list.begin(), list.end(), [&] (const Row& r) { return ! r.isFolder && deleted.count (r.id) > 0; }), list.end());
+    applyRows (list);
     syncEngine();
     sendChangeMessage();
 }

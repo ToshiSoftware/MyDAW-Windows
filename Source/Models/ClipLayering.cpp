@@ -410,14 +410,19 @@ void addSeamFades (const std::vector<ClipDocument>& before, std::vector<ClipDocu
     for (const auto& seam : seamsNeedingFade (before, clips))
     {
         auto& c = *std::find_if (clips.begin(), clips.end(), [&] (const ClipDocument& x) { return x.id == seam.clipID; });
-        const auto length = std::min (seamFadeDuration, c.duration - (seam.atStart ? c.fadeOutDuration : c.fadeInDuration));
-        if (! (length > 0.0))
-            continue;
-        (seam.atStart ? c.fadeInDuration : c.fadeOutDuration) = length;
-        auto& shape = seam.atStart ? c.fadeInCurve : c.fadeOutCurve;
-        if (seam.isContinuous && shape.kind == FadeCurve::Kind::automatic)
-            shape = Fade::linear();
+        applySeamFade (c, seam.atStart, seam.isContinuous);
     }
+}
+
+void applySeamFade (ClipDocument& c, bool atStart, bool isLinear)
+{
+    const auto length = std::min (seamFadeDuration, c.duration - (atStart ? c.fadeOutDuration : c.fadeInDuration));
+    if (! (length > 0.0))
+        return;
+    (atStart ? c.fadeInDuration : c.fadeOutDuration) = length;
+    auto& shape = atStart ? c.fadeInCurve : c.fadeOutCurve;
+    if (isLinear && shape.kind == FadeCurve::Kind::automatic)
+        shape = Fade::linear();
 }
 
 //==============================================================================

@@ -329,6 +329,7 @@ juce::String ProjectState::insertNewTrack (int rowIndex, const juce::String& fol
     applyRows (list);
     doc.selectedTrackId = t.id;
     syncEngine();
+    matchToGroup (t.id);
     sendChangeMessage();
     return t.id;
 }
@@ -402,7 +403,7 @@ bool ProjectState::canDuplicateRows() const
 }
 
 TrackDocument ProjectState::makeTrackCopy (const TrackDocument& source, std::set<juce::String>& takenNames,
-                                           const std::optional<juce::String>& folderID) const
+                                           const std::optional<juce::String>& folderID, bool withoutTakes) const
 {
     TrackDocument copy;
     copy.id = ClipEdit::newID();
@@ -411,7 +412,8 @@ TrackDocument ProjectState::makeTrackCopy (const TrackDocument& source, std::set
     takenNames.insert (copy.name);
     copy.channelMode = source.channelMode;
     copy.inputChannelIndex = source.inputChannelIndex;
-    copy.isRecordArmed = source.isRecordArmed;
+    // Without its takes the R of the source, which belongs to one, is off.
+    copy.isRecordArmed = source.isRecordArmed && ! withoutTakes;
     copy.isMuted = source.isMuted;
     copy.isSoloed = source.isSoloed;
     copy.isInputMonitoring = source.isInputMonitoring;
@@ -426,6 +428,9 @@ TrackDocument ProjectState::makeTrackCopy (const TrackDocument& source, std::set
         copy.volumeAutomation.push_back ({ ClipEdit::newID(), p.time, p.level, p.curve });
     for (const auto& c : source.clips)
         copy.clips.push_back (ClipEdit::duplicate (c, c.startTime));
+    if (withoutTakes)
+        for (auto& c : copy.clips)
+            c.sourceTakeNumber.reset();   // the copy has no such take
     for (const auto& m : source.midiClips)
     {
         auto clip = m;
@@ -472,7 +477,7 @@ std::vector<TrackDocument> ProjectState::makeTakeCopies (const juce::String& tra
     return copies;
 }
 
-void ProjectState::duplicateTrack (const juce::String& id)
+void ProjectState::duplicateTrack (const juce::String& id, bool withoutTakes)
 {
     auto* source = track (id);
     if (! canDuplicateRows() || source == nullptr || Takes::isTake (*source))
@@ -481,11 +486,14 @@ void ProjectState::duplicateTrack (const juce::String& id)
     std::set<juce::String> taken;
     for (const auto& t : doc.tracks)
         taken.insert (t.name);
-    const auto copy = makeTrackCopy (*source, taken, source->folderID);
-    const auto takeCopies = makeTakeCopies (id, copy);
+    const bool leavesTakes = withoutTakes && hasTakes (id);
+    const auto* group = leavesTakes ? groupFolderOf (id) : nullptr;
+    const auto copy = makeTrackCopy (*source, taken, group == nullptr ? source->folderID : std::nullopt, leavesTakes);
+    const auto takeCopies = leavesTakes ? std::vector<TrackDocument>() : makeTakeCopies (id, copy);
     auto list = rows();
     auto it = std::find_if (list.begin(), list.end(), [&] (const Row& r) { return r.id == id; });
-    const auto index = it == list.end() ? list.size() : (size_t) (it - list.begin()) + 1;
+    const auto index = group != nullptr ? (size_t) endOfFolderIndex (list, group->id)
+                     : it == list.end() ? list.size() : (size_t) (it - list.begin()) + 1;
     doc.tracks.push_back (copy);
     list.insert (list.begin() + (std::ptrdiff_t) index, { false, copy.id });
     for (const auto& take : takeCopies)
@@ -499,7 +507,7 @@ void ProjectState::duplicateTrack (const juce::String& id)
     sendChangeMessage();
 }
 
-void ProjectState::duplicateFolder (const juce::String& id)
+void ProjectState::duplicateFolder (const juce::String& id, bool withoutTakes)
 {
     auto* source = folder (id);
     if (! canDuplicateRows() || source == nullptr)
@@ -510,6 +518,7 @@ void ProjectState::duplicateFolder (const juce::String& id)
         folderNames.insert (f.name);
     TrackFolderDocument folderCopy = *source;
     folderCopy.id = ClipEdit::newID();
+    folderCopy.isGroup = source->isGroup && ! withoutTakes;
     folderCopy.name = ClipEdit::duplicateName (source->name, folderNames);
 
     std::set<juce::String> taken;
@@ -519,7 +528,10 @@ void ProjectState::duplicateFolder (const juce::String& id)
     for (const auto& trackID : trackIDsIn (id))
         if (auto* t = track (trackID); t != nullptr && ! isMixerOnly (*t) && ! Takes::isTake (*t))
         {
-            copies.push_back (makeTrackCopy (*t, taken, folderCopy.id));
+            const bool leavesTakes = withoutTakes && hasTakes (trackID);
+            copies.push_back (makeTrackCopy (*t, taken, folderCopy.id, leavesTakes));
+            if (leavesTakes)
+                continue;
             const auto takeCopies = makeTakeCopies (trackID, copies.back());
             copies.insert (copies.end(), takeCopies.begin(), takeCopies.end());
         }
@@ -612,7 +624,9 @@ void ProjectState::confirmDeleteFolder (const juce::String& id)
     auto* f = folder (id);
     if (f == nullptr)
         return;
-    confirmDeletion (f->name, tr ("The tracks in the folder are not deleted. They stay where they are, out of the folder."),
+    confirmDeletion (f->name, f->isGroup && ! tracksWithTakes (id).empty()
+                                  ? groupNoReturnDetail()
+                                  : tr ("The tracks in the folder are not deleted. They stay where they are, out of the folder."),
                      [weak = juce::WeakReference<ProjectState> (this), id]
                      {
                          if (auto* self = weak.get())
@@ -693,7 +707,7 @@ void ProjectState::moveTrack (const juce::String& id, const juce::String& before
 {
     auto* t = track (id);
     // A take stays with its track.
-    if (t == nullptr || Takes::isTake (*t) || beforeRowID == id)
+    if (t == nullptr || Takes::isTake (*t) || beforeRowID == id || groupMoveRefusal (id, folderID) != GroupMoveRefusal::none)
         return;
     const auto old = rows();
     auto list = old;
@@ -715,6 +729,7 @@ void ProjectState::moveTrack (const juce::String& id, const juce::String& before
     applyRows (list);
     // A time selection spans adjacent tracks, which these may no longer be.
     timeRange.reset();
+    matchToGroup (id);
     releaseSelectionOfHiddenTracks();
     syncMixer();
     sendChangeMessage();

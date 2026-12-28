@@ -3,7 +3,8 @@
 //
 // Audio clips, time ranges and Undo (ClipCommands.swift; docs/AI_CONTROL_PLAN
 // §5.5, §5.11). Every clip edit is one step in MyDAW's Undo, as in the UI;
-// none changes the user's selection.
+// none changes the user's selection. A clip or track in a group folder is edited
+// together with those that go with it, as in the UI.
 
 #include "CommandHelpers.h"
 
@@ -103,8 +104,28 @@ juce::var clipJSON (const ClipDocument& clip, const TrackDocument& t, ProjectSta
     return entry;
 }
 
+juce::var clipGroupJSON (const std::vector<FolderGroup::ClipRef>& clips, ProjectState& state)
+{
+    auto json = [&] (const FolderGroup::ClipRef& ref) { return clipJSON (*state.clip (ref.trackID, ref.clipID), *state.track (ref.trackID), state); };
+    auto entry = json (clips.front());
+    if (clips.size() > 1)
+    {
+        auto others = arr();
+        for (size_t i = 1; i < clips.size(); ++i)
+            append (others, json (clips[i]));
+        set (entry, "group", others);
+    }
+    return entry;
+}
+
 namespace
 {
+/** The clips edited with ref, itself first (more than one only in a group folder). */
+std::vector<FolderGroup::ClipRef> membersOf (const std::pair<juce::String, juce::String>& ref, ProjectState& state)
+{
+    return state.groupClips (ref.first, ref.second);
+}
+
 juce::var toTakeSchema()
 {
     return Schema::integer ("Destination take number (of to_track, or of the clip's own track). From a take, to_track alone puts the clip on the track itself.");
@@ -202,7 +223,7 @@ bool clipFileExists (ProjectState& state, const ClipDocument& c)
 Command rangeCommand (const juce::String& name, const juce::String& summary,
                       std::function<void (std::vector<ClipDocument>&, double, double)> operation)
 {
-    return { name, summary,
+    return { name, summary + " A track in a group folder brings the group's other audio tracks with it.",
              Schema::properties ({
                  { "start", Schema::position() },
                  { "end", Schema::position() },
@@ -239,6 +260,13 @@ Command rangeCommand (const juce::String& name, const juce::String& summary,
                          throw ControlError::invalid ("tracks", "exactly one track together with 'take'");
                      trackIDs = { References::take (c.params, "take", *state.track (trackIDs.front()), state).id };
                  }
+                 // Every track of a group once.
+                 std::vector<juce::String> lanes;
+                 for (const auto& id : trackIDs)
+                     for (const auto& lane : state.groupLanes (id))
+                         if (std::find (lanes.begin(), lanes.end(), lane) == lanes.end())
+                             lanes.push_back (lane);
+                 trackIDs = std::move (lanes);
                  {
                      EditStep step (state);
                      for (const auto& id : trackIDs)
@@ -279,7 +307,7 @@ void registerClipCommands (CommandRegistry& registry)
                     } });
 
     registry.add ({ "clip.import_audio",
-                    juce::String::fromUTF8 ("Places an audio file (WAV, AIFF, \xe2\x80\xa6) on an audio track at a position (default: the playhead). The file is copied into the project's Recordings folder (converted to 24-bit WAV at the project rate if needed), so the original may be removed afterwards. One Undo step. Returns the new clip."),
+                    juce::String::fromUTF8 ("Places an audio file (WAV, AIFF, \xe2\x80\xa6) on an audio track at a position (default: the playhead). The file is copied into the project's Recordings folder (converted to 24-bit WAV at the project rate if needed), so the original may be removed afterwards. In a group folder too, only this track gets the file. One Undo step. Returns the new clip."),
                     Schema::properties ({ { "path", Schema::string ("Absolute path of the audio file.") },
                                           { "track", Schema::track() },
                                           { "take", Schema::integer ("Take number, to place the file in a take of the track.") },
@@ -306,7 +334,7 @@ void registerClipCommands (CommandRegistry& registry)
                         return clipJSON (clipOf (state, { trackID, clipID }), *state.track (trackID), state);
                     } });
 
-    registry.add ({ "clip.move", "Moves a clip to a position and/or to another audio track or take.",
+    registry.add ({ "clip.move", "Moves a clip to a position and/or to another audio track or take. In a group folder the clips that go with it move too, in time only: they cannot change track or take.",
                     Schema::properties ({ { "clip", clipSchema() }, { "track", Schema::track() }, { "take", takeSchema() },
                                           { "to", Schema::position() },
                                           { "to_track", Schema::string ("Destination audio track (ID, number or name).") },
@@ -321,6 +349,11 @@ void registerClipCommands (CommandRegistry& registry)
                         const auto destination = destinationOf (c.params, ref.first, state);
                         if (! to && ! destination)
                             throw ControlError::missing ("to");
+                        auto members = membersOf (ref, state);
+                        if (const auto* folder = state.groupFolderOf (ref.first); folder != nullptr && destination && *destination != ref.first)
+                            throw ControlError (ControlError::Reason::invalidParams, "Clips of the group folder \"" + folder->name + "\" move in time only.",
+                                                c.params.has ("to_track") ? "to_track" : "to_take",
+                                                "clip.duplicate with to_take copies them to another take of the same tracks.");
                         {
                             EditStep step (state);
                             if (destination && *destination != ref.first)
@@ -332,15 +365,27 @@ void registerClipCommands (CommandRegistry& registry)
                                 Takes::updateSourceTake (moved, *state.track (ref.first), *state.track (*destination));
                                 state.track (*destination)->clips.push_back (moved);
                                 ref.first = *destination;
+                                members = { { ref.first, ref.second } };
                             }
                             if (to)
-                                clipOf (state, ref).startTime = std::max (0.0, *to);
+                            {
+                                // All by the same time, none before the very start.
+                                double earliest = std::numeric_limits<double>::max();
+                                for (const auto& m : members)
+                                    earliest = std::min (earliest, state.clip (m.trackID, m.clipID)->startTime);
+                                const double delta = std::max (*to - clipOf (state, ref).startTime, -earliest);
+                                for (const auto& m : members)
+                                {
+                                    auto& start = state.clip (m.trackID, m.clipID)->startTime;
+                                    start = std::max (0.0, start + delta);
+                                }
+                            }
                         }
-                        return clipJSON (clipOf (state, ref), *state.track (ref.first), state);
+                        return clipGroupJSON (members, state);
                     } });
 
     registry.add ({ "clip.trim",
-                    "Moves a clip's start and/or end edge (the audio stays in place on the timeline; edges cannot go past the recorded audio).",
+                    "Moves a clip's start and/or end edge (the audio stays in place on the timeline; edges cannot go past the recorded audio). In a group folder the clips that go with it are trimmed by the same time.",
                     Schema::properties ({ { "clip", clipSchema() }, { "track", Schema::track() }, { "take", takeSchema() },
                                           { "start", Schema::position() }, { "end", Schema::position() } }),
                     { "clip" }, Attribute::needsProject | Attribute::mutating, {},
@@ -352,9 +397,17 @@ void registerClipCommands (CommandRegistry& registry)
                         const auto clip = clipOf (state, ref);
                         const double newStart = Units::position (c.params, "start", state).value_or (clip.startTime);
                         const double newEnd = Units::position (c.params, "end", state).value_or (clip.startTime + clip.duration);
-                        // Where the file's audio lies on the timeline.
-                        const double fileStart = clip.startTime - clip.sourceStartTime;
-                        const double fileEnd = fileStart + std::max (clip.originalDuration, clip.sourceStartTime + clip.duration);
+                        // How far the edges can go before the first of the files ends.
+                        const auto members = membersOf (ref, state);
+                        double before = std::numeric_limits<double>::max(), after = before;
+                        for (const auto& m : members)
+                        {
+                            const auto& member = *state.clip (m.trackID, m.clipID);
+                            before = std::min (before, member.sourceStartTime);
+                            after = std::min (after, std::max (0.0, member.originalDuration - member.sourceStartTime - member.duration));
+                        }
+                        const double fileStart = clip.startTime - before;
+                        const double fileEnd = clip.startTime + clip.duration + after;
                         if (newStart < fileStart - 0.0005)
                             throw ControlError::invalid ("start", "at or after " + Units::bbtText (Units::ticksOfSeconds (std::max (0.0, fileStart), state), state)
                                                                       + " (the audio begins there)");
@@ -365,16 +418,22 @@ void registerClipCommands (CommandRegistry& registry)
                             throw ControlError::invalid ("end", "at least 20 ms after the start");
                         {
                             EditStep step (state);
-                            auto& target = clipOf (state, ref);
-                            const double fadeIn = target.fadeInDuration, fadeOut = target.fadeOutDuration;
-                            ClipEdit::setTrim (target, newStart, std::max (0.0, newStart - fileStart), std::min (newEnd, fileEnd) - newStart);
-                            ClipEdit::setFadeIn (target, fadeIn);
-                            ClipEdit::setFadeOut (target, fadeOut);
+                            const double startDelta = newStart - clip.startTime;
+                            const double lengthDelta = std::min (newEnd, fileEnd) - newStart - clip.duration;
+                            for (const auto& m : members)
+                            {
+                                auto& target = *state.clip (m.trackID, m.clipID);
+                                const double fadeIn = target.fadeInDuration, fadeOut = target.fadeOutDuration;
+                                ClipEdit::setTrim (target, target.startTime + startDelta, target.sourceStartTime + startDelta,
+                                                   target.duration + lengthDelta);
+                                ClipEdit::setFadeIn (target, fadeIn);
+                                ClipEdit::setFadeOut (target, fadeOut);
+                            }
                         }
-                        return clipJSON (clipOf (state, ref), *state.track (ref.first), state);
+                        return clipGroupJSON (members, state);
                     } });
 
-    registry.add ({ "clip.split", "Splits a clip at one or more positions inside it. Returns the pieces.",
+    registry.add ({ "clip.split", "Splits a clip at one or more positions inside it. In a group folder the clips that go with it are split too. Returns the pieces.",
                     Schema::properties ({ { "clip", clipSchema() }, { "track", Schema::track() }, { "take", takeSchema() },
                                           { "at", anyValue ("A position or a list of positions.", { "string", "number", "object", "array" }) } }),
                     { "clip", "at" }, Attribute::needsProject | Attribute::mutating, {},
@@ -384,35 +443,54 @@ void registerClipCommands (CommandRegistry& registry)
                         notRecording (state);
                         const auto ref = audioClipRef (c.params, state);
                         auto times = positions (c.params, "at", state);
-                        const auto clip = clipOf (state, ref);
-                        const double start = clip.startTime, end = clip.startTime + clip.duration;
+                        const auto members = membersOf (ref, state);
+                        double start = 0.0, end = std::numeric_limits<double>::max();
+                        std::set<juce::String> before;
+                        for (const auto& m : members)
+                        {
+                            const auto& member = *state.clip (m.trackID, m.clipID);
+                            start = std::max (start, member.startTime);
+                            end = std::min (end, member.startTime + member.duration);
+                            for (const auto& existing : state.track (m.trackID)->clips)
+                                before.insert (existing.id);
+                        }
                         for (double time : times)
                             if (! (time - start > 0.02 && end - time > 0.02))
                                 throw ControlError::invalid ("at", "inside the clip (between its start and end, at least 20 ms from each)");
-                        std::set<juce::String> before;
-                        for (const auto& existing : state.track (ref.first)->clips)
-                            before.insert (existing.id);
                         std::sort (times.begin(), times.end(), std::greater<double>());
                         times.erase (std::unique (times.begin(), times.end()), times.end());
                         {
                             EditStep step (state);
                             // From the right: the left part keeps the clip's ID.
-                            for (double time : times)
-                                ClipEdit::splitClip (state.track (ref.first)->clips, ref.second, time);
+                            for (const auto& m : members)
+                                for (double time : times)
+                                    ClipEdit::splitClip (state.track (m.trackID)->clips, m.clipID, time);
                         }
-                        auto& t = *state.track (ref.first);
-                        std::vector<const ClipDocument*> pieces;
-                        for (const auto& piece : t.clips)
-                            if (piece.id == ref.second || before.count (piece.id) == 0)
-                                pieces.push_back (&piece);
-                        std::sort (pieces.begin(), pieces.end(), [] (auto* a, auto* b) { return a->startTime < b->startTime; });
-                        auto list = arr();
-                        for (auto* piece : pieces)
-                            append (list, clipJSON (*piece, t, state));
-                        return obj ({ { "pieces", list } });
+                        auto piecesOf = [&] (const FolderGroup::ClipRef& m)
+                        {
+                            auto& t = *state.track (m.trackID);
+                            std::vector<const ClipDocument*> pieces;
+                            for (const auto& piece : t.clips)
+                                if (piece.id == m.clipID || before.count (piece.id) == 0)
+                                    pieces.push_back (&piece);
+                            std::sort (pieces.begin(), pieces.end(), [] (auto* a, auto* b) { return a->startTime < b->startTime; });
+                            auto list = arr();
+                            for (auto* piece : pieces)
+                                append (list, clipJSON (*piece, t, state));
+                            return obj ({ { "pieces", list } });
+                        };
+                        auto result = piecesOf (members.front());
+                        if (members.size() > 1)
+                        {
+                            auto others = arr();
+                            for (size_t i = 1; i < members.size(); ++i)
+                                append (others, piecesOf (members[i]));
+                            set (result, "group", others);
+                        }
+                        return result;
                     } });
 
-    registry.add ({ "clip.delete", "Removes a clip (its file stays in Recordings, so Undo brings it back).",
+    registry.add ({ "clip.delete", "Removes a clip (its file stays in Recordings, so Undo brings it back), in a group folder with the clips that go with it.",
                     Schema::properties ({ { "clip", clipSchema() }, { "track", Schema::track() }, { "take", takeSchema() } }),
                     { "clip" }, Attribute::needsProject | Attribute::mutating, {},
                     [] (Context& c) -> juce::var
@@ -421,16 +499,29 @@ void registerClipCommands (CommandRegistry& registry)
                         notRecording (state);
                         const auto ref = audioClipRef (c.params, state);
                         const auto name = state.track (ref.first)->name;
+                        const auto members = membersOf (ref, state);
                         {
                             EditStep step (state);
-                            auto& clips = state.track (ref.first)->clips;
-                            clips.erase (clips.begin() + indexOfID (clips, ref.second));
+                            for (const auto& m : members)
+                            {
+                                auto& clips = state.track (m.trackID)->clips;
+                                clips.erase (clips.begin() + indexOfID (clips, m.clipID));
+                            }
                         }
-                        return obj ({ { "deleted", ref.second }, { "track", name } });
+                        auto result = obj ({ { "deleted", ref.second }, { "track", name } });
+                        if (members.size() > 1)
+                        {
+                            auto others = arr();
+                            for (size_t i = 1; i < members.size(); ++i)
+                                append (others, obj ({ { "deleted", members[i].clipID },
+                                                       { "track", Takes::recordingName (state.document(), *state.track (members[i].trackID)) } }));
+                            set (result, "group", others);
+                        }
+                        return result;
                     } });
 
     registry.add ({ "clip.bring_to_top",
-                    "Puts a clip on top of all others on its track. Where clips overlap only the top one plays, and the crossfade lies at the top clip's edges. New seams without a fade get 10 ms. Clip numbers on the track change (they are layer order).",
+                    "Puts a clip on top of all others on its track. Where clips overlap only the top one plays, and the crossfade lies at the top clip's edges. New seams without a fade get 10 ms. Clip numbers on the track change (they are layer order). In a group folder the clips that go with it are raised on their tracks.",
                     Schema::properties ({ { "clip", clipSchema() }, { "track", Schema::track() }, { "take", takeSchema() } }),
                     { "clip" }, Attribute::needsProject | Attribute::mutating, {},
                     [] (Context& c) -> juce::var
@@ -438,15 +529,17 @@ void registerClipCommands (CommandRegistry& registry)
                         auto& state = c.state;
                         notRecording (state);
                         const auto ref = audioClipRef (c.params, state);
+                        const auto members = membersOf (ref, state);
                         {
                             EditStep step (state);
-                            ClipLayering::raiseClips (state.track (ref.first)->clips, { ref.second }, ref.second);
+                            for (const auto& m : members)
+                                ClipLayering::raiseClips (state.track (m.trackID)->clips, { m.clipID }, m.clipID);
                         }
-                        return clipJSON (clipOf (state, ref), *state.track (ref.first), state);
+                        return clipGroupJSON (members, state);
                     } });
 
     registry.add ({ "clip.duplicate",
-                    "Copies a clip to a position (default: right after it) and optionally another audio track or take. Returns the copy.",
+                    "Copies a clip to a position (default: right after it) and optionally another audio track or take. In a group folder the clips that go with it are copied too, each on its own track (to_take puts them in that take of each). Returns the copy.",
                     Schema::properties ({ { "clip", clipSchema() }, { "track", Schema::track() }, { "take", takeSchema() },
                                           { "at", Schema::position() },
                                           { "to_track", Schema::string ("Destination audio track (ID, number or name).") },
@@ -460,17 +553,44 @@ void registerClipCommands (CommandRegistry& registry)
                         const auto clip = clipOf (state, ref);
                         const double at = Units::position (c.params, "at", state).value_or (clip.startTime + clip.duration);
                         const auto destination = destinationOf (c.params, ref.first, state).value_or (ref.first);
-                        auto copy = ClipEdit::duplicate (clip, at);
-                        Takes::updateSourceTake (copy, *state.track (ref.first), *state.track (destination));
+                        const auto& doc = std::as_const (state).document();
+                        auto ownerOf = [&] (const juce::String& id)
+                        {
+                            const auto* parent = Takes::parentOf (doc, *state.track (id));
+                            return parent != nullptr ? parent->id : id;
+                        };
+                        // Clips of a group folder stay on their own tracks.
+                        if (const auto* folder = state.groupFolderOf (ref.first); folder != nullptr && ownerOf (destination) != ownerOf (ref.first))
+                            throw ControlError (ControlError::Reason::invalidParams,
+                                                "Clips of the group folder \"" + folder->name + "\" stay on their own tracks.", "to_track",
+                                                "clip.duplicate with to_take copies them to another take of the same tracks.");
+                        const auto members = membersOf (ref, state);
+                        std::vector<FolderGroup::ClipRef> copies;
                         {
                             EditStep step (state);
-                            state.track (destination)->clips.push_back (copy);
+                            for (const auto& m : members)
+                            {
+                                auto lane = destination;
+                                if (m.trackID != ref.first)
+                                {
+                                    // The same row of its own track.
+                                    lane = ownerOf (m.trackID);
+                                    if (const auto& to = *state.track (destination); Takes::isTake (to))
+                                        if (const auto* take = FolderGroup::take (doc, lane, Takes::number (to)))
+                                            lane = take->id;
+                                }
+                                const auto& member = *state.clip (m.trackID, m.clipID);
+                                auto copy = ClipEdit::duplicate (member, std::max (0.0, at + member.startTime - clip.startTime));
+                                Takes::updateSourceTake (copy, *state.track (m.trackID), *state.track (lane));
+                                copies.push_back ({ lane, copy.id });
+                                state.track (lane)->clips.push_back (std::move (copy));
+                            }
                         }
-                        return clipJSON (clipOf (state, { destination, copy.id }), *state.track (destination), state);
+                        return clipGroupJSON (copies, state);
                     } });
 
     registry.add ({ "clip.set",
-                    juce::String::fromUTF8 ("Changes a clip's gain (dB, \"-inf\" silent, up to +36), fade-in / fade-out length (seconds) and curve (\"auto\", \"equal_power\", \"linear\" or a midpoint gain 0.05\xe2\x80\x93" "0.95), or mute."),
+                    juce::String::fromUTF8 ("Changes a clip's gain (dB, \"-inf\" silent, up to +36), fade-in / fade-out length (seconds) and curve (\"auto\", \"equal_power\", \"linear\" or a midpoint gain 0.05\xe2\x80\x93" "0.95), or mute. In a group folder the clips that go with it get the same fades and mute, and their gain changes by the same number of dB: set the gain through one of them only."),
                     Schema::properties ({ { "clip", clipSchema() }, { "track", Schema::track() }, { "take", takeSchema() },
                                           { "gain_db", Schema::number ("Clip gain in dB, or \"-inf\".") },
                                           { "fade_in_sec", Schema::number ("Fade-in length in seconds.") },
@@ -498,32 +618,35 @@ void registerClipCommands (CommandRegistry& registry)
                         const auto inCurve = curve (params, "fade_in_curve");
                         const auto outCurve = curve (params, "fade_out_curve");
                         const auto mute = params.boolean ("mute");
+                        const auto members = membersOf (ref, state);
                         if (gain || fadeIn || fadeOut || inCurve || outCurve)
                         {
                             EditStep step (state);
-                            auto& target = clipOf (state, ref);
+                            auto& doc = state.document();
+                            const FolderGroup::HandleEdit handles (doc, members);
                             if (gain)
-                                ClipEdit::setGainDB (target, *gain);
+                                handles.setGain (doc, *gain);
                             if (fadeIn)
-                                ClipEdit::setFadeIn (target, *fadeIn);
+                                handles.setFade (doc, true, *fadeIn);
                             if (fadeOut)
-                                ClipEdit::setFadeOut (target, *fadeOut);
+                                handles.setFade (doc, false, *fadeOut);
                             if (inCurve)
-                                target.fadeInCurve = *inCurve;
+                                handles.setCurve (doc, true, *inCurve);
                             if (outCurve)
-                                target.fadeOutCurve = *outCurve;
+                                handles.setCurve (doc, false, *outCurve);
                         }
                         // As in the clip menu: muting is not an Undo step.
-                        if (mute && clipOf (state, ref).isMuted != *mute)
+                        if (mute && std::any_of (members.begin(), members.end(), [&] (const auto& m) { return state.clip (m.trackID, m.clipID)->isMuted != *mute; }))
                         {
-                            clipOf (state, ref).isMuted = *mute;
+                            for (const auto& m : members)
+                                state.clip (m.trackID, m.clipID)->isMuted = *mute;
                             state.syncEngine();
                             state.sendChangeMessage();
                         }
-                        return clipJSON (clipOf (state, ref), *state.track (ref.first), state);
+                        return clipGroupJSON (members, state);
                     } });
 
-    registry.add ({ "clip.normalize", "Sets a clip's gain so its loudest sample reaches 0 dBFS (the file is not changed).",
+    registry.add ({ "clip.normalize", "Sets a clip's gain so its loudest sample reaches 0 dBFS (the file is not changed). In a group folder the clips that go with it change by the same number of dB, the loudest reaching 0 dBFS, so their balance stays.",
                     Schema::properties ({ { "clip", clipSchema() }, { "track", Schema::track() }, { "take", takeSchema() } }),
                     { "clip" }, Attribute::needsProject | Attribute::mutating | Attribute::longRunning, {},
                     [] (Context& c) -> juce::var
@@ -533,14 +656,15 @@ void registerClipCommands (CommandRegistry& registry)
                         const auto ref = audioClipRef (c.params, state);
                         if (! clipFileExists (state, clipOf (state, ref)))
                             throw ControlError (ControlError::Reason::notFound, "The clip's file is missing.");
+                        const auto members = membersOf (ref, state);
                         {
                             EditStep step (state);
-                            state.normalizeClip (clipOf (state, ref));
+                            state.normalizeClips (members);
                         }
-                        return clipJSON (clipOf (state, ref), *state.track (ref.first), state);
+                        return clipGroupJSON (members, state);
                     } });
 
-    registry.add ({ "clip.reverse", "Reverses a clip's audio (written as a new file in Recordings; Undo goes back to the original).",
+    registry.add ({ "clip.reverse", "Reverses a clip's audio (written as a new file in Recordings; Undo goes back to the original). In a group folder the clips that go with it are reversed too: send it for one of them only.",
                     Schema::properties ({ { "clip", clipSchema() }, { "track", Schema::track() }, { "take", takeSchema() } }),
                     { "clip" }, Attribute::needsProject | Attribute::mutating | Attribute::longRunning, {},
                     [] (Context& c) -> juce::var
@@ -548,16 +672,21 @@ void registerClipCommands (CommandRegistry& registry)
                         auto& state = c.state;
                         notRecording (state);
                         const auto ref = audioClipRef (c.params, state);
-                        if (! clipFileExists (state, clipOf (state, ref)))
-                            throw ControlError (ControlError::Reason::notFound, "The clip's file is missing.");
+                        const auto members = membersOf (ref, state);
+                        for (const auto& m : members)
+                            if (! clipFileExists (state, *state.clip (m.trackID, m.clipID)))
+                                throw ControlError (ControlError::Reason::notFound, "The clip's file is missing (\""
+                                                                                        + Takes::recordingName (state.document(), *state.track (m.trackID)) + "\").");
                         juce::Result result = juce::Result::ok();
                         {
                             EditStep step (state);
-                            result = state.reverseClip (ref.first, clipOf (state, ref));
+                            for (const auto& m : members)
+                                if (result.wasOk())
+                                    result = state.reverseClip (m.trackID, *state.clip (m.trackID, m.clipID));
                         }
                         if (result.failed())
                             throw ControlError (ControlError::Reason::internalError, "Could not reverse the clip: " + result.getErrorMessage());
-                        return clipJSON (clipOf (state, ref), *state.track (ref.first), state);
+                        return clipGroupJSON (members, state);
                     } });
 
     registry.add (rangeCommand ("range.split", "Splits the audio clips at both edges of a time range.",

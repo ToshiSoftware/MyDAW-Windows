@@ -83,6 +83,7 @@ void TakeHeader::refresh()
     armButton.setAlpha (locked && ! t->isRecordArmed ? 0.5f : 1.0f);
     copyButton.setEnabled (projectState.canCopyToTrack (id));
     deleteButton.setEnabled (projectState.canDeleteTake (id));
+    resized();
     repaint();
 }
 
@@ -107,6 +108,8 @@ void TakeHeader::paint (juce::Graphics& g)
     g.setColour (colour (t->color).withMultipliedAlpha (0.6f));
     g.fillRect (0, 0, colourBarWidth, getHeight());
 
+    if (! groupMarkBounds.isEmpty())
+        GroupMark::paint (g, groupMarkBounds);
     if (selected)
     {
         g.setColour (juce::Colours::white);
@@ -123,6 +126,12 @@ void TakeHeader::resized()
     // One line of 20, 3 below the top.
     auto row = getLocalBounds().withTrimmedLeft (colourBarWidth).reduced (8, 0).withTrimmedTop (3).withHeight (20);
     deleteButton.setBounds (row.removeFromRight (12).withSizeKeepingCentre (12, 16));
+    groupMarkBounds = {};
+    if (projectState.groupFolderOf (id) != nullptr)
+    {
+        groupMarkBounds = row.removeFromLeft (GroupMark::size);
+        row.removeFromLeft (GroupMark::gap);
+    }
     nameBounds = row.removeFromLeft ((int) std::ceil (juce::GlyphArrangement::getStringWidth (font (12.0f), title())));
     row.removeFromLeft (6);
     for (auto* b : { &armButton, &soloButton })

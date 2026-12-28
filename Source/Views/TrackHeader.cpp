@@ -292,6 +292,9 @@ void TrackHeader::paint (juce::Graphics& g)
     g.setColour (colour (t->color));
     g.fillRect (0, 0, colourBarWidth, getHeight());
 
+    if (! groupMarkBounds.isEmpty())
+        GroupMark::paint (g, groupMarkBounds);
+
     // Name: the current track's is shown reversed.
     if (! nameEditor.isVisible())
     {
@@ -401,6 +404,12 @@ void TrackHeader::resized()
         }
     }
     nameRow.removeFromRight (6);
+    groupMarkBounds = {};
+    if (projectState.groupFolderOf (id) != nullptr)
+    {
+        groupMarkBounds = nameRow.removeFromLeft (GroupMark::size);
+        nameRow.removeFromLeft (GroupMark::gap);
+    }
     nameBounds = nameRow;
     nameEditor.setBounds (nameRow.translated (-4, 0).withWidth (nameRow.getWidth() + 4));
 

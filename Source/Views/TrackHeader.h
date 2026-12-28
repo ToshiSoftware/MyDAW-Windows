@@ -59,7 +59,7 @@ private:
     float meterLevel = 0.0f;
     std::optional<double> resizeStartHeight;
     bool reordering = false;
-    juce::Rectangle<int> nameBounds, meterBounds, readoutBounds;
+    juce::Rectangle<int> groupMarkBounds, nameBounds, meterBounds, readoutBounds;
     juce::String readoutText;
 
     juce::Rectangle<int> colourBarArea() const { return { 0, 0, 12, getHeight() - 4 }; }

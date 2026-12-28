@@ -57,7 +57,19 @@ private:
         punchButton, rollbackButton, midiModeButton, metronomeButton, tunerButton, saveButton, openButton, snapButton, autoScrollButton,
         beatsUnitButton, beatUnitButton, zoomOutButton, zoomInButton, timeButton, aiLampButton, chatButton;
     juce::TextEditor bpmEditor;
-    juce::Slider zoomSlider, heightSlider, waveformSlider;
+    /** Its double-click also counts when it leaves the value as it is. */
+    struct HeightSlider : juce::Slider
+    {
+        std::function<void()> onDoubleClick;
+        void mouseDoubleClick (const juce::MouseEvent& e) override
+        {
+            juce::Slider::mouseDoubleClick (e);
+            if (onDoubleClick)
+                onDoubleClick();
+        }
+    };
+    juce::Slider zoomSlider, waveformSlider;
+    HeightSlider heightSlider;
     juce::Rectangle<int> lcdBounds, timeBounds, zoomValueBounds, heightValueBounds, waveformValueBounds,
         heightIconBounds, waveformIconBounds, zoomIconBounds;
     /** External control is on: the AI lamp shows, if there is room. */

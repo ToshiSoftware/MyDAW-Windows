@@ -252,8 +252,9 @@ juce::String duplicateName (const juce::String& name, const std::set<juce::Strin
 }
 
 std::vector<ClipDocument> stripSilencePieces (const ClipDocument& clip, const std::vector<std::pair<double, double>>& silences,
-                                              double fadeDuration, double minimumSilence)
+                                              double fadeDuration, double minimumSilence, std::optional<double> givenLength)
 {
+    const double length = givenLength.value_or (clip.duration);
     // The fades lie outside the detected sound, reaching into the silence.
     // Each silence is at least the minimum length, so at most half of it on
     // each side keeps neighbouring pieces apart.
@@ -267,14 +268,14 @@ std::vector<ClipDocument> stripSilencePieces (const ClipDocument& clip, const st
             sound.push_back ({ soundStart, silenceStart });
         soundStart = silenceEnd;
     }
-    if (soundStart < clip.duration)
-        sound.push_back ({ soundStart, clip.duration });
+    if (soundStart < length)
+        sound.push_back ({ soundStart, length });
 
     std::vector<ClipDocument> pieces;
     for (const auto& [rangeStart, rangeEnd] : sound)
     {
         const double start = rangeStart > 0.0 ? clip.startTime + std::max (0.0, rangeStart - fade) : clip.startTime;
-        const double end = rangeEnd < clip.duration ? std::min (clipEnd, clip.startTime + rangeEnd + fade) : clipEnd;
+        const double end = rangeEnd < length ? std::min (clipEnd, clip.startTime + rangeEnd + fade) : clipEnd;
         auto p = piece (clip, start, end);
         if (! p.has_value())
             continue;

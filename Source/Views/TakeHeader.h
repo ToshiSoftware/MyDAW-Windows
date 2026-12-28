@@ -39,7 +39,7 @@ private:
     const juce::String id;
     Theme::FlatButton armButton, soloButton, copyButton, deleteButton;
     std::optional<double> resizeStartHeight;
-    juce::Rectangle<int> nameBounds;
+    juce::Rectangle<int> nameBounds, groupMarkBounds;   // the mark: empty outside a group folder
 
     const TrackDocument* take() const;
     juce::String title() const;

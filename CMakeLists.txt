@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.22)
 
-project(MyDAW VERSION 5.3 LANGUAGES C CXX)
+project(MyDAW VERSION 5.4 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -107,6 +107,8 @@ set(MYDAW_MODEL_SOURCES
     Source/Models/ClipEditing.h
     Source/Models/Takes.cpp
     Source/Models/Takes.h
+    Source/Models/FolderGroup.cpp
+    Source/Models/FolderGroup.h
     Source/Models/RecordingFileName.cpp
     Source/Models/RecordingFileName.h
     Source/Models/Audibility.cpp
@@ -254,6 +256,7 @@ target_sources(MyDAW PRIVATE
     Source/Models/ProjectStateEditing.cpp
     Source/Models/ProjectStateExport.cpp
     Source/Models/ProjectStateFiles.cpp
+    Source/Models/ProjectStateFolderGroup.cpp
     Source/Models/ProjectStateMIDI.cpp
     Source/Models/ProjectStateMixer.cpp
     Source/Models/ProjectStatePlugins.cpp
@@ -406,7 +409,7 @@ target_link_libraries(MyDAW
 # ---------------------------------------------------------------------------
 juce_add_console_app(MyDAWTests PRODUCT_NAME "MyDAWTests")
 target_sources(MyDAWTests PRIVATE ${MYDAW_MODEL_SOURCES} ${MYDAW_DSP_SOURCES}
-    tests/ProjectDocumentRoundTrip.cpp tests/MixingTests.cpp tests/PluginTests.cpp tests/BuiltInTests.cpp tests/MIDITests.cpp tests/ExportTests.cpp tests/LayeringTests.cpp tests/TakeTests.cpp
+    tests/ProjectDocumentRoundTrip.cpp tests/MixingTests.cpp tests/PluginTests.cpp tests/BuiltInTests.cpp tests/MIDITests.cpp tests/ExportTests.cpp tests/LayeringTests.cpp tests/TakeTests.cpp tests/FolderGroupTests.cpp
     tests/ChannelMeterTests.cpp Source/Audio/ChannelMeterAnalyzer.cpp)
 target_compile_definitions(MyDAWTests PRIVATE
     JUCE_WEB_BROWSER=0

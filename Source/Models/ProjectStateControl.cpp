@@ -6,6 +6,7 @@
 // user's current track and selection left as they were.
 
 #include "ProjectState.h"
+#include "Takes.h"
 
 #include "../Audio/AudioEngine.h"
 #include "../Audio/PluginCatalog.h"
@@ -57,7 +58,10 @@ juce::String ProjectState::controlAddTrack (bool instrumentTrack, const juce::St
     options.instrument = plugin;
     const auto id = insertNewTrack (index, inFolder, options);
     if (auto* t = track (id); t != nullptr && ! stereo && ! instrumentTrack)
+    {
         t->channelMode = "Mono";
+        Takes::followTracks (doc);   // in a group folder it may have takes
+    }
     // insertNewTrack makes the track current and opens its folder: undo both.
     if (previousCurrent.has_value() && track (*previousCurrent) != nullptr)
         doc.selectedTrackId = previousCurrent;
@@ -98,29 +102,36 @@ juce::String ProjectState::controlAddFolder (const juce::String& name, const juc
     return {};
 }
 
-juce::String ProjectState::controlDuplicateRow (const juce::String& id)
+juce::String ProjectState::controlDuplicateRow (const juce::String& id, bool withoutTakes)
 {
     const auto previousCurrent = doc.selectedTrackId;
     std::set<juce::String> before;
     for (const auto& row : rows())
         before.insert (row.id);
     if (folder (id) != nullptr)
-        duplicateFolder (id);
+        duplicateFolder (id, withoutTakes);
     else
-        duplicateTrack (id);
+        duplicateTrack (id, withoutTakes);
     doc.selectedTrackId = previousCurrent;
     sendChangeMessage();
+    // The track or folder comes before its takes or tracks.
     for (const auto& row : rows())
         if (before.count (row.id) == 0)
             return row.id;
     return {};
 }
 
-juce::String ProjectState::rowAfterFolder (const juce::String& folderID) const
+juce::String ProjectState::rowAfterFolder (const juce::String& folderID, const juce::String& exceptTrackID) const
 {
     const auto list = rows();
-    const int end = endOfFolderIndex (list, folderID);
-    return end < (int) list.size() ? list[(size_t) end].id : juce::String();
+    for (auto i = (size_t) endOfFolderIndex (list, folderID); i < list.size(); ++i)
+    {
+        const auto& id = list[i].id;
+        const auto* t = FolderGroup::track (doc, id);
+        if (exceptTrackID.isEmpty() || (id != exceptTrackID && (t == nullptr || t->parentTrackID != exceptTrackID)))
+            return id;
+    }
+    return {};
 }
 
 void ProjectState::controlSetVolume (const juce::String& trackID, float volume)

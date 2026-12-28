@@ -79,9 +79,11 @@ namespace ClipEdit
 
     /** The pieces of a clip that strip silence keeps (ProjectState.stripSilenceClips):
         the sound between the silences (seconds from the clip start), widened by
-        the fade into each neighbouring silence; new edges get the fade. */
+        the fade into each neighbouring silence; new edges get the fade. length:
+        the clip's own, or for clips cut alike in a group folder the first one's
+        (they may differ by less than a millisecond). */
     std::vector<ClipDocument> stripSilencePieces (const ClipDocument& clip, const std::vector<std::pair<double, double>>& silences,
-                                                  double fadeDuration, double minimumSilence);
+                                                  double fadeDuration, double minimumSilence, std::optional<double> length = std::nullopt);
 
     // Comparisons (for "did this edit change anything", as the Swift snapshots compare).
     bool sameCurve (const FadeCurve& a, const FadeCurve& b);

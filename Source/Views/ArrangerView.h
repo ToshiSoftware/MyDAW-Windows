@@ -143,6 +143,9 @@ private:
     void layoutRows();
     void updateScrollBars();
     void setScrollY (double y);
+    /** Sets the track height scale keeping one point of the tracks where it is on screen:
+        the one anchorY below the top of the visible tracks, or the current track's middle. */
+    void zoomTrackHeight (double scale, std::optional<double> anchorY);
     void followPlayhead();
     void updateMeters();
 

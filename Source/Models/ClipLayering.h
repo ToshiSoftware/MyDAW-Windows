@@ -144,6 +144,8 @@ namespace ClipLayering
     /** Gives the edges that came to lie inside another clip a short crossfade,
         unless they have a fade: a hard cut can click. */
     void addSeamFades (const std::vector<ClipDocument>& before, std::vector<ClipDocument>& clips);
+    /** The fade of one new seam; isLinear: both sides play the same samples there. */
+    void applySeamFade (ClipDocument& clip, bool atStart, bool isLinear);
 
     /** gain() prepared once for one clip, for evaluating per peak or per sample. */
     class Envelope

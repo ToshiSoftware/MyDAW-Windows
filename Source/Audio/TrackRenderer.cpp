@@ -123,18 +123,34 @@ private:
 
     int readConverted (juce::int64 position, int count, float* left, float* right)
     {
-        if (position != nextOutputFrame)
-        {
-            sourcePosition = (juce::int64) std::llround ((double) position * ratio);
-            interpolators[0].reset();
-            interpolators[1].reset();
-        }
-        if (sourcePosition >= reader->lengthInSamples)
+        const auto exact = (double) position * ratio;
+        if (exact >= (double) reader->lengthInSamples)
         {
             nextOutputFrame = std::numeric_limits<juce::int64>::min();
             return 0;
         }
-        const auto needed = (int) std::ceil (count * ratio) + 8;
+        int lead = 0;
+        if (position != nextOutputFrame)
+        {
+            // What the interpolator returns lies latency samples behind its input.
+            // Start that much earlier and skip to the exact place, the fraction of
+            // a sample included: the sound is on time, and tracks that start
+            // reading at different places stay in phase.
+            constexpr int latency = (int) juce::WindowedSincInterpolator::getBaseLatency();
+            const auto whole = std::floor (exact);
+            sourcePosition = (juce::int64) whole - latency;
+            lead = 2 * latency;
+            buffer.setSize (2, 1, false, false, true);
+            reader->read (&buffer, 0, 1, sourcePosition, true, true);
+            for (int ch = 0; ch < 2; ++ch)
+            {
+                float skipped = 0.0f;
+                interpolators[ch].reset();
+                interpolators[ch].process (lead + exact - whole, buffer.getReadPointer (ch), &skipped, 1, 1, 0);
+            }
+            ++sourcePosition;
+        }
+        const auto needed = lead + (int) std::ceil (count * ratio) + 8;
         buffer.setSize (2, needed, false, false, true);
         buffer.clear();
         reader->read (&buffer, 0, needed, sourcePosition, true, true);

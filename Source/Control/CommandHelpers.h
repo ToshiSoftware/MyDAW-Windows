@@ -46,6 +46,8 @@ TrackDocument& instrumentTrack (const juce::var& value, ProjectState& state, con
 std::pair<juce::String, juce::String> midiClipRef (const Params& params, ProjectState& state, const juce::String& key = "clip");
 
 juce::var clipJSON (const ClipDocument& clip, const TrackDocument& track, ProjectState& state);
+/** A clip and, under "group", the ones on the group folder's other tracks that were changed with it. */
+juce::var clipGroupJSON (const std::vector<FolderGroup::ClipRef>& clips, ProjectState& state);
 juce::var midiClipJSON (const MIDIClipDocument& clip, const TrackDocument& track, ProjectState& state);
 /** The clip's notes (all, or those of indices), positions on the timeline. */
 juce::var notesJSON (const MIDIClipDocument& clip, ProjectState& state, const std::vector<int>* indices = nullptr);

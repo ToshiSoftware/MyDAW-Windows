@@ -3,7 +3,7 @@
 //
 // A folder's row in the track list (FolderHeaderView.swift): colour bar (click
 // for the palette), open / close, folder icon and name (double-click to
-// rename), M / S for every track inside, and delete (its tracks stay). Its
+// rename), G (group), M / S for every track inside, and delete (its tracks stay). Its
 // height is fixed. Clicking it does not make it the current track; dragging
 // it (handled by the arranger) moves it with its tracks.
 
@@ -21,6 +21,19 @@ struct RowHeaderHooks
     std::function<void (const juce::MouseEvent&)> onReorderDrag;
     std::function<void (const juce::MouseEvent&)> onReorderEnd;
     std::function<void()> onContextMenu;
+};
+
+/** The square before the name of an audio track or a take in a group folder, in
+    the colour of the folder's [G]. */
+struct GroupMark
+{
+    static constexpr int size = 9, gap = 6;
+    static inline const juce::Colour colour = Theme::green;
+    static void paint (juce::Graphics& g, juce::Rectangle<int> bounds)
+    {
+        g.setColour (colour);
+        g.fillRoundedRectangle (bounds.withSizeKeepingCentre (size, size).toFloat(), 2.0f);
+    }
 };
 
 class FolderHeader : public juce::Component, public juce::SettableTooltipClient
@@ -44,7 +57,7 @@ public:
 private:
     ProjectState& projectState;
     const juce::String id;
-    Theme::FlatButton openButton, muteButton, soloButton, deleteButton;
+    Theme::FlatButton openButton, groupButton, muteButton, soloButton, deleteButton;
     juce::TextEditor nameEditor;
     juce::Rectangle<int> colourBarBounds, iconBounds, nameBounds;
     bool reordering = false;

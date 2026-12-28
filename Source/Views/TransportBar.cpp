@@ -404,7 +404,8 @@ TransportBar::TransportBar (ProjectState& state, AudioDeviceService& audioServic
     heightSlider.setRange (ProjectState::minimumTrackHeightScale, ProjectState::maximumTrackHeightScale);
     // Double-click: back to the smallest height that still shows the track buttons.
     heightSlider.setDoubleClickReturnValue (true, ProjectState::controlsTrackHeightScale);
-    heightSlider.onValueChange = [this] { projectState.setTrackHeightScale (heightSlider.getValue()); };
+    heightSlider.onValueChange = [this] { projectState.zoomTrackHeightAroundCurrentTrack (heightSlider.getValue()); };
+    heightSlider.onDoubleClick = [this] { projectState.zoomTrackHeightAroundCurrentTrack (ProjectState::controlsTrackHeightScale); };
     heightSlider.setTooltip (tr ("Double-click: smallest height with buttons"));
 
     setUpSlider (waveformSlider, orange);

@@ -254,6 +254,7 @@ bool ProjectState::loadProject (const juce::File& file)
     projectOpen = true;
     // The rows as the Mac version reads them (positions made consecutive).
     applyRows (rows());
+    FolderGroup::validate (doc);
     resetHistory();
     loadSelectionFromDocument();
     pianoRollController->open ({}, {});   // the other project's clip is gone
@@ -627,6 +628,7 @@ void ProjectState::addRecordedTakes (std::vector<RecordedTake> takes)
     recordingUndoStepTaken = false;
 
     juce::StringArray recordedTakeIDs;
+    std::map<juce::String, FolderGroup::ClipRef> recordedClips;
     for (const auto& take : takes)
     {
         auto track = std::find_if (doc.tracks.begin(), doc.tracks.end(), [&] (const TrackDocument& t) { return t.id == take.trackID; });
@@ -682,15 +684,18 @@ void ProjectState::addRecordedTakes (std::vector<RecordedTake> takes)
         // On top of the other clips of the track, or of its armed take in take
         // mode (R is locked while recording, so it is still the one recorded into).
         auto* target = Takes::armedTake (doc, track->id);
-        (target != nullptr ? *target : *track).clips.push_back (clip);
+        auto& lane = target != nullptr ? *target : *track;
+        lane.clips.push_back (clip);
+        recordedClips[track->id] = { lane.id, clip.id };
         if (target != nullptr)
             recordedTakeIDs.add (target->id);
     }
+    FolderGroup::matchRecordedClips (doc, recordedClips);
     // S of the recorded take goes on, so that playing back is what was just
     // recorded. Not for a hidden take, whose S could not be seen.
     for (const auto& id : recordedTakeIDs)
-        if (const auto* target = this->track (id); target != nullptr && isTrackVisible (*target))
-            Takes::setSoloed (doc, *target->parentTrackID, id);
+        if (const auto* target = this->track (id); target != nullptr && isTrackVisible (*target) && ! target->isSoloed)
+            setTakeSolo (id, true);
     syncEngine();
     sendChangeMessage();
 }
@@ -749,7 +754,9 @@ void ProjectState::toggleRecordArm (const juce::String& id)
     // A track in take mode records into its takes only.
     if (Takes::isTake (*t) || hasTakes (id))
         return;
-    t->isRecordArmed = ! t->isRecordArmed;
+    const bool isArmed = ! t->isRecordArmed;
+    for (const auto& lane : groupLanes (id))
+        track (lane)->isRecordArmed = isArmed;
     syncMixer();
     sendChangeMessage();
 }
@@ -779,7 +786,9 @@ void ProjectState::toggleInputMonitoring (const juce::String& id)
     auto* t = track (id);
     if (t == nullptr)
         return;
-    t->isInputMonitoring = ! t->isInputMonitoring;
+    const bool isMonitoring = ! t->isInputMonitoring;
+    for (const auto& lane : groupLanes (id))
+        track (lane)->isInputMonitoring = isMonitoring;
     syncMixer();
     sendChangeMessage();
 }
@@ -978,8 +987,18 @@ void ProjectState::setPixelsPerSecond (double value, double anchorOffset)
 
 void ProjectState::setTrackHeightScale (double scale)
 {
+    for (auto& t : doc.tracks)
+        t.trackHeight = t.defaultHeight();
     doc.trackHeightScale = juce::jlimit (minimumTrackHeightScale, maximumTrackHeightScale, scale);
     sendChangeMessage();
+}
+
+void ProjectState::zoomTrackHeightAroundCurrentTrack (double scale)
+{
+    if (trackHeightZoomAroundCurrentTrack)
+        trackHeightZoomAroundCurrentTrack (scale);
+    else
+        setTrackHeightScale (scale);
 }
 
 void ProjectState::setWaveformVerticalScale (double scale)

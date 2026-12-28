@@ -40,6 +40,13 @@ FolderHeader::FolderHeader (ProjectState& state, const juce::String& folderID) :
     };
     openButton.onClick = [this] { projectState.toggleFolderOpen (id); };
 
+    groupButton.drawFace = [this] (juce::Graphics& g, juce::Rectangle<float> r, bool, bool)
+    {
+        if (auto* f = folder())
+            toggleFace (g, r, "G", f->isGroup, GroupMark::colour);
+    };
+    groupButton.onClick = [this] { projectState.confirmToggleGroup (id); };
+
     muteButton.drawFace = [this] (juce::Graphics& g, juce::Rectangle<float> r, bool, bool)
     {
         if (auto* f = folder())
@@ -61,7 +68,7 @@ FolderHeader::FolderHeader (ProjectState& state, const juce::String& folderID) :
     deleteButton.onClick = [this] { projectState.confirmDeleteFolder (id); };
     deleteButton.setTooltip (tr ("Delete Folder (its tracks stay)"));
 
-    for (auto* b : { &openButton, &muteButton, &soloButton, &deleteButton })
+    for (auto* b : { &openButton, &groupButton, &muteButton, &soloButton, &deleteButton })
         addAndMakeVisible (*b);
 
     nameEditor.setFont (font (13.0f, true));
@@ -93,6 +100,11 @@ void FolderHeader::refresh()
         b->setEnabled (! isEmpty);
         b->setAlpha (isEmpty ? 0.4f : 1.0f);
     }
+    const bool canChange = projectState.canChangeTakes();
+    groupButton.setEnabled (canChange);
+    groupButton.setAlpha (canChange || f->isGroup ? 1.0f : 0.4f);
+    groupButton.setTooltip (f->isGroup ? tr ("Group (On): the audio tracks in the folder are edited together")
+                                       : tr ("Group: edit the audio tracks in the folder together"));
     openButton.setTooltip (f->isOpen ? tr ("Close Folder") : tr ("Open Folder"));
     resized();
     repaint();
@@ -131,6 +143,8 @@ void FolderHeader::resized()
     soloButton.setBounds (area.removeFromRight (22).withSizeKeepingCentre (22, 20));
     area.removeFromRight (5);
     muteButton.setBounds (area.removeFromRight (22).withSizeKeepingCentre (22, 20));
+    area.removeFromRight (5);
+    groupButton.setBounds (area.removeFromRight (22).withSizeKeepingCentre (22, 20));
     area.removeFromRight (4);
     iconBounds = area.removeFromLeft (14);
     area.removeFromLeft (5);

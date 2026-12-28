@@ -307,3 +307,18 @@ Mac 版の V4.2（コードトラック、ルーラーの拍の番号、外部�
 - **縦スクロールバーと下の欄の高さ**（2026-12-28、Mac 版 Update4 for V5.3 に合わせた）: ピアノロールの右端に縦のバー（`PianoRollView::rowsScrollBar`、音符の行の横だけ）。トラックの画面の縦のバーは前からあり、太さ、色、つまみを隠す条件を横のバーとそろえた。ピアノロールの下の欄の高さは、タブの右の空き（`Canvas::laneHeightHandle`）のドラッグで 40〜160（標準 80）。設定 `pianoRoll.laneHeight` に残す。低いパネルでは、標準の高さを下限に縮める（`velocityHeight()`）。
 - **拍と時間の切り替え**: 専用のボタンをなくし、TIME の数値の上に置いた透明のボタンで切り替える。§18 の「隠す順」からルーラー切替がなくなった。
 - **クリップの右クリックメニュー**: ファイル名の前に上下の順の番号 `[2]` を付ける。
+
+## 20. 5.4 で決めたこと（2026-12-28、Mac 版 Update6 for V5.3〜Update1 for V5.4 の移植）
+
+仕様は Mac 版の `docs/FOLDER_GROUP_PLAN_jp.md`（グループフォルダ）。Mac の上で実装し、PC でビルドと確認を行った（結果は `docs/HANDOVER_2026-12-28_V5.4_jp.md`）。
+
+- **保存するもの**: `TrackFolderDocument::isGroup` だけ（JSON の `isGroup`。なければ OFF）。形式の版は 8 のまま。開くときに、トラックごとのテイクの番号がそろっていなければ、グループを OFF にする（`FolderGroup::validate`）。
+- **分け方**: 画面や音声に関係しない規則は `Source/Models/FolderGroup.{h,cpp}`（`tests/FolderGroupTests.cpp` で確かめる）、操作は `ProjectStateFolderGroup.cpp`。
+- **相手の探し方**: クリップに印は付けない。同じ段（トラック自身か、同じ番号のテイク）にあり、開始と終了の差が 1 ms 以内のクリップを、そのつど相手にする。
+- **選択と編集**: 選択を相手まで広げるので、選択に対する操作はそのまま全トラックに効く。フェード、カーブ、音量、端のドラッグは `beginClipHandleEdit`／`editClipHandle`／`endClipHandleEdit` を通す。取り消しは 1 回分。
+- **ノーマライズ**: 1 クリップ用の `normalizeClip` をやめ、`normalizeClips` にまとめた。グループでは音量の差を保つ。
+- **確認のダイアログ**: Mac 版と違って答えを待たずに戻るので、答えたあとの処理で状態をもう一度確かめる。トラックの移動は `confirmMove(トラック, フォルダ, 移動の処理)` に渡す。
+- **レート変換の読み始め**（Windows 版だけの修正）: `ClipReader::readConverted` は、変換フィルターの遅れ（素材の 100 サンプル）と 1 サンプル未満の端数を合わせてから読み始める。以前は、機器とレートの違うファイルが約 2.27 ms 遅れ（44.1 kHz → 48 kHz）、読み始める場所によってトラック間が最大約 1 サンプルずれた。無音での穴埋めや「トラックへコピー」で作るファイルにも、この遅れが入っていた。
+- **トラックの高さの倍率**（移植漏れの修正）: `setTrackHeightScale` は、先に全トラックとテイクを標準の高さに戻す。スライダーはカレントトラック、Alt＋ホイールはポインターの位置を保つ（`ArrangerView::zoomTrackHeight`）。Mac 版と同じ。
+- **緑色の四角**: `FolderHeader.h` の `GroupMark`。色は [G] と同じ。
+- **外部操作**: 命令と結果の形は Mac 版と同じ（Mac 版の `docs/AI_CONTROL_PLAN_jp.md` §5.17）。`track.move` で、すぐ上のフォルダへ入れても入らなかった不具合も、Mac 版と同じく直した。

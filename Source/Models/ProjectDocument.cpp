@@ -364,6 +364,7 @@ TrackFolderDocument readFolder (const Reader& r, const juce::var& v)
     f.isOpen = r.optionalBool (v, "isOpen").value_or (true);
     f.isMuted = r.optionalBool (v, "isMuted").value_or (false);
     f.isSoloed = r.optionalBool (v, "isSoloed").value_or (false);
+    f.isGroup = r.optionalBool (v, "isGroup").value_or (false);
     f.position = r.optionalInt (v, "position").value_or (std::numeric_limits<juce::int64>::max());
     return f;
 }
@@ -732,6 +733,7 @@ juce::var ProjectDocument::toVar() const
         set (fo, "isOpen", f.isOpen);
         set (fo, "isMuted", f.isMuted);
         set (fo, "isSoloed", f.isSoloed);
+        set (fo, "isGroup", f.isGroup);
         set (fo, "position", json::integer (f.position));
         folderItems.add (fo);
     }

@@ -14,6 +14,7 @@
 
 #pragma once
 
+#include "FolderGroup.h"
 #include "MIDIRecording.h"
 #include "ProjectDocument.h"
 #include "RecentProjects.h"
@@ -186,7 +187,12 @@ public:
     void setPixelsPerSecond (double pixelsPerSecond, double anchorOffset);
     void zoomIn() { setPixelsPerSecond (doc.pixelsPerSecond * 1.25); }
     void zoomOut() { setPixelsPerSecond (doc.pixelsPerSecond / 1.25); }
+    /** Sets the all-tracks height scale from the user's controls. First returns manually
+        resized tracks to the standard height, so that all follow the scale from the same size. */
     void setTrackHeightScale (double scale);
+    /** The same from the slider: the current track stays where it is on screen. */
+    void zoomTrackHeightAroundCurrentTrack (double scale);
+    std::function<void (double scale)> trackHeightZoomAroundCurrentTrack;   // set by the arranger
     void setWaveformVerticalScale (double scale);
     void setTimelineScrollTime (double time);
 
@@ -238,8 +244,11 @@ public:
     void addFolderAbove (const juce::String& rowID);
     void addTrackAbove (const juce::String& rowID);
     bool canDuplicateRows() const;
-    void duplicateTrack (const juce::String& id);
-    void duplicateFolder (const juce::String& id);
+    /** withoutTakes: the copy is an ordinary track, below the folder when that
+        is a group (whose tracks all have the same takes). */
+    void duplicateTrack (const juce::String& id, bool withoutTakes = false);
+    /** withoutTakes: ordinary tracks in a folder that is not a group, but can become one. */
+    void duplicateFolder (const juce::String& id, bool withoutTakes = false);
     void confirmDeleteTrack (const juce::String& id);
     void deleteTrack (const juce::String& id);
     void confirmDeleteFolder (const juce::String& id);
@@ -249,10 +258,57 @@ public:
     void toggleFolderSolo (const juce::String& id);
     void renameFolder (const juce::String& id, const juce::String& name);
     void setFolderColor (const juce::String& id, ColorDocument color);
-    /** Moves a track before the row beforeRowID (to the end when empty), into folderID or out of any folder. */
+    /** Moves a track before the row beforeRowID (to the end when empty), into folderID or out of any folder.
+        One that may not join a group stays where it is (confirmMove tells the user why). */
     void moveTrack (const juce::String& id, const juce::String& beforeRowID, const juce::String& folderID);
     /** Moves a folder with its tracks before the row beforeRowID (to the end when empty). */
     void moveFolder (const juce::String& id, const juce::String& beforeRowID);
+
+    // Group folders (ProjectState+FolderGroup.swift; ProjectStateFolderGroup.cpp, FolderGroup.h) -----
+
+    /** The group folder an audio track or a take is in, or nullptr. */
+    const TrackFolderDocument* groupFolderOf (const juce::String& trackID) const;
+    /** The rows operated together with the track or take (only itself outside a group). */
+    std::vector<juce::String> groupLanes (const juce::String& trackID) const;
+    /** The clips edited together with a clip, itself first. */
+    std::vector<FolderGroup::ClipRef> groupClips (const juce::String& trackID, const juce::String& clipID) const;
+    /** The tracks that keep the folder from becoming a group. */
+    std::vector<juce::String> tracksWithTakes (const juce::String& folderID) const;
+    /** The folder's G button: explains why the group cannot be turned on, asks
+        before filling clips with silence, and before turning off a group that
+        could not be turned on again. */
+    void confirmToggleGroup (const juce::String& folderID);
+    /** Turns the group on or off, only while stopped, and on only when no track
+        in the folder has takes. False when refused. */
+    bool setGroup (const juce::String& folderID, bool isGroup);
+    bool areFolderClipsAligned (const juce::String& folderID) const;
+    /** Makes every clip in the folder start and end together with clips on the
+        other tracks, as one undo step. Where the clips of all tracks that overlap
+        in time do not match, each track gets one clip from the first start to the
+        last end among them, with silence where it had nothing. Tracks without any
+        clip stay empty. When it fails, nothing is changed. */
+    juce::Result alignClips (const juce::String& folderID);
+    /** Shown before anything after which tracks with takes are out of a group. */
+    static juce::String groupNoReturnDetail();
+
+    /** Why a track cannot be moved to a folder: one with takes cannot join a
+        group; joining a group with takes makes rows, so only while stopped. */
+    enum class GroupMoveRefusal { none, hasTakes, notStopped };
+    GroupMoveRefusal groupMoveRefusal (const juce::String& trackID, const juce::String& folderID) const;
+    /** What cannot be taken back when a track is moved: it has takes and could
+        not be put back, or it gets the group's takes. */
+    enum class GroupMoveQuestion { none, leavesWithTakes, getsTakes };
+    GroupMoveQuestion groupMoveQuestion (const juce::String& trackID, const juce::String& folderID) const;
+    /** Before a track is dropped somewhere: says why it cannot go there, or asks
+        about what could not be taken back; then calls move. */
+    void confirmMove (const juce::String& trackID, const juce::String& folderID, std::function<void()> move);
+
+    /** Starts a drag of a fade, curve, gain or trim handle: selects the clip and
+        remembers it and those that go with it as they are now. One undo step
+        until endClipHandleEdit. */
+    void beginClipHandleEdit (const juce::String& trackID, const juce::String& clipID);
+    void editClipHandle (const std::function<void (const FolderGroup::HandleEdit&, ProjectDocument&)>& edit);
+    void endClipHandleEdit();
 
     // Takes of audio tracks (ProjectState+Takes.swift; ProjectStateTakes.cpp, Takes.h) -----
 
@@ -270,12 +326,16 @@ public:
     /** S of a take: it plays instead of the track, through the track's plug-ins
         and fader. Works while playing. */
     void toggleTakeSolo (const juce::String& takeID);
-    /** Whether the selected range lies in the take and has anything to hear. */
+    /** Whether the selected range lies in the take (in a group folder also in
+        those with its number) and has anything to hear. */
     bool canCopyToTrack (const juce::String& takeID) const;
     /** Copies the selected range to the take's track as one new clip on top of
         the clips there. The clip is independent of the take. */
     void copySelectedRangeToTrack (const juce::String& takeID);
-    /** The copy itself, one undo step; when it fails, the message names the file. */
+    /** The copy itself, one undo step; when it fails, the message names the file.
+        In a group folder each take with the same number is copied to its own
+        track; one without sound there gives a silent clip, so that nothing older
+        is heard. If one cannot be copied, none is. clipID: the clip of takeID. */
     juce::Result copyToTrack (const juce::String& takeID, double start, double end, juce::String& clipID);
     bool canAddTake (const juce::String& trackID) const;
     /** Adds an empty take and shows the takes. */
@@ -368,8 +428,9 @@ public:
     void importAudioFile (const juce::File& file, const juce::String& trackID);
     /** The same without dialogs or selection (external control): one undo step. */
     juce::Result importAudioClip (const juce::File& file, const juce::String& trackID, double startTime, juce::String& clipID);
-    /** One clip's gain so its loudest sample reaches 0 dBFS (inside beginClipEdit / endClipEdit). */
-    void normalizeClip (ClipDocument& clip);
+    /** The clips' gains so the loudest sample of them reaches 0 dBFS, their balance
+        kept (FolderGroup::normalizeGains; inside beginClipEdit / endClipEdit). */
+    void normalizeClips (const std::vector<FolderGroup::ClipRef>& clips);
     /** One clip's audio reversed into a new file (inside beginClipEdit / endClipEdit). */
     juce::Result reverseClip (const juce::String& trackID, ClipDocument& clip);
 
@@ -377,6 +438,8 @@ public:
     void beginGroupDrag();
     void duplicateSelectedClipsInPlace();     // Alt-drag
     void updateGroupDrag (double delta);
+    /** Whether a drag of the selected clips stays in their lanes: clips in a group folder move in time only. */
+    bool isSelectionFixedToLanes() const;
     bool canMoveSelectedClips (int trackDelta) const;
     void endGroupDrag (int trackDelta);
     void beginClipDragPreview();
@@ -702,9 +765,10 @@ public:
     /** Adds a folder before the row beforeRowID (the end when empty); its ID, empty when that row is in a folder. */
     juce::String controlAddFolder (const juce::String& name, const juce::String& beforeRowID);
     /** The copy duplicateTrack / duplicateFolder adds; its ID (empty when none was added). */
-    juce::String controlDuplicateRow (const juce::String& id);
-    /** The row right after the folder's last track (empty at the end). */
-    juce::String rowAfterFolder (const juce::String& folderID) const;
+    juce::String controlDuplicateRow (const juce::String& id, bool withoutTakes = false);
+    /** The row right after the folder's last track (empty at the end), leaving
+        out a track and its takes that lie there. */
+    juce::String rowAfterFolder (const juce::String& folderID, const juce::String& exceptTrackID = {}) const;
     /** Starts a master export to destination without dialogs (an existing file is replaced);
         an error text when it could not start. Follow it with masterExport(). */
     juce::String controlExportMasterMix (double start, double end, const ExportSettings& settings, const juce::File& destination);
@@ -744,6 +808,7 @@ private:
         ClipDocument clip;
         double timeOffset = 0.0;
         int trackOffset = 0;
+        std::optional<FolderGroup::ClipboardPlace> groupPlace;   // nullopt when it was not in a group folder
     };
     struct EditSnapshot
     {
@@ -765,6 +830,7 @@ private:
         again when the drag ends where it began. */
     std::set<juce::String> dragCopyIDs;
     std::optional<ClipDragPreview> dragPreview;
+    std::optional<FolderGroup::HandleEdit> clipHandleEdit;   // the drag of a clip handle in progress
     std::vector<EditSnapshot> undoStack, redoStack;
     std::optional<EditSnapshot> activeEdit;
     std::set<juce::String> chordSelection;
@@ -784,11 +850,26 @@ private:
     void editMenuTargets (const juce::String& trackID, const juce::String& clipID,
                           const std::function<void (const juce::String& trackID, ClipDocument&)>& edit);
     void releaseSelectionOfHiddenTracks();
+    /** The clicked clip by track: in a group folder the clips that go with it are raised the same way. */
+    std::function<juce::String (const juce::String& trackID)> clickedClips (const juce::String& trackID, const juce::String& clipID) const;
 
     void applyRows (const std::vector<Row>& rows);
     /** rows with each instrument output and each take right after its track (rowsWithChildTracksInPlace). */
     std::vector<Row> withChildTracksInPlace (const std::vector<Row>& rows);
     void insertTakes (std::vector<TrackDocument> takes, const juce::String& trackID);
+    /** S of a take, and of those with its number in a group folder. */
+    void setTakeSolo (const juce::String& takeID, bool isSoloed);
+    /** One clip that sounds as [start, end) of the track or take does: an unedited
+        part of one clip plays from the same file, anything else is written to a
+        new one (madeFile) in the Recordings folder. */
+    juce::Result makeClip (const TrackDocument& source, double start, double end, const juce::String& name, const juce::String& prefix,
+                           ClipDocument& clip, juce::File& madeFile);
+    /** One clip over the span that sounds as clips of the track do. */
+    juce::Result filledClip (const std::vector<ClipDocument>& clips, const TrackDocument& track, double start, double end,
+                             ClipDocument& clip, juce::File& madeFile);
+    /** An audio track that has just come into a group (moved or new) gets the R and
+        I of the group's other tracks, and empty takes with the numbers they have. */
+    void matchToGroup (const juce::String& trackID);
     bool reaches (const TrackDocument& start, const juce::String& trackID);
     void addInstrumentOutputs (const std::vector<InstrumentOutputChoice>& outputBuses, const juce::String& parentID);
     /** All of the track's output channels, or the one of busIndex. */
@@ -806,13 +887,17 @@ private:
     juce::String insertNewTrack (int rowIndex, const juce::String& folderID, const NewTrack& options);
     juce::String insertNewTrack (int rowIndex, const juce::String& folderID) { return insertNewTrack (rowIndex, folderID, NewTrack {}); }
     void insertNewFolder (int rowIndex);
-    TrackDocument makeTrackCopy (const TrackDocument& track, std::set<juce::String>& takenNames, const std::optional<juce::String>& folderID) const;
+    /** withoutTakes: the track has takes that its copy does not get. */
+    TrackDocument makeTrackCopy (const TrackDocument& track, std::set<juce::String>& takenNames, const std::optional<juce::String>& folderID,
+                                 bool withoutTakes) const;
     /** Copies of a track's takes, with their clips, for its copy. */
     std::vector<TrackDocument> makeTakeCopies (const juce::String& trackID, const TrackDocument& trackCopy) const;
     /** Asks before a deletion that cannot be undone; Return and Escape both cancel. */
     static void confirmDeletion (const juce::String& name, const juce::String& detail, std::function<void()> onDelete);
     void finishStripSilence (std::vector<std::pair<juce::String, juce::String>> targets,
                              double thresholdDB, double minimumDuration, double fadeDuration);
+    /** Strip Silence for one clip, or for clips of a group that go together. */
+    void stripSilence (const std::vector<FolderGroup::ClipRef>& set, double thresholdDB, double minimumDuration, double fadeDuration);
 
     // Phase 4 state.
     struct MixerGroupEdit

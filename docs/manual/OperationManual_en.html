@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>MyDAW for Windows Operation Manual v5.3</title>
+<title>MyDAW for Windows Operation Manual v5.4</title>
 <!-- MyDAW for Windows — Copyright (C) 2026 ToshiSoftware. SPDX-License-Identifier: AGPL-3.0-only -->
 <!-- The Windows edition of the Mac version's docs/manual/OperationManual_en.html. scripts/make-manual.ps1 makes the PDF. -->
 <style>
@@ -53,7 +53,7 @@ pre { background: #f3f5f7; padding: 8px 12px; border-radius: 4px; font-size: 9.5
 <div class="cover">
   <h1>MyDAW for Windows Operation Manual</h1>
   <div class="sub">From your first recording to editing, mixing and exporting</div>
-  <div><span class="ver">Version 5.3</span></div>
+  <div><span class="ver">Version 5.4</span></div>
   <div class="box">
     MyDAW is software (a DAW) for recording sound from a microphone or audio interface and for playing back, editing and mixing many tracks together. This manual describes the Windows version. Projects are shared with the Mac version: a project made on either one opens on the other.<br>
     This manual follows the order in which you actually work, so that even first-time DAW users will not get lost. Start by reading chapters 2 to 5 in order while you record your first song.<br>
@@ -95,7 +95,7 @@ pre { background: #f3f5f7; padding: 8px 12px; border-radius: 4px; font-size: 9.5
 <li><b>Overdub</b>: record a new track while listening to tracks you have already recorded.</li>
 <li><b>Punch in</b>: re-record just the part that went wrong. The joins are smoothed automatically.</li>
 <li><b>Edit</b> recordings (clips): move, trim, split, duplicate, change volume, fade (with adjustable curves), normalize and reverse. Select several clips or a time range at once and cut, copy and paste. Everything can be undone.</li>
-<li><b>Organise</b> tracks in folders, which move, mute, solo and fold as one.</li>
+<li><b>Organise</b> tracks in folders, which move, mute, solo and fold as one. Tracks recorded with several microphones, such as drums, can be made a group and recorded and edited together (chapter 7).</li>
 <li><b>Tune</b> your guitar before recording with the built-in tuner.</li>
 <li><b>Mix</b> with faders, pan, mute, solo and meters.</li>
 <li><b>MIDI</b>: play and record from a MIDI keyboard or import MIDI files to sound software instruments (VST3 instruments); edit notes in the piano roll, quantize them and adjust velocities (chapter 12).</li>
@@ -224,6 +224,7 @@ pre { background: #f3f5f7; padding: 8px 12px; border-radius: 4px; font-size: 9.5
 <tr><td class="n">5</td><td><b>✕</b>: deletes the folder after you confirm with <b>Delete</b>. Its tracks are not deleted; they stay where they are, out of the folder.</td></tr>
 <tr><td class="n">6</td><td><b>Tracks in the folder</b>: shown indented, with a line in the folder's colour on their left.</td></tr>
 <tr><td class="n">7</td><td><b>Grey M / S</b>: on because of the folder's M / S; they cannot be pressed until the folder's button is turned off.</td></tr>
+<tr><td class="n">8</td><td><b>G</b>: makes the audio tracks in the folder a group that is recorded and edited together (see “Editing tracks recorded with several microphones together” in chapter 7).</td></tr>
 </table>
 <ul>
 <li><b>Making a folder</b>: <span class="btn">+</span> → <b>Add Folder</b>. The folder is placed above the current track (above its folder when the current track is in one). Folders cannot be put inside folders.</li>
@@ -231,16 +232,18 @@ pre { background: #f3f5f7; padding: 8px 12px; border-radius: 4px; font-size: 9.5
 <li><b>Moving a folder</b>: drag the folder's row; its tracks move with it.</li>
 <li>Clicking a folder does not make it the current track. A track added inside a folder takes the folder's colour.</li>
 </ul>
+<div class="tip"><b>Folders and groups</b>A folder is for <b>organising</b> tracks: you can close it, move its tracks as one, and mute or solo them together, but you still record and edit each track on its own. A group is a setting for <b>recording and editing</b> the audio tracks in a folder <b>together</b>; turn it on with the folder's <b>G</b>. For parts recorded separately, such as guitars or backing vocals, a folder is enough. When one performance was recorded with several microphones at once, as drums are, make it a group so that the microphones stay in time with each other (chapter 7).</div>
 
 <h3>Header right-click menu</h3>
 <p>Right-clicking a track or folder row shows the menu below (duplicating is not available while playing or recording). Right-clicking a track makes it the current track.</p>
-<table>
+<table style="break-inside:auto;page-break-inside:auto">
 <tr><th>Item</th><th>What it does</th></tr>
 <tr><td>Add Audio Track</td><td>Adds a track above the clicked track (inside the same folder for a track in a folder). For a folder, adds the track as the folder's first.</td></tr>
 <tr><td>Add Instrument Track</td><td>Choose an instrument to add an instrument track (chapter 12). It is placed in the same way as Add Audio Track.</td></tr>
 <tr><td>Add Folder</td><td>Adds a folder above the clicked track or folder. Not shown for a track inside a folder.</td></tr>
 <tr><td>Duplicate Track</td><td>Shown for a track. Adds a copy right below it with the same settings: clips, mixer state (volume, pan, M/S, sends) and plug-ins with their settings. A number is added to the name (“Guitar” → “Guitar 2”, “Guitar 2” → “Guitar 3”; the next free number if that name exists). The copy becomes the current track. Recording files are not copied; the copy uses the same files.</td></tr>
 <tr><td>Duplicate Folder</td><td>Shown for a folder. Copies the folder and its tracks and adds them below the folder's last track. Names follow the same rule as Duplicate Track.</td></tr>
+<tr><td>Duplicate Track Without Takes<br>Duplicate Folder Without Takes</td><td>Shown when there are takes (chapter 7). Copies only the clips on the tracks and the settings, not the takes. The copies are ordinary tracks.</td></tr>
 <tr><td>Show in Mixer</td><td>Scrolls the mixer so the track (for a folder, where the folder starts) is at its left edge.</td></tr>
 </table>
 
@@ -437,6 +440,35 @@ pre { background: #f3f5f7; padding: 8px 12px; border-radius: 4px; font-size: 9.5
 <div class="note"><b>TAKE cannot be turned off again</b>Turning it on cannot be reversed, and it clears the undo (<span class="key">Ctrl+Z</span>) history. To keep the track as it was, duplicate it or save the project under another name first.</div>
 <div class="note"><b>Before exporting</b>An export contains what you hear. If S is on for a take, that take is exported instead of the track.</div>
 <div class="note"><b>In MyDAW 5.1 or earlier</b>Takes appear as ordinary, muted tracks. Even if you save there, they are takes again when you open the project in a newer version.</div>
+
+<h3>Editing tracks recorded with several microphones together (groups)</h3>
+<p>When a performance is recorded with several microphones at once, as drums are, cutting or moving one track alone puts it out of step with the others. Put the tracks in a folder and make it a <b>group</b>: whatever you do to one of them happens to all.</p>
+<figure><img src="images/folder-group.svg" alt="A folder made a group"><figcaption>Figure 7-5 A folder made a group. A fade on one clip is applied to all</figcaption></figure>
+<table>
+<tr><td class="n">1</td><td><b>G</b>: makes the audio tracks in the folder a group. Press it again to turn the group off. It works only while stopped.</td></tr>
+<tr><td class="n">2</td><td><b>Green square</b>: marks the tracks and takes in a group.</td></tr>
+<tr><td class="n">3</td><td><b>Clips selected together</b>: selecting one clip also selects those at the same place on the other tracks.</td></tr>
+</table>
+
+<h4>Making a group</h4>
+<ol class="steps">
+<li>Make a folder and put the tracks in it (chapter 3).</li>
+<li>Press the folder's <b>G</b> (1 in Figure 7-5).</li>
+<li>If the clips do not start and end together, a message appears. <b>Align and Make Group</b> fills the missing parts with silence, so that the clips have the same length. The original recordings are not changed.</li>
+</ol>
+
+<h4>What changes together and what does not</h4>
+<table>
+<tr><th>Changes together</th><th>Stays per track</th></tr>
+<tr><td>R and I<br>Adding and deleting takes, a take's R and S, Copy to Track<br>Moving, trimming, splitting, deleting and duplicating clips, their fades, volume and mute, normalize, reverse and so on<br>Selecting and editing a time range</td><td>Volume, pan, M, S, effects and sends<br>Volume automation<br>Track name, colour, height and input channel<br>Importing audio files</td></tr>
+</table>
+<ul>
+<li>Clip volume changes by the same number of dB on every track. Normalize keeps the balance between the microphones too.</li>
+<li>The clips of a group move sideways only. They cannot be moved or copied to other tracks or out of the group.</li>
+<li>Takes work as on an ordinary track. Turning on <b>TAKE</b> on one track gives every track takes. Select a range and press <b>↑</b>, and each take is copied to its own track.</li>
+<li>One undo (<span class="key">Ctrl+Z</span>) takes the change back on every track.</li>
+</ul>
+<div class="note"><b>Tracks with takes cannot be made a group</b>Right-click the track or folder and choose <b>Duplicate Track Without Takes</b> or <b>Duplicate Folder Without Takes</b> to make copies that can. Once there are takes, turning the group off or taking a track out of it cannot be reversed either; a message asks you first.</div>
 
 <h2 class="chapter" id="ch8">8. Recording through effects (input monitoring)</h2>
 <p>Use this, for example, to hear your guitar through an amp simulator while recording.</p>
@@ -1257,6 +1289,7 @@ pre { background: #f3f5f7; padding: 8px 12px; border-radius: 4px; font-size: 9.5
 <li>"Make an audio track called Audio 1 and put test.wav from the Desktop at bar 9."</li>
 <li>"Set the tempo to 100 and the time signature to 3/4."</li>
 <li>"Copy bars 9 to 13 of take 2 of Vocal to the track."</li>
+<li>"Make the Drums folder a group and copy bars 5 to 9 of take 1 of Kick to the track."</li>
 <li>"Write C, Am, F, G on the chord track, one bar each from bar 1."</li>
 <li>"Put four bars of C major chords on MIDI 1." / "Quantize the selected MIDI clip to sixteenth notes."</li>
 <li>"Insert MyChannelStrip on Vocal and show me its parameters."</li>
@@ -1428,6 +1461,7 @@ gemini mcp list</pre>
 <tr><td>dB (decibel)</td><td>Unit of level. 0 dB is the reference; -6 dB is roughly half as loud.</td></tr>
 <tr><td>Mute / solo</td><td>Silence a track / hear only that track.</td></tr>
 <tr><td>Folder</td><td>Holds several tracks so they can be moved, muted, soloed and folded together.</td></tr>
+<tr><td>Group</td><td>The audio tracks of a folder, recorded and edited together. For drums and other parts recorded with several microphones.</td></tr>
 <tr><td>Current track</td><td>The selected track. New tracks and pastes are placed from it.</td></tr>
 <tr><td>Plug-in (effect)</td><td>Add-on software that processes sound. The Windows version uses the VST3 format (on the Mac, Audio Units (AU) can be used too).</td></tr>
 <tr><td>Audio driver (ASIO / WASAPI)</td><td>How MyDAW talks to the audio device. ASIO is a low-latency driver from the device's maker; WASAPI (Windows Audio) is the standard Windows one.</td></tr>
@@ -1447,6 +1481,6 @@ gemini mcp list</pre>
 <tr><td>Claude / Claude Code</td><td>Anthropic's AI / the tool for using that AI on a computer. MyDAW's chat talks to Claude through Claude Code.</td></tr>
 <tr><td>External control</td><td>A program such as an AI operating MyDAW. Accepted only when turned on in Settings.</td></tr>
 </table>
-<p class="small">MyDAW for Windows Operation Manual v5.3 / for Windows 10 and 11 (64-bit) / <code>https://github.com/ToshiSoftware/MyDAW-Windows</code></p>
+<p class="small">MyDAW for Windows Operation Manual v5.4 / for Windows 10 and 11 (64-bit) / <code>https://github.com/ToshiSoftware/MyDAW-Windows</code></p>
 </body>
 </html>

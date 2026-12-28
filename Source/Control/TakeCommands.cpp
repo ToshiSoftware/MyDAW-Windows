@@ -3,7 +3,8 @@
 //
 // The takes of an audio track (TakeCommands.swift; docs/AI_CONTROL_PLAN
 // §5.16). A take is given as "track" and "take", its number. Copying to the
-// track is one Undo step; the rest is not in Undo, as in the UI.
+// track is one Undo step; the rest is not in Undo, as in the UI. In a group
+// folder every command works on all its audio tracks, as in the UI.
 
 #include "CommandHelpers.h"
 
@@ -36,6 +37,33 @@ juce::var takeJSON (const TrackDocument& take, ProjectState& state)
         append (clips, clipJSON (c, take, state));
     return obj ({ { "take", Takes::number (take) }, { "recordArmed", take.isRecordArmed },
                   { "solo", take.isSoloed }, { "clips", clips } });
+}
+
+/** The names of the group's other tracks; empty outside a group. */
+juce::StringArray otherTracks (const juce::String& rowID, ProjectState& state)
+{
+    juce::StringArray names;
+    for (const auto& id : state.groupLanes (rowID))
+        if (id != rowID)
+        {
+            const auto& t = *state.track (id);
+            const auto* parent = Takes::parentOf (std::as_const (state).document(), t);
+            names.add (parent != nullptr ? parent->name : t.name);
+        }
+    return names;
+}
+
+juce::var withGroup (juce::var entry, const juce::StringArray& others)
+{
+    if (! others.isEmpty())
+        set (entry, "group", strings (others));
+    return entry;
+}
+
+/** The take, and under "group" the tracks of its group folder whose take with its number was changed too. */
+juce::var takeGroupJSON (const juce::String& takeID, ProjectState& state)
+{
+    return withGroup (takeJSON (*state.track (takeID), state), otherTracks (takeID, state));
 }
 
 juce::var takesJSON (const TrackDocument& t, ProjectState& state)
@@ -76,7 +104,7 @@ void registerTakeCommands (CommandRegistry& registry)
                     } });
 
     registry.add ({ "take.enable",
-                    "Turns an audio track's take mode on: it gets takes 1 and 2, its clips move to take 1 and the track becomes empty. Cannot be turned off again.",
+                    "Turns an audio track's take mode on: it gets takes 1 and 2, its clips move to take 1 and the track becomes empty. In a group folder, on all its audio tracks. Cannot be turned off again.",
                     Schema::properties ({ { "track", Schema::track() } }),
                     { "track" }, Attribute::needsProject | Attribute::mutating | Attribute::stoppedOnly | Attribute::destructive,
                     [] (Context& c) -> std::optional<juce::String>
@@ -87,6 +115,8 @@ void registerTakeCommands (CommandRegistry& registry)
                         // Nothing to lose: the handler answers.
                         if (t->kind != "audio" || c.state.hasTakes (t->id))
                             return std::nullopt;
+                        if (const auto* folder = c.state.groupFolderOf (t->id))
+                            return "Take mode is turned on for every audio track of the group folder \"" + folder->name + "\" and cannot be turned off again. Their clips move to take 1, and MyDAW's Undo history is cleared.";
                         return "Take mode of \"" + t->name + "\" cannot be turned off again. Its clips move to take 1, and MyDAW's Undo history is cleared.";
                     },
                     [] (Context& c) -> juce::var
@@ -101,10 +131,10 @@ void registerTakeCommands (CommandRegistry& registry)
                         state.turnOnTakeMode (id);
                         state.document().selectedTrackId = current;
                         state.sendChangeMessage();
-                        return takesJSON (*state.track (id), state);
+                        return withGroup (takesJSON (*state.track (id), state), otherTracks (id, state));
                     } });
 
-    registry.add ({ "take.add", "Adds an empty take to a track in take mode (the next number, at most 99). Returns it.",
+    registry.add ({ "take.add", "Adds an empty take to a track in take mode (the next number, at most 99), in a group folder to every audio track. Returns it.",
                     Schema::properties ({ { "track", Schema::track() } }),
                     { "track" }, Attribute::needsProject | Attribute::mutating | Attribute::stoppedOnly, {},
                     [] (Context& c) -> juce::var
@@ -122,18 +152,25 @@ void registerTakeCommands (CommandRegistry& registry)
                         state.addTake (id);
                         for (const auto i : Takes::indicesOf (state.document(), id))
                             if (before.count (state.document().tracks[i].id) == 0)
-                                return takeJSON (state.document().tracks[i], state);
+                                return takeGroupJSON (state.document().tracks[i].id, state);
                         throw ControlError (ControlError::Reason::invalidParams,
                                             "The track already has " + juce::String (Takes::maximumNumber) + " takes.", "track");
                     } });
 
-    registry.add ({ "take.delete", "Deletes a take with its clips (the last take stays; the others keep their numbers).",
+    registry.add ({ "take.delete", "Deletes a take with its clips (the last take stays; the others keep their numbers), in a group folder the one with this number on every track.",
                     trackAndTake(), { "track", "take" },
                     Attribute::needsProject | Attribute::mutating | Attribute::stoppedOnly | Attribute::destructive,
                     [] (Context& c) -> std::optional<juce::String>
                     {
                         juce::String name ("the take");
-                        try { name = Takes::recordingName (c.state.document(), References::take (c.params, c.state)); }
+                        try
+                        {
+                            const auto& take = References::take (c.params, c.state);
+                            if (const auto* folder = c.state.groupFolderOf (take.id))
+                                return "Deleting take " + juce::String (Takes::number (take)) + " removes it and its clips from every track of the group folder \""
+                                           + folder->name + "\". This cannot be undone.";
+                            name = Takes::recordingName (c.state.document(), take);
+                        }
                         catch (const ControlError&) {}
                         return "Deleting \"" + name + "\" removes the take and its clips. This cannot be undone.";
                     },
@@ -146,15 +183,16 @@ void registerTakeCommands (CommandRegistry& registry)
                             throw ControlError (ControlError::Reason::invalidParams, "The last take of a track cannot be deleted.", "take");
                         const auto number = Takes::number (take);
                         const auto parentID = *take.parentTrackID;
+                        const auto others = otherTracks (take.id, state);
                         state.deleteTake (juce::String (take.id));
                         auto numbers = arr();
                         for (const auto i : Takes::indicesOf (state.document(), parentID))
                             append (numbers, Takes::number (state.document().tracks[i]));
-                        return obj ({ { "deleted", number }, { "track", state.track (parentID)->name }, { "takes", numbers } });
+                        return withGroup (obj ({ { "deleted", number }, { "track", state.track (parentID)->name }, { "takes", numbers } }), others);
                     } });
 
     registry.add ({ "take.set_record_arm",
-                    "Turns a take's R on or off. One take per track: turning one on turns the others off. Recording on the track goes to that take. Not while recording.",
+                    "Turns a take's R on or off. One take per track: turning one on turns the others off. Recording on the track goes to that take. In a group folder the take with this number on every track follows. Not while recording.",
                     takeAndValue(), { "track", "take", "value" }, Attribute::needsProject, {},
                     [] (Context& c) -> juce::var
                     {
@@ -165,11 +203,11 @@ void registerTakeCommands (CommandRegistry& registry)
                         const auto id = take.id;
                         if (take.isRecordArmed != requiredBool (c.params, "value"))
                             state.toggleTakeRecordArm (id);
-                        return takeJSON (*state.track (id), state);
+                        return takeGroupJSON (id, state);
                     } });
 
     registry.add ({ "take.set_solo",
-                    "Turns a take's S on or off. One take per track: it plays instead of the track's own clips, through the track's plug-ins and fader, and is what an export contains. Works during playback. The takes are shown if they were hidden (hiding them turns S off). Not saved with the project.",
+                    "Turns a take's S on or off. One take per track: it plays instead of the track's own clips, through the track's plug-ins and fader, and is what an export contains. Works during playback. The takes are shown if they were hidden (hiding them turns S off). In a group folder the take with this number on every track follows. Not saved with the project.",
                     takeAndValue(), { "track", "take", "value" }, Attribute::needsProject | Attribute::mutating, {},
                     [] (Context& c) -> juce::var
                     {
@@ -188,11 +226,11 @@ void registerTakeCommands (CommandRegistry& registry)
                                 state.toggleTakesShown (juce::String (parent.id));
                             state.toggleTakeSolo (id);
                         }
-                        return takeJSON (*state.track (id), state);
+                        return takeGroupJSON (id, state);
                     } });
 
     registry.add ({ "take.copy_to_track",
-                    "Copies a time range of a take to its track, at the same time, as one new clip on top of the clips there (it replaces what is heard in the range, silence included). It sounds as the take does there (gain, fades, overlaps) and is independent of the take. One Undo step. Returns the new clip. It is heard once no take of the track is soloed.",
+                    "Copies a time range of a take to its track, at the same time, as one new clip on top of the clips there (it replaces what is heard in the range, silence included). It sounds as the take does there (gain, fades, overlaps) and is independent of the take. One Undo step. Returns the new clip. It is heard once no take of the track is soloed. In a group folder the take with this number on every track is copied to its own track (a silent clip where it has nothing): send it for one track only.",
                     Schema::properties ({ { "track", Schema::track() }, { "take", takeNumberSchema() },
                                           { "start", Schema::position() }, { "end", Schema::position() } }),
                     { "track", "take", "start", "end" }, Attribute::needsProject | Attribute::mutating | Attribute::longRunning, {},
@@ -209,7 +247,8 @@ void registerTakeCommands (CommandRegistry& registry)
                             throw ControlError::missing ("end");
                         if (*end - *start < 0.02)
                             throw ControlError::invalid ("end", "at least 20 ms after 'start'");
-                        if (! Takes::hasSound (take, *start, *end))
+                        const auto lanes = state.groupLanes (take.id);
+                        if (std::none_of (lanes.begin(), lanes.end(), [&] (const juce::String& id) { return Takes::hasSound (*state.track (id), *start, *end); }))
                             throw ControlError (ControlError::Reason::invalidParams,
                                                 "Take " + juce::String (Takes::number (take)) + " has no unmuted clip in this range.", {},
                                                 "take.list shows its clips.");
@@ -218,7 +257,7 @@ void registerTakeCommands (CommandRegistry& registry)
                         const auto result = state.copyToTrack (juce::String (take.id), *start, *end, clipID);
                         if (result.failed())
                             throw ControlError (ControlError::Reason::internalError, "The range could not be copied: " + result.getErrorMessage());
-                        return clipJSON (*state.clip (parentID, clipID), *state.track (parentID), state);
+                        return clipGroupJSON (state.groupClips (parentID, clipID), state);
                     } });
 }
 } // namespace mydaw::control

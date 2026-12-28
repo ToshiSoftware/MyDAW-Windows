@@ -4,7 +4,19 @@
 
 Download: [Releases](https://github.com/ToshiSoftware/MyDAW-Windows/releases) (`MyDAW-<version>-Setup.exe`) · Mac version: [MyDAW](https://github.com/ToshiSoftware/MyDAW)
 
-## Changes in 5.3 (Latest)
+## Changes in 5.4 (Latest)
+
+Released: 2026-12-28
+
+- A folder can be made a **group**, to record and edit tracks recorded with several microphones, such as drums, together. Turn on the folder's G button, and what you do to one of its audio tracks happens to all of them: making and recording takes, moving, splitting, fading and changing the volume of clips, range edits, and copying to the track. Volume, pan, M, S and effects stay per track. Tracks and takes in a group have a green square before their names.
+- If the clips do not start and end together when a group is made, they are filled with silence to the same length (the original recordings are not changed).
+- The right-click menus have “Duplicate Track Without Takes” and “Duplicate Folder Without Takes”. Tracks with takes cannot be made a group, so use such copies for that.
+- The AI can turn groups on and off, duplicate without takes, and arm, comp and edit a whole group.
+- Fixed: the AI could not move a track into the folder right above it.
+- Fixed: audio files with another sample rate than the audio device (such as 44.1 kHz files on a 48 kHz device) played about 2 milliseconds late.
+- Fixed: with the track height slider (or Alt + mouse wheel), tracks resized one by one kept their different height. They now return to the standard height, so that all tracks scale together, and the slider keeps the current track in place.
+
+## Changes in 5.3
 
 Released: 2026-12-28
 

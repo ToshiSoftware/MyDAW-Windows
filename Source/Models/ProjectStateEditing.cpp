@@ -298,8 +298,10 @@ bool ProjectState::isEditLocked() const
 
 void ProjectState::selectClip (const juce::String& trackID, const juce::String& clipID)
 {
+    // In a group folder, the clips that go with it too.
     clipSelection.clear();
-    clipSelection[trackID] = { clipID };
+    for (const auto& together : groupClips (trackID, clipID))
+        clipSelection[together.trackID] = { together.clipID };
     timeRange.reset();
     automationSelection.clear();
     setMasterAutomationTarget (false);
@@ -314,11 +316,14 @@ void ProjectState::toggleClipSelection (const juce::String& trackID, const juce:
     timeRange.reset();
     automationSelection.clear();
     setMasterAutomationTarget (false);
-    auto& set = clipSelection[trackID];
-    if (set.count (clipID) > 0)
-        set.erase (clipID);
-    else
-        set.insert (clipID);
+    const bool isSelected = isClipSelected (trackID, clipID);
+    for (const auto& together : groupClips (trackID, clipID))
+    {
+        if (isSelected)
+            clipSelection[together.trackID].erase (together.clipID);
+        else
+            clipSelection[together.trackID].insert (together.clipID);
+    }
     doc.selectedTrackId = trackID;
     sendChangeMessage();
 }
@@ -469,6 +474,7 @@ void ProjectState::updateMarquee (juce::Point<double> start, juce::Point<double>
     auto lanes = visibleTrackIDs();
     if (current.y < start.y)
         std::reverse (lanes.begin(), lanes.end());
+    auto selected = marqueeBase;
     for (const auto& id : lanes)
     {
         const auto* t = track (id);
@@ -476,13 +482,15 @@ void ProjectState::updateMarquee (juce::Point<double> start, juce::Point<double>
         const double bottom = top + rowHeight ({ false, id });
         // The automation dots in it too.
         addToAutomationSelection (id, automationPointsIn (id, rect.translated (0.0, -top), bottom - top));
-        auto selected = marqueeBase.count (id) > 0 ? marqueeBase[id] : std::set<juce::String>();
         if (rect.getY() < bottom && rect.getBottom() > top)
             for (const auto& c : t->clips)
                 if (c.startTime < endTime && c.startTime + c.duration > startTime)
-                    selected.insert (c.id);
-        clipSelection[id] = selected;
+                    // In a group folder with the clips that go with it.
+                    for (const auto& together : groupClips (id, c.id))
+                        selected[together.trackID].insert (together.clipID);
     }
+    for (const auto& id : lanes)
+        clipSelection[id] = selected[id];
     sendChangeMessage();
 }
 
@@ -522,17 +530,27 @@ void ProjectState::updateTimeSelection (double time, double contentY)
     const int anchorIndex = timeAnchor->second;
     if (anchorIndex < 0 || anchorIndex >= (int) lanes.size() || *index >= (int) lanes.size())
         return;
+    std::vector<juce::String> selected;
     if (end - start >= 0.01)
     {
-        // A range stays within one take, and one over tracks leaves out the
-        // takes between them.
-        TimeSelection selection { start, end, {} };
+        // A range stays within one take (number), and one over tracks leaves
+        // out the takes between them.
         if (const auto& anchorID = lanes[(size_t) anchorIndex]; Takes::isTake (*track (anchorID)))
-            selection.trackIDs.push_back (anchorID);
+            selected.push_back (anchorID);
         else
             for (int i = std::min (anchorIndex, *index); i <= std::max (anchorIndex, *index); ++i)
                 if (! Takes::isTake (*track (lanes[(size_t) i])))
-                    selection.trackIDs.push_back (lanes[(size_t) i]);
+                    selected.push_back (lanes[(size_t) i]);
+        // In a group folder the range covers every audio track of it, or the
+        // take with the same number on each.
+        std::set<juce::String> covered;
+        for (const auto& id : selected)
+            for (const auto& lane : groupLanes (id))
+                covered.insert (lane);
+        TimeSelection selection { start, end, {} };
+        for (const auto& t : doc.tracks)
+            if (covered.count (t.id) > 0)
+                selection.trackIDs.push_back (t.id);
         timeRange = selection;
     }
     else
@@ -542,7 +560,7 @@ void ProjectState::updateTimeSelection (double time, double contentY)
     automationSelection.clear();
     if (timeRange.has_value())
     {
-        auto ids = timeRange->trackIDs;
+        auto ids = selected;
         if (*index < anchorIndex)
             std::reverse (ids.begin(), ids.end());
         for (const auto& id : ids)
@@ -804,6 +822,7 @@ void ProjectState::copySelection()
         item.clip.filePath = resolvePath (c.clip.filePath, folder).getFullPathName();
         if (const auto* source = track (lanes[(size_t) c.trackIndex]); Takes::isTake (*source))
             item.clip.sourceTakeNumber = Takes::number (*source);
+        item.groupPlace = FolderGroup::place (doc, *track (lanes[(size_t) c.trackIndex]));
         item.timeOffset = c.clip.startTime - origin;
         item.trackOffset = c.trackIndex - topIndex;
         clipboard.push_back (item);
@@ -852,13 +871,34 @@ void ProjectState::paste()
     const int baseIndex = pasteBaseIndex (lanes);
     const double pasteTime = currentTime();
     const auto folder = projectOpen ? projectFolder() : juce::File();
+    // Clips copied from a group folder go back to their own tracks in it, in
+    // the current row, and are not pasted elsewhere.
+    const auto base = *track (lanes[(size_t) baseIndex]);
+    std::vector<std::optional<FolderGroup::ClipboardPlace>> places;
+    std::vector<bool> blocked;
+    for (const auto& item : clipboard)
+    {
+        places.push_back (item.groupPlace);
+        blocked.push_back (FolderGroup::isPasteBlocked (doc, item.groupPlace, base));
+    }
+    if (! blocked.empty() && std::all_of (blocked.begin(), blocked.end(), [] (bool b) { return b; }) && midiClipboard.empty())
+    {
+        juce::LookAndFeel::getDefaultLookAndFeel().playAlertSound();
+        return;
+    }
+    const auto inGroup = FolderGroup::pasteLanes (doc, places, base);
     beginClipEdit();
     clipSelection.clear();
     timeRange.reset();
     automationSelection.clear();
-    for (const auto& item : clipboard)
+    for (size_t i = 0; i < clipboard.size(); ++i)
     {
-        const auto& trackID = lanes[(size_t) std::min ((int) lanes.size() - 1, baseIndex + item.trackOffset)];
+        if (blocked[i])
+            continue;
+        const auto& item = clipboard[i];
+        const auto own = inGroup.find (i);
+        const auto trackID = own != inGroup.end() ? own->second
+                                                  : lanes[(size_t) std::min ((int) lanes.size() - 1, baseIndex + item.trackOffset)];
         auto* t = track (trackID);
         // Audio clips land only on audio tracks and takes.
         if (t == nullptr || ! Takes::holdsAudioClips (*t))
@@ -992,14 +1032,27 @@ void ProjectState::splitMenuTargets (const juce::String& trackID, const juce::St
     endClipEdit();
 }
 
+std::function<juce::String (const juce::String&)> ProjectState::clickedClips (const juce::String& trackID, const juce::String& clipID) const
+{
+    std::map<juce::String, juce::String> byTrack;
+    for (const auto& together : groupClips (trackID, clipID))
+        byTrack[together.trackID] = together.clipID;
+    return [byTrack, clipID] (const juce::String& id)
+    {
+        const auto it = byTrack.find (id);
+        return it != byTrack.end() ? it->second : clipID;
+    };
+}
+
 bool ProjectState::canBringMenuTargetsToTop (const juce::String& trackID, const juce::String& clipID) const
 {
     std::map<juce::String, std::set<juce::String>> byTrack;
     for (const auto& [t, c] : menuTargets (trackID, clipID))
         byTrack[t].insert (c);
+    const auto clicked = clickedClips (trackID, clipID);
     for (const auto& t : doc.tracks)
         if (auto it = byTrack.find (t.id); it != byTrack.end())
-            if (auto clips = t.clips; ClipLayering::raiseClips (clips, it->second, clipID))
+            if (auto clips = t.clips; ClipLayering::raiseClips (clips, it->second, clicked (t.id)))
                 return true;
     return false;
 }
@@ -1014,9 +1067,10 @@ void ProjectState::bringMenuTargetsToTop (const juce::String& trackID, const juc
     std::map<juce::String, std::set<juce::String>> byTrack;
     for (const auto& [t, c] : menuTargets (trackID, clipID))
         byTrack[t].insert (c);
+    const auto clicked = clickedClips (trackID, clipID);
     beginClipEdit();
     for (const auto& [t, ids] : byTrack)
-        ClipLayering::raiseClips (track (t)->clips, ids, clipID);
+        ClipLayering::raiseClips (track (t)->clips, ids, clicked (t));
     endClipEdit();
 }
 
@@ -1045,17 +1099,38 @@ void ProjectState::deleteMenuTargets (const juce::String& trackID, const juce::S
 
 void ProjectState::normalizeClips (const juce::String& trackID, const juce::String& clipID)
 {
-    editMenuTargets (trackID, clipID, [this] (const juce::String&, ClipDocument& c) { normalizeClip (c); });
+    if (isEditLocked())
+        return;
+    selectForMenu (trackID, clipID);
+    std::vector<FolderGroup::ClipRef> targets;
+    for (const auto& [t, c] : menuTargets (trackID, clipID))
+        targets.push_back ({ t, c });
+    const auto sets = FolderGroup::clipSets (doc, targets);
+    beginClipEdit();
+    for (const auto& set : sets)
+        normalizeClips (set);
+    endClipEdit();
 }
 
-void ProjectState::normalizeClip (ClipDocument& c)
+void ProjectState::normalizeClips (const std::vector<FolderGroup::ClipRef>& refs)
 {
     const auto folder = projectOpen ? projectFolder() : juce::File();
-    // The whole recording, also the parts hidden by trimming.
-    const auto peak = peakAmplitude (resolvePath (c.filePath, folder), 0.0,
-                                     std::max (c.originalDuration, c.sourceStartTime + c.duration));
-    if (peak.has_value() && *peak > 0.0f)
-        ClipEdit::setGainDB (c, -20.0 * std::log10 ((double) *peak));
+    std::vector<ClipDocument*> clips;
+    std::vector<double> peaks;
+    for (const auto& ref : refs)
+    {
+        auto* c = clip (ref.trackID, ref.clipID);
+        if (c == nullptr || ! resolvePath (c->filePath, folder).existsAsFile())
+            continue;
+        // The whole recording, also the parts hidden by trimming.
+        const auto peak = peakAmplitude (resolvePath (c->filePath, folder), 0.0,
+                                         std::max (c->originalDuration, c->sourceStartTime + c->duration));
+        if (! peak.has_value())
+            return;   // one that cannot be read leaves the set as it is
+        clips.push_back (c);
+        peaks.push_back ((double) *peak);
+    }
+    FolderGroup::normalizeGains (clips, peaks);
 }
 
 void ProjectState::reverseClips (const juce::String& trackID, const juce::String& clipID)
@@ -1170,23 +1245,48 @@ void ProjectState::finishStripSilence (std::vector<std::pair<juce::String, juce:
 {
     if (isEditLocked())
         return;
-    const auto folder = projectOpen ? projectFolder() : juce::File();
-    beginClipEdit();
+    std::vector<FolderGroup::ClipRef> refs;
     for (const auto& [t, c] : targets)
-    {
-        auto* source = clip (t, c);   // the dialog was open: the clip may be gone
-        if (source == nullptr)
-            continue;
-        const auto silences = silenceRanges (resolvePath (source->filePath, folder), source->sourceStartTime, source->duration,
-                                             thresholdDB, minimumDuration);
-        if (! silences.has_value() || silences->empty())
-            continue;
-        const auto pieces = ClipEdit::stripSilencePieces (*source, *silences, fadeDuration, minimumDuration);
-        ClipEdit::replaceClip (track (t)->clips, c, pieces);
-        for (const auto& p : pieces)
-            clipSelection[t].insert (p.id);
-    }
+        if (clip (t, c) != nullptr)   // the dialog was open: the clip may be gone
+            refs.push_back ({ t, c });
+    const auto sets = FolderGroup::clipSets (doc, refs);
+    beginClipEdit();
+    for (const auto& set : sets)
+        stripSilence (set, thresholdDB, minimumDuration, fadeDuration);
     endClipEdit();
+}
+
+void ProjectState::stripSilence (const std::vector<FolderGroup::ClipRef>& set, double thresholdDB, double minimumDuration, double fadeDuration)
+{
+    const auto folder = projectOpen ? projectFolder() : juce::File();
+    // Clips that go together are cut alike, where all of them are silent.
+    std::vector<std::vector<FolderGroup::Range>> found;
+    std::vector<double> durations;
+    for (const auto& ref : set)
+    {
+        const auto& c = *clip (ref.trackID, ref.clipID);
+        const auto file = resolvePath (c.filePath, folder);
+        if (! file.existsAsFile())
+            continue;
+        const auto silences = silenceRanges (file, c.sourceStartTime, c.duration, thresholdDB, minimumDuration);
+        if (! silences.has_value())
+            return;
+        found.push_back (*silences);
+        durations.push_back (c.duration);
+    }
+    if (found.empty())
+        return;
+    const double length = clip (set.front().trackID, set.front().clipID)->duration;
+    const auto silences = set.size() == 1 ? found.front() : FolderGroup::commonSilences (found, durations, length, minimumDuration);
+    if (silences.empty())
+        return;
+    for (const auto& ref : set)
+    {
+        const auto pieces = ClipEdit::stripSilencePieces (*clip (ref.trackID, ref.clipID), silences, fadeDuration, minimumDuration, length);
+        ClipEdit::replaceClip (track (ref.trackID)->clips, ref.clipID, pieces);
+        for (const auto& p : pieces)
+            clipSelection[ref.trackID].insert (p.id);
+    }
 }
 
 //==============================================================================
@@ -1370,8 +1470,19 @@ void ProjectState::updateGroupDrag (double delta)
     sendChangeMessage();
 }
 
+bool ProjectState::isSelectionFixedToLanes() const
+{
+    return std::any_of (doc.tracks.begin(), doc.tracks.end(), [&] (const TrackDocument& t)
+    {
+        return FolderGroup::folderOf (doc, t) != nullptr
+            && std::any_of (t.clips.begin(), t.clips.end(), [&] (const ClipDocument& c) { return isClipSelected (t.id, c.id); });
+    });
+}
+
 bool ProjectState::canMoveSelectedClips (int trackDelta) const
 {
+    if (trackDelta != 0 && isSelectionFixedToLanes())
+        return false;
     const auto lanes = visibleTrackIDs();
     for (int i = 0; i < (int) lanes.size(); ++i)
     {
@@ -1458,7 +1569,8 @@ void ProjectState::updateClipDragPreview (double verticalOffset, int trackDelta)
 {
     if (! dragPreview.has_value())
         return;
-    dragPreview->verticalOffset = verticalOffset;
+    // Clips in a group folder are not lifted out of their lanes.
+    dragPreview->verticalOffset = isSelectionFixedToLanes() ? 0.0 : verticalOffset;
     dragPreview->trackDelta = canMoveSelectedClips (trackDelta) ? trackDelta : 0;
     sendChangeMessage();
 }
@@ -1582,14 +1694,7 @@ void ProjectState::endClipEdit (bool syncEngineAfter)
         auto snapshot = std::move (*activeEdit);
         activeEdit.reset();
         // Clips that newly overlap get a short crossfade, in the same undo step.
-        for (auto& t : doc.tracks)
-        {
-            const auto it = snapshot.clips.find (t.id);
-            static const std::vector<ClipDocument> none;
-            const auto& before = it != snapshot.clips.end() ? it->second : none;
-            if (t.clips.size() > 1 && ! ClipEdit::sameClips (before, t.clips))
-                ClipLayering::addSeamFades (before, t.clips);
-        }
+        FolderGroup::addSeamFades (snapshot.clips, doc);
         // A press on a handle without moving it changes nothing: no undo step.
         if (! sameContent (snapshot, makeSnapshot()))
         {

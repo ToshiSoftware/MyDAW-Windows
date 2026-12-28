@@ -577,7 +577,11 @@ juce::var track (const TrackDocument& t, std::optional<int> index, ProjectState&
     }
     if (t.folderID)
         if (auto* f = state.folder (*t.folderID))
+        {
             set (entry, "folder", f->name);
+            if (f->isGroup && t.kind == "audio")
+                set (entry, "group", true);
+        }
     if (state.isMutedByFolder (t))
         set (entry, "mutedByFolder", true);
     if (t.isVolumeAutomationEnabled)
@@ -648,7 +652,7 @@ juce::var state (ProjectState& s, bool full)
     for (size_t i = 0; i < folderPointers.size(); ++i)
     {
         const auto* f = folderPointers[i];
-        append (folderList, obj ({ { "index", (int) i + 1 }, { "id", f->id }, { "name", f->name },
+        append (folderList, obj ({ { "index", (int) i + 1 }, { "id", f->id }, { "name", f->name }, { "group", f->isGroup },
                                    { "open", f->isOpen }, { "mute", f->isMuted }, { "solo", f->isSoloed } }));
     }
     set (result, "folders", folderList);

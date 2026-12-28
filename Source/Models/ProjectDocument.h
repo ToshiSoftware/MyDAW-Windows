@@ -203,6 +203,7 @@ struct TrackFolderDocument
     bool isOpen = true;
     bool isMuted = false;
     bool isSoloed = false;
+    bool isGroup = false;   // its audio tracks are operated as one (FolderGroup.h); absent before 5.4
     juce::int64 position = std::numeric_limits<juce::int64>::max();
 };
 

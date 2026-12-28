@@ -1,12 +1,13 @@
 # MyDAW for Windows
 
-Windows port of the Mac DAW in `../MyDAW` (Swift/SwiftUI/AVAudioEngine, v5.3). Goal: the same features and behaviour on Windows.
+Windows port of the Mac DAW in `../MyDAW` (Swift/SwiftUI/AVAudioEngine, v5.4). Goal: the same features and behaviour on Windows.
 
 - Stack: C++20, JUCE 8, CMake, MSVC x64. Audio: ASIO (on when `ThirdParty/ASIOSDK` is present) and WASAPI. Plug-ins: VST3 only.
 - ASIO trademark: wherever "ASIO" appears in UI, docs or web pages, follow the Steinberg ASIO Usage Guidelines (official logo, ® on first use, "ASIO is a registered trademark of Steinberg Media Technologies GmbH."). Details in `docs/PORTING_PLAN_jp.md` §4.
 - **The Mac version is the specification.** Before implementing a feature, read the matching Swift source in `../MyDAW/Sources` and the docs in `../MyDAW/docs` (SOURCE_SPECIFICATION, PROJECT_ANALYSIS), and reproduce its behaviour. Do not edit `../MyDAW` unless asked.
 - `.mydaw` files (JSON, version 8) and `Recordings/` must stay compatible with the Mac version in both directions. Match key names, defaults and version handling of `../MyDAW/Sources/Models/ProjectDocument.swift`. Clip paths are relative with `/` separators.
 - Takes (V5.2): a take is a track of kind `take` with `parentTrackID` (its audio track) and its number in `outputBus`. It has no channel in the engine: `Takes::playedTrack` decides whose clips a track plays. Pure rules in `Source/Models/Takes.*`, operations in `ProjectStateTakes.cpp`. Specification: `../MyDAW/docs/TAKES_PLAN_jp.md`.
+- Group folders (V5.4): only `TrackFolderDocument::isGroup` is saved. What goes together is found by place each time: `FolderGroup::lanes` (rows) and `FolderGroup::clips` (same row, start and end within 1 ms). An edit of one audio clip, range or take must reach them all, in one undo step; the mixer stays per track. Pure rules in `Source/Models/FolderGroup.*`, operations in `ProjectStateFolderGroup.cpp`. Specification: `../MyDAW/docs/FOLDER_GROUP_PLAN_jp.md`.
 - Shortcuts: ⌘ → Ctrl, ⌥ → Alt.
 - License: AGPLv3 (because of JUCE). Every new source file starts with `// MyDAW for Windows — Copyright (C) 2026 ToshiSoftware` and `// SPDX-License-Identifier: AGPL-3.0-only`. The ASIO SDK (GPLv3) is committed in `ThirdParty/ASIOSDK`. Adding or upgrading a third-party component means updating `THIRD_PARTY_NOTICES.md` and checking its license. Release rules: `docs/PORTING_PLAN_jp.md` §4.
 - Audio: one callback (`Source/Audio/AudioEngine`) renders the whole mix; disk reads run on `TrackStreamer`. On the audio thread: no locks, allocation or file I/O — hand data over with `RealtimeSwap`, atomics or FIFOs. Model changes reach the engine through `ProjectState::syncEngine()` / `syncMixer()`.
