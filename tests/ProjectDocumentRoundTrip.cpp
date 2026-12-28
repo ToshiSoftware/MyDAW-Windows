@@ -144,6 +144,15 @@ int main (int argc, char* argv[])
     for (const auto& file : files)
         checkText (file.loadFileAsString(), file.getFullPathName());
 
+    {
+        juce::StringArray errors;
+        const auto deep = "{\"x\":" + juce::String::repeatedString ("[", 200000) + juce::String::repeatedString ("]", 200000) + "}";
+        if (mydaw::ProjectDocument::fromJSON (deep, errors) || errors.isEmpty())
+            fail ("(deep file)", "arrays nested too deeply are not refused");
+        if (mydaw::json::isNestedTooDeeply ("{\"a\":\"" + juce::String::repeatedString ("[", 300) + "\\\"[\",\"b\":[1]}"))
+            fail ("(brackets in a string)", "taken for nesting");
+    }
+
     failures += runMixingTests();
     failures += runPluginTests();
     failures += runMIDITests();

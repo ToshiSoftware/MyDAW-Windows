@@ -19,6 +19,9 @@ juce::int64 framesFor (double seconds, double rate)
     return (juce::int64) juce::jlimit (-1.0e15, 1.0e15, v);
 }
 
+/** Odd: a write that an exception cut short. The next one starts after it. */
+juce::int64 evenSequence (juce::int64 sequence) { return sequence + (sequence & 1); }
+
 juce::AudioFormatManager& formatManager()
 {
     struct Formats : juce::AudioFormatManager
@@ -473,7 +476,7 @@ bool TrackRenderer::service()
     {
         for (size_t s = 0; s < (size_t) slotCount; ++s)
         {
-            const auto sequence = sequences[s].load();
+            const auto sequence = evenSequence (sequences[s].load());
             sequences[s].store (sequence + 1);
             blockIDs[s].store (-1);
             sequences[s].store (sequence + 2);
@@ -517,7 +520,7 @@ void TrackRenderer::writeBlock (juce::int64 block, int slotIndex, const TrackPla
 {
     ++blockCounter;
     const auto s = (size_t) slotIndex;
-    const auto sequence = sequences[s].load();
+    const auto sequence = evenSequence (sequences[s].load());
     sequences[s].store (sequence + 1, std::memory_order_release);
     std::atomic_thread_fence (std::memory_order_seq_cst);
 
@@ -601,8 +604,19 @@ void TrackStreamer::run()
         }
         bool didWork = false;
         for (auto& r : current)
-            if (r->service())
-                didWork = true;
+        {
+            // One track that cannot be read (out of memory) must not silence
+            // all of them: an exception would end this thread.
+            try
+            {
+                if (r->service())
+                    didWork = true;
+            }
+            catch (...)
+            {
+                juce::Logger::writeToLog ("The track streamer could not read a track");
+            }
+        }
         current.clear();   // a renderer removed meanwhile is freed here, off the audio thread
         if (! didWork)
             signal.wait (10);

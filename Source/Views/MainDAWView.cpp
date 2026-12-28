@@ -631,7 +631,7 @@ void MainDAWView::promptRestart()
     {
         if (self == nullptr)
             return;
-        if (result == 1 && self->projectState.isProjectOpen() && ! self->projectState.saveProject())
+        if (result == 1 && self->projectState.isProjectOpen() && ! self->projectState.stopRecordingAndSave())
         {
             self->promptRestart();
             return;

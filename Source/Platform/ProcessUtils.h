@@ -19,6 +19,10 @@ void waitForProcessExit (unsigned long processId, unsigned long timeoutMs);
     scanner: a broken plug-in must fail, not wait for a click). */
 void suppressErrorDialogs();
 
+/** Ends this process at once with code 0: no static destructors and no
+    DLL_PROCESS_DETACH. Everything must be saved and closed before. */
+void exitNow();
+
 /** COM for the calling thread (single-threaded apartment), as plug-ins expect. */
 void initialiseCom();
 

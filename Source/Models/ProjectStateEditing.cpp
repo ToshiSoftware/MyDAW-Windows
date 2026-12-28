@@ -1135,12 +1135,15 @@ void ProjectState::normalizeClips (const std::vector<FolderGroup::ClipRef>& refs
 
 void ProjectState::reverseClips (const juce::String& trackID, const juce::String& clipID)
 {
-    editMenuTargets (trackID, clipID, [this] (const juce::String& t, ClipDocument& c)
+    juce::StringArray failed;
+    editMenuTargets (trackID, clipID, [this, &failed] (const juce::String& t, ClipDocument& c)
     {
         const auto result = reverseClip (t, c);
         if (result.failed())
-            DBG ("Failed to reverse " << c.filePath << ": " << result.getErrorMessage());
+            failed.addIfNotAlreadyThere (result.getErrorMessage());
     });
+    if (! failed.isEmpty())
+        presentError (tr ("Some clips could not be reversed.") + "\n\n" + failed.joinIntoString ("\n"));
 }
 
 juce::Result ProjectState::reverseClip (const juce::String& trackID, ClipDocument& c)

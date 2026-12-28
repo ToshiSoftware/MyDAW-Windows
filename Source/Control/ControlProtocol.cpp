@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 #include "ControlProtocol.h"
+#include "../Models/Json.h"
 
 #include <cmath>
 
@@ -227,7 +228,7 @@ namespace Json
 std::optional<juce::var> decode (const juce::String& line)
 {
     juce::var result;
-    if (juce::JSON::parse (line, result).failed())
+    if (mydaw::json::isNestedTooDeeply (line) || juce::JSON::parse (line, result).failed())
         return std::nullopt;
     return result;
 }

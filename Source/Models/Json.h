@@ -33,6 +33,10 @@ double fromFloat (float value);
 /** var holding an integer that is always written without a fraction. */
 inline juce::var integer (juce::int64 value) { return juce::var (value); }
 
+/** True when objects and arrays lie deeper in each other than any file or
+    command of MyDAW: juce::JSON would run out of stack reading them. */
+bool isNestedTooDeeply (const juce::String& text);
+
 /** A new JSON object. */
 juce::var object();
 

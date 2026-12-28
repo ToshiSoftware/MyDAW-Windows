@@ -18,6 +18,11 @@ Released: 2026-12-28
 - Fixed: with a Windows display scale such as 150 %, faint vertical stripes showed in the waveforms of audio clips.
 - Fixed: in low track rows the meter covered its “REC IN” / “OUT” label, and in a low mixer the numbers of the fader scale overlapped.
 - Fixed: the AI was not told the names of MyAmbient's rooms (BOOTH, STUDIO, WOOD, STONE).
+- Fixed: saving to a full disk could damage the project file. If a project cannot be saved, the previous file is kept and MyDAW tells you.
+- Fixed: quitting MyDAW or opening another project while recording left the recording out of the project. MyDAW now stops the recording before it saves and quits, and another project can be opened once playback and recording are stopped.
+- Fixed: MyDAW seemed to record when it could not, for example with an audio device that has no input. It now tells you why, and also when the disk fills up during a recording.
+- If MyDAW ends unexpectedly while recording, almost all of the recording file up to then can still be used.
+- Fixed: opening a damaged project could crash MyDAW.
 
 ## Changes in 5.3
 

@@ -99,6 +99,8 @@ juce_add_binary_data(MyDAWData SOURCES ${MYDAW_BINARY_DATA})
 set(MYDAW_MODEL_SOURCES
     Source/Models/Json.cpp
     Source/Models/Json.h
+    Source/Models/SafeFile.cpp
+    Source/Models/SafeFile.h
     Source/Models/ProjectDocument.cpp
     Source/Models/ProjectDocument.h
     Source/Models/ClipLayering.cpp

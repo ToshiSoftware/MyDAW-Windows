@@ -70,3 +70,11 @@
 
 /* Take mode (V5.2): the Mac string names ⌘Z */
 "The track's clips move to take 01 and the track becomes empty. Take mode cannot be turned off again, and the undo history (Ctrl+Z) is cleared." = "トラックのクリップはテイク 01 へ移り、トラックは空になります。テイクモードは OFF に戻せません。取り消し（Ctrl+Z）の履歴も消えます。";
+
+/* Saving and recording when something fails */
+"Wait until the recordings are optimized before opening another project." = "別のプロジェクトを開く前に、録音ファイルの最適化が終わるまでお待ちください。";
+"The recording could not be written to the disk completely. Check the free space on the disk. What was written is on the track." = "録音をディスクに最後まで書き込めませんでした。ディスクの空き容量を確認してください。書き込めた部分はトラックに残っています。";
+"Recording could not start: the audio device has no input. Choose a device with an input in the settings." = "録音を開始できません。オーディオデバイスに入力がありません。設定で、入力のあるデバイスを選んでください。";
+"Recording could not start: no file could be made in the Recordings folder.\n\n%@" = "録音を開始できません。Recordings フォルダにファイルを作成できませんでした。\n\n%@";
+"The original recordings were left in place, since the project could not be saved. Save the project again; the files can then be moved with \"Move Unused Recordings to Unused Folder\"." = "プロジェクトを保存できなかったため、元の録音ファイルは移動していません。もう一度プロジェクトを保存してください。そのあと「未使用の録音ファイルを Unused フォルダへ移動」で移動できます。";
+"Some clips could not be reversed." = "逆再生にできなかったクリップがあります。";

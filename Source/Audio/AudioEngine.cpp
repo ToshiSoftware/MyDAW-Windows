@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 #include "AudioEngine.h"
+#include "CheckedWriter.h"
 #include "../Models/Audibility.h"
 #include "../Models/ProjectState.h"
 #include "../Models/RecordingFileName.h"
@@ -15,6 +16,8 @@ namespace
 {
 constexpr double clickDuration = 0.045;
 constexpr int writerBufferSeconds = 10;
+/** How often the length goes into the header of a recording: what a crash leaves can be read up to there. */
+constexpr int writerFlushSeconds = 5;
 
 double clampedBPM (double bpm) { return juce::jlimit (20.0, 400.0, bpm); }
 
@@ -841,6 +844,7 @@ double AudioEngine::recordingPlacementCompensation() const
 
 void AudioEngine::start (const ProjectDocument& doc, const StartOptions& options)
 {
+    recordingStartResult = RecordingStart::ok;
     if (playing)
         return;
     const double sr = rate.load();
@@ -856,6 +860,13 @@ void AudioEngine::start (const ProjectDocument& doc, const StartOptions& options
                 armed.push_back (&t);
 
     const bool midiRecording = options.recordArmedTracks && ! options.midiRecordTracks.empty();
+    std::unique_ptr<RecordSession> newSession;
+    if (! armed.empty() || midiRecording)
+    {
+        newSession = createSession (doc, armed, options.recordingsFolder);
+        if (newSession == nullptr)
+            return;   // better than a recording that leaves nothing
+    }
     double from = std::max (0.0, storedTime);
     punchIn = options.punchIn;
     punchOut = options.punchOut;
@@ -921,7 +932,7 @@ void AudioEngine::start (const ProjectDocument& doc, const StartOptions& options
     punchState = -1;
     if (recordPass)
     {
-        session = createSession (doc, armed, options.recordingsFolder);
+        session = std::move (newSession);
         recordingStartTime = from;
         recordingCompensation = recordingPlacementCompensation();
         for (auto* t : armed)
@@ -971,19 +982,23 @@ void AudioEngine::stop (bool atSongEnd)
     }
 
     std::vector<RecordedTake> takes;
+    bool isIncomplete = false;
     if (session != nullptr)
     {
         auto finished = std::move (session);
         if (! neverTaken && ! acknowledged && deviceRunning.load())
         {
             // The audio thread may still be writing: never free what it uses.
+            isIncomplete = ! finished->takes.empty();
             abandonedSessions.push_back (std::move (finished));
         }
         else
         {
             for (auto& take : finished->takes)
             {
-                if (! closeTake (*take))
+                const bool hasFile = closeTake (*take);
+                isIncomplete = isIncomplete || take->hasLostFrames();
+                if (! hasFile)
                     continue;
                 RecordedTake t;
                 t.trackID = take->trackID;
@@ -1017,6 +1032,8 @@ void AudioEngine::stop (bool atSongEnd)
         onMIDIRecordingStopped (atSongEnd && songEnd.has_value() ? std::min (now, *songEnd) : now);
     if (! takes.empty() && onTakesRecorded)
         onTakesRecorded (std::move (takes));
+    if (isIncomplete && onRecordingWriteFailed)
+        onRecordingWriteFailed();
 }
 
 /** Flushes the rest and closes the file; false when there is no recording: a
@@ -1028,6 +1045,8 @@ bool AudioEngine::closeTake (RecordSession::Take& take)
         juce::Logger::writeToLog ("Recording " + take.file.getFileName() + ": " + juce::String (take.dropped.load()) + " frames dropped");
     if (take.written.load() == 0)
         take.file.deleteFile();
+    else if (take.file.getSize() < take.written.load() * take.numChannels * recordingBits / 8)
+        take.writeFailed->store (true);   // the last of it, written as the file was closed
     return take.file.existsAsFile();
 }
 
@@ -1099,7 +1118,14 @@ public:
         const auto total = run_.endFrame - run_.startFrame;
         while (! threadShouldExit() && run_.written.load() < total)
         {
-            engine.audioDeviceIOCallbackWithContext (nullptr, 0, outputs, 2, offlineBlockFrames, {});
+            try
+            {
+                engine.audioDeviceIOCallbackWithContext (nullptr, 0, outputs, 2, offlineBlockFrames, {});
+            }
+            catch (...)
+            {
+                break;   // ended without the whole range
+            }
             if (run_.wait.timedOut.load())
                 run_.problem.store (ExportProblem::readTimeout);
             else if (run_.dropped.load() > 0)
@@ -1146,8 +1172,10 @@ AudioEngine::ExportStart AudioEngine::startExport (const ProjectDocument& doc, d
     const double from = std::max (0.0, rangeStart);
     const double to = std::max (from + 0.01, rangeEnd);
     auto run = std::make_unique<ExportRun>();
+    run->file = file;
     if (inRealTime)
-        run->writer = std::make_unique<juce::AudioFormatWriter::ThreadedWriter> (writer.release(), writerThread, (int) sr * 8);
+        run->writer = std::make_unique<juce::AudioFormatWriter::ThreadedWriter> (
+            new CheckedWriter (std::move (writer), run->writeFailed), writerThread, (int) sr * 8);
     else
         run->fileWriter = std::move (writer);
     run->startFrame = (juce::int64) std::llround (from * sr);
@@ -1251,12 +1279,14 @@ bool AudioEngine::isExportRunning() const
 {
     if (exportRun == nullptr)
         return false;
-    return exportRun->offline ? ! exportRun->ended.load() : playing;
+    return exportRun->offline ? ! exportRun->ended.load() : playing && ! exportRun->writeFailed->load();
 }
 
 AudioEngine::ExportProblem AudioEngine::exportProblem() const
 {
-    return exportRun != nullptr ? exportRun->problem.load() : ExportProblem::none;
+    if (exportRun == nullptr)
+        return ExportProblem::none;
+    return exportRun->writeFailed->load() ? ExportProblem::writeFailed : exportRun->problem.load();
 }
 
 bool AudioEngine::areInstrumentSoundsLoading() const
@@ -1302,6 +1332,9 @@ bool AudioEngine::finishExport()
     else
     {
         exportRun->writer.reset();   // flushes the rest and closes the file
+        exportRun->fileWriter.reset();
+        const auto bytes = (exportRun->endFrame - exportRun->startFrame) * 2 * (juce::int64) sizeof (float);
+        complete = complete && ! exportRun->writeFailed->load() && exportRun->file.getSize() >= bytes;
         exportRun.reset();
     }
     if (offline)
@@ -1488,10 +1521,24 @@ std::unique_ptr<AudioEngine::RecordSession> AudioEngine::createSession (const Pr
                                                                         const juce::File& folder)
 {
     auto s = std::make_unique<RecordSession>();
+    if (armed.empty())
+        return s;   // the keyboard only
     const double sr = rate.load();
     const int inputs = inputChannels.load();
-    if (inputs <= 0 || ! folder.createDirectory())
-        return s;
+    auto fail = [&] (RecordingStart why)
+    {
+        recordingStartResult = why;
+        for (auto& take : s->takes)
+        {
+            take->writer.reset();
+            take->file.deleteFile();
+        }
+        return std::unique_ptr<RecordSession>();
+    };
+    if (inputs <= 0)
+        return fail (RecordingStart::noInput);
+    if (! folder.createDirectory())
+        return fail (RecordingStart::cannotCreateFile);
 
     juce::WavAudioFormat wav;
     for (const auto* track : armed)
@@ -1512,20 +1559,21 @@ std::unique_ptr<AudioEngine::RecordSession> AudioEngine::createSession (const Pr
         if (! static_cast<juce::FileOutputStream*> (stream.get())->openedOk())
         {
             juce::Logger::writeToLog ("Cannot create " + take->file.getFullPathName());
-            continue;
+            return fail (RecordingStart::cannotCreateFile);
         }
         auto writer = wav.createWriterFor (stream, juce::AudioFormatWriterOptions()
                                                        .withSampleRate (sr)
                                                        .withNumChannels (take->numChannels)
-                                                       .withBitsPerSample (24));
+                                                       .withBitsPerSample (recordingBits));
         if (writer == nullptr)
         {
             stream.reset();
             take->file.deleteFile();
-            continue;
+            return fail (RecordingStart::cannotCreateFile);
         }
         take->writer = std::make_unique<juce::AudioFormatWriter::ThreadedWriter> (
-            writer.release(), writerThread, (int) sr * writerBufferSeconds);
+            new CheckedWriter (std::move (writer), take->writeFailed), writerThread, (int) sr * writerBufferSeconds);
+        take->writer->setFlushInterval ((int) sr * writerFlushSeconds);
         s->takes.push_back (std::move (take));
     }
     return s;
@@ -1560,6 +1608,12 @@ void AudioEngine::timerCallback()
         if (! deviceRunning.load() || std::abs (sr - rendererRate) > 0.5)
         {
             stop();
+            return;
+        }
+        if (session != nullptr
+            && std::any_of (session->takes.begin(), session->takes.end(), [] (const auto& take) { return take->hasLostFrames(); }))
+        {
+            stop();   // the disk is full: going on would only seem to record
             return;
         }
         updatePunchState();

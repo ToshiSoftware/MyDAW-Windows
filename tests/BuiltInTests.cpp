@@ -127,6 +127,12 @@ void binaryPlist()
     auto broken = written;
     static_cast<char*> (broken.getData())[broken.getSize() - 1] = (char) 0x7f;   // table offset out of range
     check (! BinaryPlist::read (broken).has_value(), "a bad trailer is refused");
+
+    // A UTF-16 string of 2^63 characters: twice that is 0 in 64 bits.
+    const unsigned char wraps[] = { 'b', 'p', 'l', 'i', 's', 't', '0', '0', 0x6f, 0x13, 0x80, 0, 0, 0, 0, 0, 0, 0, 8,
+                                    0, 0, 0, 0, 0, 0, 1, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0,
+                                    0, 0, 0, 0, 0, 0, 0, 18 };
+    check (! BinaryPlist::read (juce::MemoryBlock (wraps, sizeof (wraps))).has_value(), "a string length that overflows is refused");
 }
 
 // Effects ---------------------------------------------------------------------------------

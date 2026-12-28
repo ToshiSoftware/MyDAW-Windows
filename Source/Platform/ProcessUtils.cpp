@@ -33,6 +33,11 @@ void suppressErrorDialogs()
     SetErrorMode (SEM_FAILCRITICALERRORS | SEM_NOGPFAULTERRORBOX | SEM_NOOPENFILEERRORBOX);
 }
 
+void exitNow()
+{
+    TerminateProcess (GetCurrentProcess(), 0);
+}
+
 void initialiseCom()
 {
     CoInitializeEx (nullptr, COINIT_APARTMENTTHREADED);

@@ -10,6 +10,7 @@ namespace mydaw::BinaryPlist
 namespace
 {
 constexpr int maximumDepth = 64;
+constexpr int maximumObjects = 1000000;   // read in all: objects may refer to the same ones again and again
 
 struct Reader
 {
@@ -18,6 +19,7 @@ struct Reader
     int offsetSize = 0, refSize = 0;
     juce::uint64 objectCount = 0, tableOffset = 0;
     bool failed = false;
+    int objectsRead = 0;
 
     juce::uint64 unsignedAt (size_t at, int width)
     {
@@ -61,7 +63,7 @@ struct Reader
 
     std::optional<juce::var> object (juce::uint64 index, int depth)
     {
-        if (depth > maximumDepth)
+        if (depth > maximumDepth || ++objectsRead > maximumObjects)
             return std::nullopt;
         const auto start = objectOffset (index);
         if (! start.has_value())
@@ -117,7 +119,7 @@ struct Reader
             case 0x7:
             {
                 const auto count = countOf (at);
-                if (! count.has_value())
+                if (! count.has_value() || *count > size)   // also keeps count * 2 from overflowing
                     return std::nullopt;
                 const juce::uint64 length = type == 0x6 ? *count * 2 : *count;
                 if (length > size || at + length > size)

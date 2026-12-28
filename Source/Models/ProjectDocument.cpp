@@ -411,6 +411,11 @@ std::vector<T> readList (const Reader& r, const juce::var& root, const char* key
 
 std::optional<ProjectDocument> ProjectDocument::fromJSON (const juce::String& text, juce::StringArray& errors)
 {
+    if (json::isNestedTooDeeply (text))
+    {
+        errors.add ("The file is damaged.");
+        return std::nullopt;
+    }
     juce::var root;
     const auto parseResult = juce::JSON::parse (text, root);
     if (parseResult.failed())

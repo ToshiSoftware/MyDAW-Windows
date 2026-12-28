@@ -72,11 +72,17 @@ public:
     /** Reads file; on failure shows why and keeps the current project. */
     bool loadProject (const juce::File& file);
 
+    /** False, with a message, while playing, recording or optimizing recordings. */
+    bool canOpenProject() const;
+
     /** Saves to the project's file. With no project open, asks for a new one
         (and returns false: that save happens later). */
     bool saveProject();
     /** For external commands: no dialog; why it failed goes to error. */
     bool saveProject (juce::String& error);
+    /** Before MyDAW quits or restarts: a recording is stopped first, so that it
+        is in the project. */
+    bool stopRecordingAndSave();
     void saveProjectAndShowConfirmation();
 
     /** Saves under a new name in the same folder, so the project keeps using
@@ -107,6 +113,8 @@ public:
 
     /** Space / R: starts (or stops) playback, or recording on armed tracks. */
     void toggleTransport (bool recordArmedTracks);
+    /** For external commands: no dialog; why recording did not start goes to error. */
+    void toggleTransport (bool recordArmedTracks, juce::String& error);
     void stopTransport();
     /** Moves the playhead; while playing, playback goes on from there. */
     void seek (double time);
@@ -744,6 +752,7 @@ public:
     // Recording files (phase 8; ProjectStateFiles.cpp) ------------------------------------
     /** A project is open, nothing plays, records, exports or is being optimized. */
     bool canManageRecordings() const;
+    bool isOptimizingRecordings() const { return optimization != nullptr; }
     /** File > Move Unused Recordings to Unused Folder: saves first, then moves
         the WAV files in Recordings no clip, clipboard entry or other project
         in the folder uses into Recordings\Unused and lists them. */

@@ -217,6 +217,9 @@ juce::var CommandRegistry::run (const juce::String& method, const juce::var& par
         && ((command->attributes & Attribute::mutating) != 0 || method.startsWith ("transport.")))
         throw ControlError (ControlError::Reason::busy, "MyDAW is exporting the mix.", {},
                             "Wait for export.status to report done, or export.cancel.");
+    if (state.isOptimizingRecordings()
+        && ((command->attributes & (Attribute::mutating | Attribute::stoppedOnly)) != 0 || method.startsWith ("transport.")))
+        throw ControlError (ControlError::Reason::busy, "MyDAW is optimizing the recordings.", {}, "Wait until it is done and try again.");
     if ((command->attributes & Attribute::mutating) != 0 && isUserDragging (state))
         throw ControlError (ControlError::Reason::busy, "The user is dragging in MyDAW.", {}, "Wait a moment and try again.");
     if ((command->attributes & Attribute::destructive) != 0 && ! params.isConfirmed())

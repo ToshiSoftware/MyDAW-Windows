@@ -212,6 +212,10 @@ public:
     /** Starts playback, or recording on armed audio tracks. */
     void start (const ProjectDocument& doc, const StartOptions& options);
 
+    /** Why the last start() did not record (nothing plays then). */
+    enum class RecordingStart { ok, noInput, cannotCreateFile };
+    RecordingStart recordingStart() const { return recordingStartResult; }
+
     /** Stops; with atSongEnd the playhead is left on the song end flag and takes are cut there. */
     void stop (bool atSongEnd = false);
 
@@ -247,6 +251,9 @@ public:
 
     std::function<void (std::vector<RecordedTake>)> onTakesRecorded;
     std::function<void()> onReachSongEnd;
+    /** A recording is not on the disk completely (the disk is full); it has
+        been stopped and what there is handed to onTakesRecorded. */
+    std::function<void()> onRecordingWriteFailed;
 
     // Master export ---------------------------------------------------------------
 
@@ -432,6 +439,7 @@ private:
             juce::File file;
             int firstChannel = 0, secondChannel = 0;   // input channels (the same for a mono take)
             int numChannels = 2;
+            std::shared_ptr<std::atomic<bool>> writeFailed = std::make_shared<std::atomic<bool>> (false);
             std::unique_ptr<juce::AudioFormatWriter::ThreadedWriter> writer;
             std::atomic<juce::int64> written { 0 }, dropped { 0 };   // frames
 
@@ -441,6 +449,8 @@ private:
             std::vector<float> fifoData = std::vector<float> (16384 * 4);
             float accumulatedMin[2] { 0, 0 }, accumulatedMax[2] { 0, 0 };   // audio thread
             int accumulatedFrames = 0;                                      // audio thread
+
+            bool hasLostFrames() const { return writeFailed->load() || dropped.load() > 0; }
         };
         std::vector<std::unique_ptr<Take>> takes;
     };
@@ -451,6 +461,8 @@ private:
     {
         ExportRun();
         ~ExportRun();
+        juce::File file;
+        std::shared_ptr<std::atomic<bool>> writeFailed = std::make_shared<std::atomic<bool>> (false);
         std::unique_ptr<juce::AudioFormatWriter::ThreadedWriter> writer;   // real time
         std::unique_ptr<juce::AudioFormatWriter> fileWriter;               // offline: written directly
         juce::int64 startFrame = 0, endFrame = 0;   // heard timeline frames
@@ -617,7 +629,10 @@ private:
     bool waitForAudioThread();
     void rebuildForSampleRate();
     void updatePunchState();
+    static constexpr int recordingBits = 24;
+    RecordingStart recordingStartResult = RecordingStart::ok;
     void setRecordingMuted (const std::set<juce::String>& trackIDs);
+    /** The files of the armed tracks; nullptr when one cannot be made (recordingStartResult says why). */
     std::unique_ptr<RecordSession> createSession (const ProjectDocument& doc, const std::vector<const TrackDocument*>& armed,
                                                   const juce::File& folder);
     void notify();

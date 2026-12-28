@@ -131,6 +131,13 @@ public:
         if (settings != nullptr)
             settings->saveNow();
         settings = nullptr;
+       #if ! JUCE_DEBUG
+        // As the Mac version (applicationWillTerminate): plug-ins keep threads
+        // of their own that can outlive their instances, and tearing down the
+        // statics those threads still use crashes the quit now and then.
+        // Everything MyDAW must write is written by now.
+        mydaw::ProcessUtils::exitNow();
+       #endif
     }
 
     void systemRequestedQuit() override

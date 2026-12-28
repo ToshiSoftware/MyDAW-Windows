@@ -67,6 +67,8 @@ public:
     {
         juce::String error;
         bool ok = false;
+        // juce::Thread drops an exception: the export would never end.
+        try
         {
             juce::WavAudioFormat wav;
             std::unique_ptr<juce::AudioFormatReader> reader (wav.createReaderFor (new juce::FileInputStream (source), true));
@@ -97,6 +99,11 @@ public:
                 if (! ok)
                     error = encoderMessage (encoder.error());
             }
+        }
+        catch (...)
+        {
+            ok = false;
+            error = tr ("Could not create the export file.");
         }
         const bool cancelled = threadShouldExit();
         if (cancelled)

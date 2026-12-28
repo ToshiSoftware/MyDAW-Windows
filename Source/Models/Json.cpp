@@ -9,6 +9,33 @@
 
 namespace mydaw::json
 {
+bool isNestedTooDeeply (const juce::String& text)
+{
+    constexpr int maximumDepth = 200;
+    int depth = 0;
+    bool inString = false;
+    for (const char* p = text.toRawUTF8(); *p != 0; ++p)
+    {
+        if (inString)
+        {
+            if (*p == '\\' && p[1] != 0)
+                ++p;
+            else if (*p == '"')
+                inString = false;
+        }
+        else if (*p == '"')
+            inString = true;
+        else if (*p == '{' || *p == '[')
+        {
+            if (++depth > maximumDepth)
+                return true;
+        }
+        else if (*p == '}' || *p == ']')
+            --depth;
+    }
+    return false;
+}
+
 namespace
 {
 void writeIndent (juce::MemoryOutputStream& out, int level)

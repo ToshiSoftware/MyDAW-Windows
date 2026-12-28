@@ -8,9 +8,11 @@
 // what Optimize Recordings writes for a clip, the files it writes, and the
 // unused files moved to Recordings\Unused.
 
+#include "../Source/Audio/CheckedWriter.h"
 #include "../Source/Models/ExportEncoder.h"
 #include "../Source/Models/ProjectDocument.h"
 #include "../Source/Models/RecordingOptimizer.h"
+#include "../Source/Models/SafeFile.h"
 
 #include <cmath>
 #include <cstring>
@@ -27,6 +29,89 @@ void check (bool condition, const juce::String& what)
         ++failures;
         std::cout << "  FAIL " << what << std::endl;
     }
+}
+
+/** A disk that is full after `room` bytes. */
+class FullDisk final : public juce::OutputStream
+{
+public:
+    explicit FullDisk (juce::int64 bytes) : room (bytes) {}
+    void flush() override {}
+    bool setPosition (juce::int64 p) override { position = p; return true; }
+    juce::int64 getPosition() override { return position; }
+    bool write (const void*, size_t bytes) override
+    {
+        if (position + (juce::int64) bytes > room)
+            return false;
+        position += (juce::int64) bytes;
+        return true;
+    }
+
+private:
+    juce::int64 room, position = 0;
+};
+
+void testFailedWrites()
+{
+    std::cout << "Failed writes" << std::endl;
+    const auto folder = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("MyDAW-safe-" + juce::Uuid().toString());
+    folder.createDirectory();
+    const auto file = folder.getChildFile ("song.mydaw");
+    const auto song = juce::String::fromUTF8 ("{ \"name\" : \"\xe6\x9b\xb2\" }");
+    check (mydaw::SafeFile::replaceWithText (file, song) && file.loadFileAsString() == song, "a file is written");
+    const bool cut = mydaw::SafeFile::replaceWithText (file, song + song, [] (const juce::File& temporary) { temporary.replaceWithText ("{"); });
+    check (! cut && file.loadFileAsString() == song, "a cut file does not replace the good one");
+    check (folder.getNumberOfChildFiles (juce::File::findFiles) == 1, "no temporary file stays");
+    check (mydaw::SafeFile::replaceWithText (file, "new") && file.loadFileAsString() == "new", "a file is replaced");
+    check (! mydaw::SafeFile::replaceWithText (folder.getChildFile ("none").getChildFile ("a.mydaw"), "x"), "a missing folder fails");
+
+    // ThreadedWriter drops the result of a write; CheckedWriter keeps it.
+    juce::TimeSliceThread thread ("writer");
+    thread.startThread();
+    for (const bool isFull : { true, false })
+    {
+        std::unique_ptr<juce::OutputStream> stream = std::make_unique<FullDisk> (isFull ? 20000 : 10000000);
+        auto wav = juce::WavAudioFormat().createWriterFor (stream, juce::AudioFormatWriterOptions().withSampleRate (48000.0).withNumChannels (2).withBitsPerSample (24));
+        auto failed = std::make_shared<std::atomic<bool>> (false);
+        juce::AudioBuffer<float> block (2, 480);
+        block.clear();
+        {
+            juce::AudioFormatWriter::ThreadedWriter writer (new mydaw::CheckedWriter (std::move (wav), failed), thread, 48000);
+            for (int i = 0; i < 20; ++i)
+                writer.write (block.getArrayOfReadPointers(), 480);
+        }
+        check (failed->load() == isFull, isFull ? "a full disk is noticed" : "a good disk is not a failure");
+    }
+
+    // The header of a recording is right while it is still being written, and the samples are.
+    const auto take = folder.getChildFile ("take.wav");
+    {
+        std::unique_ptr<juce::OutputStream> stream = std::make_unique<juce::FileOutputStream> (take);
+        auto wav = juce::WavAudioFormat().createWriterFor (stream, juce::AudioFormatWriterOptions().withSampleRate (48000.0).withNumChannels (1).withBitsPerSample (24));
+        auto failed = std::make_shared<std::atomic<bool>> (false);
+        juce::AudioFormatWriter::ThreadedWriter writer (new mydaw::CheckedWriter (std::move (wav), failed), thread, 96000);
+        writer.setFlushInterval (4800);
+        juce::AudioBuffer<float> block (1, 480);
+        juce::FloatVectorOperations::fill (block.getWritePointer (0), 0.5f, 480);
+        for (int i = 0; i < 101; ++i)
+            writer.write (block.getArrayOfReadPointers(), 480);
+        juce::Thread::sleep (300);
+        const auto copy = folder.getChildFile ("crashed.wav");   // what a crash now would leave
+        take.copyFileTo (copy);
+        std::unique_ptr<juce::AudioFormatReader> reader (juce::WavAudioFormat().createReaderFor (new juce::FileInputStream (copy), true));
+        check (reader != nullptr && reader->lengthInSamples >= 24000, "a recording cut short can be read");
+    }
+    std::unique_ptr<juce::AudioFormatReader> reader (juce::WavAudioFormat().createReaderFor (new juce::FileInputStream (take), true));
+    check (reader != nullptr && reader->lengthInSamples == 48480, "the whole recording is there");
+    if (reader != nullptr)
+    {
+        juce::AudioBuffer<float> all (1, 48480);
+        reader->read (&all, 0, 48480, 0, true, false);
+        const auto range = all.findMinMax (0, 0, 48480);
+        check (std::abs (range.getStart() - 0.5f) < 1e-5f && std::abs (range.getEnd() - 0.5f) < 1e-5f, "its samples are untouched");
+    }
+    reader.reset();
+    folder.deleteRecursively();
 }
 
 constexpr double twoPi = 6.283185307179586;
@@ -424,6 +509,7 @@ void renderingSetting()
 int runExportTests()
 {
     failures = 0;
+    testFailedWrites();
     renderingSetting();
     const auto folder = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("MyDAWTests-export-" + juce::Uuid().toString());
     folder.createDirectory();

@@ -176,7 +176,14 @@ std::shared_ptr<const WaveformPeaks> WaveformCache::peaks (const juce::File& fil
 
     pool.addJob ([this, file, key]
     {
-        auto computed = WaveformPeaks::compute (file);
+        std::shared_ptr<const WaveformPeaks> computed;
+        try
+        {
+            computed = WaveformPeaks::compute (file);
+        }
+        catch (...)   // out of memory: no waveform, and the pool goes on
+        {
+        }
         juce::MessageManager::callAsync ([this, key, computed]
         {
             auto& e = entries[key];
@@ -210,7 +217,14 @@ std::shared_ptr<const WaveformSampleWindow> WaveformCache::samples (const juce::
     const auto path = file.getFullPathName();
     pool.addJob ([this, file, path, loadStart, loadEnd, generation]
     {
-        auto window = readSamples (file, loadStart, loadEnd);
+        std::shared_ptr<const WaveformSampleWindow> window;
+        try
+        {
+            window = readSamples (file, loadStart, loadEnd);
+        }
+        catch (...)
+        {
+        }
         juce::MessageManager::callAsync ([this, path, generation, window]
         {
             // A newer request or a new file supersedes this one.

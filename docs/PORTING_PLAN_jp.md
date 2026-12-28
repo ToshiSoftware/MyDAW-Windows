@@ -324,3 +324,10 @@ Mac 版の V4.2（コードトラック、ルーラーの拍の番号、外部�
 - **狭いときの表示**（Windows 版だけの修正）: 低い行のメーターは、文字を残してバーを細くする（12 px 未満ではバーだけ）。短いフェーダーの目盛りは、重なる数字を省く（優先順は `MixerScale::ticks` の並び）。
 - **緑色の四角**: `FolderHeader.h` の `GroupMark`。色は [G] と同じ。
 - **外部操作**: 命令と結果の形は Mac 版と同じ（Mac 版の `docs/AI_CONTROL_PLAN_jp.md` §5.17）。`track.move` で、すぐ上のフォルダへ入れても入らなかった不具合も、Mac 版と同じく直した。
+- **異常終了と書き込みの失敗**（2026-12-28 の総点検。Windows 版だけの修正）:
+  - プロジェクトの保存は `SafeFile::replaceWithText`（書けた量を確かめてから置き換える）。`juce::File::replaceWithText` は書き込みの失敗を無視するので、失ってはいけないファイルには使わない。
+  - `ThreadedWriter` に渡す書き込みは `CheckedWriter` で包み、失敗を覚えておく。録音は約 5 秒ごとに WAV のヘッダーを更新する。録音を始められないときは再生も始めない（`AudioEngine::recordingStart`）。
+  - 録音中は保存しない（終了と再起動では `stopRecordingAndSave`）。再生・録音中と最適化中は、別のプロジェクトを開かない（`canOpenProject`）。
+  - `juce::Thread` は例外を黙って捨てるので、終わりを知らせるスレッドは自分で受け止める。
+  - 終了処理の最後にプロセスをすぐ終える（`ProcessUtils::exitNow`。Mac 版の `_exit(0)` と同じ理由）。
+  - 残り: 異常終了の記録と復旧用の自動保存（仕様は未定）。Mac 版の録音の最適化も、保存の失敗を見ずに元のファイルを移す。

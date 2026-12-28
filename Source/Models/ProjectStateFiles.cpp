@@ -189,7 +189,14 @@ public:
                 ok = false;
                 break;
             }
-            const auto result = RecordingOptimizer::writeExtract (extract.source, extract.plan, destination, &state->cancel);
+            auto result = juce::Result::fail (extract.source.getFileName());
+            try
+            {
+                result = RecordingOptimizer::writeExtract (extract.source, extract.plan, destination, &state->cancel);
+            }
+            catch (...)   // juce::Thread drops an exception: the window would wait for ever
+            {
+            }
             if (result.failed())
             {
                 ok = false;
@@ -556,7 +563,12 @@ void ProjectState::finishOptimizingRecordings (bool ok, const juce::String& erro
     resetHistory();
     clipboard.clear();
     clipsChanged();
-    saveProject();
+    if (! saveProject())
+    {
+        // The project on the disk still plays the replaced files: they stay.
+        presentError (tr ("The original recordings were left in place, since the project could not be saved. Save the project again; the files can then be moved with \"Move Unused Recordings to Unused Folder\"."));
+        return;
+    }
 
     std::set<juce::String> usedAfter;
     for (const auto& t : doc.tracks)

@@ -6,6 +6,7 @@
 #include "Localization.h"
 #include "MIDITiming.h"
 #include "PianoRollController.h"
+#include "SafeFile.h"
 #include "Takes.h"
 #include "../Audio/AudioDeviceService.h"
 #include "../Audio/AudioEngine.h"
@@ -48,6 +49,10 @@ ProjectState::ProjectState (AudioDeviceService& audioService, RecentProjects& re
     audioEngine = std::make_unique<AudioEngine> (audio, *catalog);
     audioEngine->onTakesRecorded = [this] (std::vector<RecordedTake> takes) { addRecordedTakes (std::move (takes)); };
     audioEngine->onMIDIRecordingStopped = [this] (double stopTime) { finishMIDIRecording (stopTime); };
+    audioEngine->onRecordingWriteFailed = []
+    {
+        presentError (tr ("The recording could not be written to the disk completely. Check the free space on the disk. What was written is on the track."));
+    };
     audioEngine->onReachSongEnd = [this]
     {
         doc.currentTime = audioEngine->currentTime();
@@ -62,6 +67,7 @@ ProjectState::~ProjectState()
     // The engine's last stop must not reach a half-destroyed state.
     audioEngine->onTakesRecorded = nullptr;
     audioEngine->onMIDIRecordingStopped = nullptr;
+    audioEngine->onRecordingWriteFailed = nullptr;
     audioEngine->onReachSongEnd = nullptr;
     midiTakeTimer.reset();
     shutDownMasterExport();
@@ -113,6 +119,11 @@ juce::File ProjectState::panelStartDirectory() const
 
 void ProjectState::createNewProject()
 {
+    if (audioEngine->isPlaying())
+    {
+        presentError (tr ("Stop playback or recording first."));
+        return;
+    }
     chooser = std::make_unique<juce::FileChooser> (tr ("New MyDAW Project"),
                                                    panelStartDirectory().getChildFile (tr ("MyDAW Project") + projectExtension),
                                                    "*" + projectExtension, true);
@@ -126,6 +137,11 @@ void ProjectState::createNewProject()
         auto chosen = fc.getResult();
         if (chosen == juce::File())
             return;
+        if (self->audioEngine->isPlaying() || self->isOptimizingRecordings())   // an external command, meanwhile
+        {
+            presentError (tr ("Stop playback or recording first."));
+            return;
+        }
         if (! chosen.hasFileExtension (projectExtension))
             chosen = chosen.withFileExtension (projectExtension);
 
@@ -165,6 +181,8 @@ void ProjectState::moveProjectTo (const juce::File& newProjectFile)
 
 void ProjectState::openProjectWithChooser()
 {
+    if (! canOpenProject())
+        return;
     chooser = std::make_unique<juce::FileChooser> (tr ("Open MyDAW Project"), panelStartDirectory(),
                                                    "*" + projectExtension, true);
     const auto flags = juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles;
@@ -186,9 +204,24 @@ void ProjectState::openRecentProject (const RecentProject& entry)
     loadProject (entry.file());
 }
 
+/** As the Mac version: not while playing or recording (the takes would be lost)
+    nor while the open project's recordings are being optimized. Says why. */
+bool ProjectState::canOpenProject() const
+{
+    if (isOptimizingRecordings())
+        presentError (tr ("Wait until the recordings are optimized before opening another project."));
+    else if (audioEngine->isPlaying() && ! audioEngine->isExporting())
+        presentError (tr ("Stop playback and recording before opening another project."));
+    else
+        return true;
+    return false;
+}
+
 void ProjectState::openProjectFile (const juce::File& file)
 {
     if (projectOpen && file == currentProjectFile)
+        return;
+    if (! canOpenProject())
         return;
     if (! projectOpen)
     {
@@ -212,6 +245,8 @@ void ProjectState::openProjectFile (const juce::File& file)
 
 bool ProjectState::loadProject (const juce::File& file)
 {
+    if (! canOpenProject())
+        return false;
     const auto folder = file.getParentDirectory();
     const auto recordings = folder.getChildFile ("Recordings");
     if (! recordings.createDirectory())
@@ -281,11 +316,25 @@ bool ProjectState::saveProject()
     return false;
 }
 
+bool ProjectState::stopRecordingAndSave()
+{
+    if (audioEngine->isRecordPass())
+        stopTransport();
+    return saveProject();
+}
+
 bool ProjectState::saveProject (juce::String& error)
 {
     if (! projectOpen)
     {
         error = "This project has no file yet.";
+        return false;
+    }
+
+    if (audioEngine->isRecordPass())
+    {
+        // The takes come into the project when the recording stops.
+        error = tr ("Stop playback or recording first.");
         return false;
     }
 
@@ -302,8 +351,7 @@ bool ProjectState::saveProject (juce::String& error)
     storeSelectionInDocument();
     capturePluginStates();
 
-    // replaceWithText writes a temporary file and then swaps it in (atomic).
-    if (! currentProjectFile.replaceWithText (Takes::forSaving (doc).toJSON(), false, false, nullptr))
+    if (! SafeFile::replaceWithText (currentProjectFile, Takes::forSaving (doc).toJSON()))
     {
         error = trFormat ("Could not save project: %@", { currentProjectFile.getFullPathName() });
         return false;
@@ -417,7 +465,7 @@ void ProjectState::confirmQuit (std::function<void (bool)> done)
         }
         switch (result)
         {
-            case 1:  done (self->saveProject()); break;   // Save
+            case 1:  done (self->stopRecordingAndSave()); break;   // Save
             case 2:  done (true); break;                  // Don't Save
             default: done (false); break;                 // Cancel
         }
@@ -496,6 +544,14 @@ double ProjectState::currentTime() const
 
 void ProjectState::toggleTransport (bool recordArmedTracks)
 {
+    juce::String error;
+    toggleTransport (recordArmedTracks, error);
+    if (error.isNotEmpty())
+        presentError (error);
+}
+
+void ProjectState::toggleTransport (bool recordArmedTracks, juce::String& error)
+{
     auto& e = *audioEngine;
     if (e.isExporting())
     {
@@ -529,6 +585,10 @@ void ProjectState::toggleTransport (bool recordArmedTracks)
                 options.midiRecordTracks.push_back (t.id);
     recordingUndoStepTaken = false;
     e.start (doc, options);
+    if (e.recordingStart() == AudioEngine::RecordingStart::noInput)
+        error = tr ("Recording could not start: the audio device has no input. Choose a device with an input in the settings.");
+    else if (e.recordingStart() == AudioEngine::RecordingStart::cannotCreateFile)
+        error = trFormat ("Recording could not start: no file could be made in the Recordings folder.\n\n%@", { options.recordingsFolder.getFullPathName() });
     if (e.isMIDIRecordPass())
         beginMIDIRecording (options.midiRecordTracks);
     sendChangeMessage();
@@ -633,7 +693,7 @@ void ProjectState::addRecordedTakes (std::vector<RecordedTake> takes)
     {
         auto track = std::find_if (doc.tracks.begin(), doc.tracks.end(), [&] (const TrackDocument& t) { return t.id == take.trackID; });
         const auto length = audioFileDuration (formats, take.file);
-        if (track == doc.tracks.end() || ! length.has_value())
+        if (track == doc.tracks.end() || ! length.has_value() || *length <= 0.0)
             continue;
 
         ClipDocument clip;

@@ -180,7 +180,10 @@ void registerExportCommands (CommandRegistry& registry)
                         if (armed.isEmpty())
                             throw ControlError (ControlError::Reason::invalidParams, "No track is armed for recording.", {},
                                                 "Arm one with track.set_record_arm, or a take with take.set_record_arm.");
-                        state.toggleTransport (true);
+                        juce::String error;
+                        state.toggleTransport (true, error);
+                        if (error.isNotEmpty())
+                            throw ControlError (ControlError::Reason::internalError, error);
                         auto result = StateSerializer::transport (state);
                         set (result, "armed", strings (armed));
                         return result;
