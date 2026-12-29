@@ -106,6 +106,31 @@ pre { background: #f3f5f7; padding: 8px 12px; border-radius: 4px; font-size: 9.5
 <li><b>Mac compatible</b>: projects (the <code>.mydaw</code> file and its <code>Recordings</code> folder) use the same format as the Mac version. Open a project made on the Mac in the Windows version, or the other way round (chapter 15).</li>
 </ul>
 
+<h3>Sound quality</h3>
+<p>From playing back your recordings through mixing to the master output, MyDAW calculates sound in <b>32-bit floating point</b>. This format is widely used in music production software and causes extremely little loss of quality.</p>
+<h4>Why the sound stays clean</h4>
+<ul>
+<li><b>Quiet sounds keep their detail</b>: the errors that arise in the calculations are far too small to hear, so the detail remains even when you add more tracks and effects.</li>
+<li><b>The mix does not easily distort along the way</b>: going over 0 dB when tracks add up does not distort the sound by itself. Lower the MASTER fader and the clean sound is back.</li>
+<li><b>64-bit where precision matters most</b>: calculations such as the EQ of the built-in MyChannelStrip and the band splitting in MyDeEsser use the even finer 64-bit floating point.</li>
+</ul>
+<h4>From recording to export</h4>
+<table>
+<tr><th>Stage</th><th>Sound format</th></tr>
+<tr><td>Recording</td><td>24-bit integer WAV</td></tr>
+<tr><td>Playback, volume changes and mixing</td><td>32-bit floating point</td></tr>
+<tr><td>To and from effects</td><td>32-bit floating point</td></tr>
+<tr><td>WAV export</td><td>24-bit or 16-bit integer</td></tr>
+</table>
+<p>When you export a 16-bit WAV, MyDAW applies dither automatically (a tiny amount of noise that prevents distortion in quiet sounds).</p>
+<div class="note"><b>Integer and floating point</b>Integer formats have an upper limit (0 dB), and anything above it is distorted. Floating point has plenty of room above that level, which makes it well suited to the calculations in between.</div>
+<h4>Getting a clean result</h4>
+<ul>
+<li><b>When recording</b>: adjust the input level on your audio interface so that it stays below 0 dB. A recording that has distorted cannot be repaired by turning it down later.</li>
+<li><b>When using effects</b>: some effects, such as distortion and limiters, respond differently depending on how loud the incoming sound is. Avoid feeding them a signal that is too loud.</li>
+<li><b>When finishing</b>: keep the MASTER level from going over 0 dB. Putting MyMaximizer last in the MASTER post inserts prevents distortion (chapter 11).</li>
+</ul>
+
 <h2 class="chapter" id="ch2">2. Getting ready</h2>
 <h3>What you need</h3>
 <ul>
