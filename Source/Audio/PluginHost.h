@@ -45,8 +45,9 @@ public:
     juce::AudioPluginInstance& plugin() { return *instance; }
 
     /** Message thread, while the audio thread does not use the slot (before
-        it is published, or with the device stopped). */
-    void prepare (double sampleRate);
+        it is published, or with the device stopped). False when the plug-in
+        throws: it then passes the sound through until it is prepared again. */
+    bool prepare (double sampleRate);
     double preparedRate() const { return rate.load(); }
     /** Under the same conditions as prepare: tells the plug-in whether it renders
         offline (it may then wait for its data and use a higher quality), and
@@ -74,6 +75,7 @@ public:
 private:
     std::unique_ptr<juce::AudioPluginInstance> instance;
     std::atomic<double> rate { 0.0 };
+    double wantedRate = 0.0;   // of the last prepare, also when it failed
     std::atomic<bool> enabled { true };
     std::atomic<int> latencyFrames { 0 };
 
@@ -131,6 +133,10 @@ private:
     EnginePlayHead enginePlayHead;
     juce::AudioPluginFormatManager formats;
     std::map<juce::String, std::vector<juce::PluginDescription>> typesByBundle;
+    std::shared_ptr<PluginSlot> makeSlot (const TrackPluginDescriptor& descriptor, const juce::MemoryBlock* state,
+                                          double sampleRate, juce::String& error);
+    std::shared_ptr<InstrumentSlot> makeInstrumentSlot (const TrackPluginDescriptor& descriptor, const juce::MemoryBlock* state,
+                                                        double sampleRate, juce::String& error);
     const std::vector<juce::PluginDescription>& typesIn (const juce::String& bundlePath);
 };
 } // namespace mydaw

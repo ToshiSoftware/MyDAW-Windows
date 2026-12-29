@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 #include "InstrumentHost.h"
+#include "PluginGuard.h"
 #include "SoundLoading.h"
 #include "../Models/Vst3Preset.h"
 
@@ -61,28 +62,36 @@ InstrumentSlot::InstrumentSlot (juce::String pluginID, std::unique_ptr<juce::Aud
 InstrumentSlot::~InstrumentSlot()
 {
     if (rate.load() > 0.0)
-        instance->releaseResources();
+        guardedPluginCall ("releaseResources", false, [&] { instance->releaseResources(); return true; });
 }
 
-void InstrumentSlot::prepare (double sampleRate)
+bool InstrumentSlot::prepare (double sampleRate)
 {
     if (sampleRate <= 0.0)
-        return;
+        return true;
+    wantedRate = sampleRate;
     suspend();
-    if (rate.load() > 0.0)
-        instance->releaseResources();
-    instance->setRateAndBufferSizeDetails (sampleRate, maximumBlock);
-    instance->prepareToPlay (sampleRate, maximumBlock);
-    updateBusMap();
-    latencyFrames.store (std::max (0, instance->getLatencySamples()));
-    rate.store (sampleRate);
+    const bool wasPrepared = rate.exchange (0.0) > 0.0;
+    const bool done = guardedPluginCall ("prepare", false, [&]
+    {
+        if (wasPrepared)
+            instance->releaseResources();
+        instance->setRateAndBufferSizeDetails (sampleRate, maximumBlock);
+        instance->prepareToPlay (sampleRate, maximumBlock);
+        updateBusMap();
+        latencyFrames.store (std::max (0, instance->getLatencySamples()));
+        return true;
+    });
+    if (done)
+        rate.store (sampleRate);
     resume();
+    return done;
 }
 
 void InstrumentSlot::setOffline (bool offline)
 {
-    instance->setNonRealtime (offline);
-    prepare (rate.load());
+    guardedPluginCall ("setNonRealtime", false, [&] { instance->setNonRealtime (offline); return true; });
+    prepare (wantedRate);
 }
 
 bool InstrumentSlot::isLoadingSounds() const
@@ -170,17 +179,22 @@ void InstrumentSlot::setEnabledOutputBuses (const std::set<int>& wanted)
         return;
 
     suspend();
-    const double prepared = rate.load();
-    if (prepared > 0.0)
-        instance->releaseResources();
-    if (! instance->setBusesLayout (proposed))
-        instance->setBusesLayout (layout);
-    if (prepared > 0.0)
-    {
-        instance->setRateAndBufferSizeDetails (prepared, maximumBlock);
-        instance->prepareToPlay (prepared, maximumBlock);
-    }
-    updateBusMap();
+    const double prepared = rate.exchange (0.0);
+    if (guardedPluginCall ("setBusesLayout", false, [&]
+        {
+            if (prepared > 0.0)
+                instance->releaseResources();
+            if (! instance->setBusesLayout (proposed))
+                instance->setBusesLayout (layout);
+            if (prepared > 0.0)
+            {
+                instance->setRateAndBufferSizeDetails (prepared, maximumBlock);
+                instance->prepareToPlay (prepared, maximumBlock);
+            }
+            updateBusMap();
+            return true;
+        }))
+        rate.store (prepared);
     resume();
 }
 
@@ -240,7 +254,8 @@ void InstrumentSlot::silence()
 
 std::optional<juce::MemoryBlock> InstrumentSlot::captureState()
 {
-    auto state = Vst3State::capture (*instance);
+    using State = std::optional<juce::MemoryBlock>;
+    auto state = guardedPluginCall ("captureState", State(), [&] { return Vst3State::capture (*instance); });
     if (state.has_value() && format == "binary-plist")
         return withoutJuceTrailer (*state);
     return state;
@@ -253,14 +268,14 @@ void InstrumentSlot::setTrackName (const juce::String& name)
     trackName = name;
     juce::AudioProcessor::TrackProperties properties;
     properties.name = name;
-    instance->updateTrackProperties (properties);
+    guardedPluginCall ("updateTrackProperties", false, [&] { instance->updateTrackProperties (properties); return true; });
 }
 
 bool InstrumentSlot::restoreState (const juce::MemoryBlock& state)
 {
     // A JUCE plug-in takes its own state without the trailer as well.
     suspend();
-    const bool done = Vst3State::restore (*instance, state);
+    const bool done = guardedPluginCall ("restoreState", false, [&] { return Vst3State::restore (*instance, state); });
     resume();
     return done;
 }

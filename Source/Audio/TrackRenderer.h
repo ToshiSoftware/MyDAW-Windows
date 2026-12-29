@@ -66,8 +66,12 @@ struct TrackPlaybackPlan
         gain or overlap), or nullptr; its file can be used as it is. */
     const Clip* untouchedClip (double start, double end, double tolerance) const;
 
+    /** Whether a 32-bit WAV of that many frames stays under 4 GB. */
+    static bool fitsOneFile (juce::int64 frames, int channels);
+
     /** Writes what the range sounds like to a new 32-bit float WAV at rate,
-        silence included; mono when every file heard in it is mono. */
+        silence included; mono when every file heard in it is mono. A range
+        that does not fit in one file (fitsOneFile) fails before anything is written. */
     juce::Result write (double start, double end, double rate, const juce::File& destination) const;
 };
 

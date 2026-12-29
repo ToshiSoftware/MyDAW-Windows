@@ -1076,7 +1076,7 @@ double AudioEngine::currentTime() const
 void AudioEngine::setCurrentTime (double seconds)
 {
     if (! playing)
-        setStoredTime (std::max (0.0, seconds));
+        setStoredTime (ProjectFileLimits::seconds (seconds));
 }
 
 void AudioEngine::setStoredTime (double t)

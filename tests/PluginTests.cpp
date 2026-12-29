@@ -5,6 +5,7 @@
 // a component state (Vst3Preset) and the pluginUID text of a class ID, which
 // must match what the Mac version writes.
 
+#include "../Source/Audio/PluginGuard.h"
 #include "../Source/Models/Vst3Preset.h"
 
 #include <iostream>
@@ -20,6 +21,18 @@ void check (bool condition, const juce::String& what)
         ++failures;
         std::cout << "  FAIL " << what << std::endl;
     }
+}
+
+void guard()
+{
+    using namespace mydaw;
+    std::cout << "PluginGuard" << std::endl;
+    juce::String error;
+    check (guardedPluginCall ("test", 0, [] { return 5; }, &error) == 5 && error.isEmpty(), "the result comes back");
+    check (guardedPluginCall ("test", -1, []() -> int { throw std::runtime_error ("broken"); }, &error) == -1
+               && error.contains ("broken"), "a std::exception gives the failure value and its reason");
+    error.clear();
+    check (guardedPluginCall ("test", -1, []() -> int { throw 7; }, &error) == -1 && error.isNotEmpty(), "anything else thrown");
 }
 
 void presets()
@@ -76,6 +89,7 @@ void uids()
 int runPluginTests()
 {
     failures = 0;
+    guard();
     presets();
     uids();
     std::cout << "  plug-ins: " << (failures == 0 ? "OK" : juce::String (failures) + " failure(s)") << std::endl;

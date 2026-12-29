@@ -1069,7 +1069,7 @@ void ProjectState::setWaveformVerticalScale (double scale)
 
 void ProjectState::setTimelineScrollTime (double time)
 {
-    const double t = std::max (0.0, time);
+    const double t = ProjectFileLimits::seconds (time);
     if (t == doc.timelineScrollTime)
         return;
     doc.timelineScrollTime = t;

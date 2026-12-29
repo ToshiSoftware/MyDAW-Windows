@@ -23,6 +23,9 @@ Released: 2026-12-28
 - Fixed: MyDAW seemed to record when it could not, for example with an audio device that has no input. It now tells you why, and also when the disk fills up during a recording.
 - If MyDAW ends unexpectedly while recording, almost all of the recording file up to then can still be used.
 - Fixed: opening a damaged project could crash MyDAW.
+- Fixed: MyDAW could freeze when the AI gave a position extremely far away.
+- Fixed: when the AI copied an extremely long range of a take to its track, MyDAW kept writing until the disk was full. A range too long for one file (4 GB, about 3 hours in stereo at 48 kHz) is now refused with a message.
+- MyDAW is less likely to quit when a plug-in fails while it is loaded, its settings are saved or its window is opened.
 
 ## Changes in 5.3
 

@@ -18,6 +18,11 @@ double ProjectFileLimits::seconds (double value)
     return std::isfinite (value) ? std::min (std::max (value, 0.0), maximumSeconds) : 0.0;
 }
 
+double ProjectFileLimits::beats (double value)
+{
+    return std::isfinite (value) ? std::min (std::max (value, 0.0), maximumBeats) : 0.0;
+}
+
 std::optional<double> ProjectFileLimits::sampleRate (std::optional<double> value)
 {
     if (value && std::isfinite (*value) && *value >= 1000.0 && *value <= 1000000.0)
@@ -101,7 +106,7 @@ std::vector<VolumeAutomationPoint> readAutomation (const Reader& r, const juce::
         const auto rr = r.child ("[" + juce::String (i) + "]");
         VolumeAutomationPoint p;
         p.id = rr.requireUuid (items[i], "id");
-        p.time = rr.requireDouble (items[i], "time");
+        p.time = ProjectFileLimits::seconds (rr.requireDouble (items[i], "time"));
         p.level = rr.requireDouble (items[i], "level");
         // Files from before curves have none: straight lines.
         p.curve = VolumeAutomationScale::clampedCurve (rr.optionalDouble (items[i], "curve").value_or (0.0));
@@ -308,7 +313,7 @@ TrackDocument readTrack (const Reader& r, const juce::var& v)
     if (t.channelMode != "Mono" && t.channelMode != "Stereo")
         r.fail ("Unknown channel mode: " + t.channelMode);
     // Used as an index into the input's channels on the audio thread.
-    t.inputChannelIndex = std::max<juce::int64> (0, r.optionalInt (v, "inputChannelIndex").value_or (0));
+    t.inputChannelIndex = juce::jlimit<juce::int64> (0, ProjectFileLimits::maximumInputChannel, r.optionalInt (v, "inputChannelIndex").value_or (0));
     t.isRecordArmed = r.optionalBool (v, "isRecordArmed").value_or (false);
     t.isMuted = r.optionalBool (v, "isMuted").value_or (false);
     t.isSoloed = r.optionalBool (v, "isSoloed").value_or (false);
@@ -467,8 +472,8 @@ std::optional<ProjectDocument> ProjectDocument::fromJSON (const juce::String& te
     if (auto punch = r.optionalObject (root, "punchRange"))
     {
         const auto pr = r.child ("punchRange");
-        d.punchRange.startBeat = pr.requireDouble (*punch, "startBeat");
-        d.punchRange.endBeat = pr.requireDouble (*punch, "endBeat");
+        d.punchRange.startBeat = ProjectFileLimits::beats (pr.requireDouble (*punch, "startBeat"));
+        d.punchRange.endBeat = ProjectFileLimits::beats (pr.requireDouble (*punch, "endBeat"));
         d.punchRange.enabled = pr.requireBool (*punch, "enabled");
     }
     if (auto song = r.optionalObject (root, "songRange"))
@@ -476,6 +481,9 @@ std::optional<ProjectDocument> ProjectDocument::fromJSON (const juce::String& te
         const auto sr = r.child ("songRange");
         d.songRange.startBeat = sr.optionalDouble (*song, "startBeat");
         d.songRange.endBeat = sr.optionalDouble (*song, "endBeat");
+        for (auto* beat : { &d.songRange.startBeat, &d.songRange.endBeat })
+            if (beat->has_value())
+                *beat = ProjectFileLimits::beats (**beat);
     }
     if (auto chordTrack = r.optionalObject (root, "chordTrack"))
     {
@@ -489,8 +497,8 @@ std::optional<ProjectDocument> ProjectDocument::fromJSON (const juce::String& te
                 const auto rr = cr.child ("chords").child ("[" + juce::String (i) + "]");
                 ChordEvent c;
                 c.id = rr.requireUuid ((*chords)[i], "id");
-                c.startBeat = rr.requireDouble ((*chords)[i], "startBeat");
-                c.lengthBeats = rr.requireDouble ((*chords)[i], "lengthBeats");
+                c.startBeat = ProjectFileLimits::beats (rr.requireDouble ((*chords)[i], "startBeat"));
+                c.lengthBeats = ProjectFileLimits::beats (rr.requireDouble ((*chords)[i], "lengthBeats"));
                 c.name = rr.requireString ((*chords)[i], "name");
                 track.chords.push_back (c);
             }

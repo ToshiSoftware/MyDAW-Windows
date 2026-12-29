@@ -3,6 +3,7 @@
 
 #include "PluginHost.h"
 #include "InstrumentHost.h"
+#include "PluginGuard.h"
 #include "../BuiltIn/BuiltInProcessor.h"
 #include "../Models/Vst3Preset.h"
 
@@ -99,17 +100,24 @@ PluginSlot::PluginSlot (juce::String pluginID, std::unique_ptr<juce::AudioPlugin
 PluginSlot::~PluginSlot()
 {
     if (rate.load() > 0.0)
-        instance->releaseResources();
+        guardedPluginCall ("releaseResources", false, [&] { instance->releaseResources(); return true; });
 }
 
-void PluginSlot::prepare (double sampleRate)
+bool PluginSlot::prepare (double sampleRate)
 {
     if (sampleRate <= 0.0)
-        return;
-    if (rate.load() > 0.0)
-        instance->releaseResources();
-    instance->setRateAndBufferSizeDetails (sampleRate, maximumBlock);
-    instance->prepareToPlay (sampleRate, maximumBlock);
+        return true;
+    wantedRate = sampleRate;
+    const bool wasPrepared = rate.exchange (0.0) > 0.0;
+    if (! guardedPluginCall ("prepare", false, [&]
+        {
+            if (wasPrepared)
+                instance->releaseResources();
+            instance->setRateAndBufferSizeDetails (sampleRate, maximumBlock);
+            instance->prepareToPlay (sampleRate, maximumBlock);
+            return true;
+        }))
+        return false;
     historySize = (int) std::ceil (sampleRate) + maximumBlock;
     history.setSize (2, historySize);
     history.clear();
@@ -118,13 +126,14 @@ void PluginSlot::prepare (double sampleRate)
     mix = enabled.load() ? 1.0f : 0.0f;
     latencyFrames.store (std::max (0, instance->getLatencySamples()));
     rate.store (sampleRate);
+    return true;
 }
 
 void PluginSlot::setOffline (bool offline)
 {
     // JUCE hands the mode to a VST3 (kOffline / kRealtime) when it is prepared.
-    instance->setNonRealtime (offline);
-    prepare (rate.load());
+    guardedPluginCall ("setNonRealtime", false, [&] { instance->setNonRealtime (offline); return true; });
+    prepare (wantedRate);
 }
 
 bool PluginSlot::pollLatency()
@@ -173,9 +182,13 @@ void PluginSlot::process (float* left, float* right, int frames, double deviceRa
 
 std::optional<juce::MemoryBlock> PluginSlot::captureState()
 {
-    if (auto* builtIn = dynamic_cast<BuiltInProcessor*> (instance.get()))
-        return builtIn->captureState();
-    return Vst3State::capture (*instance);
+    using State = std::optional<juce::MemoryBlock>;
+    return guardedPluginCall ("captureState", State(), [&]() -> State
+    {
+        if (auto* builtIn = dynamic_cast<BuiltInProcessor*> (instance.get()))
+            return builtIn->captureState();
+        return Vst3State::capture (*instance);
+    });
 }
 
 juce::String PluginSlot::stateFormat() const
@@ -185,9 +198,12 @@ juce::String PluginSlot::stateFormat() const
 
 bool PluginSlot::restoreState (const juce::MemoryBlock& componentState)
 {
-    if (auto* builtIn = dynamic_cast<BuiltInProcessor*> (instance.get()))
-        return builtIn->restoreState (componentState);
-    return Vst3State::restore (*instance, componentState);
+    return guardedPluginCall ("restoreState", false, [&]
+    {
+        if (auto* builtIn = dynamic_cast<BuiltInProcessor*> (instance.get()))
+            return builtIn->restoreState (componentState);
+        return Vst3State::restore (*instance, componentState);
+    });
 }
 
 // EnginePlayHead -----------------------------------------------------------------
@@ -223,6 +239,12 @@ juce::String PluginHost::stateFormat (const TrackPluginDescriptor& d)
 
 std::shared_ptr<PluginSlot> PluginHost::create (const TrackPluginDescriptor& d, const juce::MemoryBlock* state,
                                                 double sampleRate, juce::String& error)
+{
+    return guardedPluginCall ("loading", std::shared_ptr<PluginSlot>(), [&] { return makeSlot (d, state, sampleRate, error); }, &error);
+}
+
+std::shared_ptr<PluginSlot> PluginHost::makeSlot (const TrackPluginDescriptor& d, const juce::MemoryBlock* state,
+                                                  double sampleRate, juce::String& error)
 {
     if (const auto* effect = BuiltIn::find (d))
     {
@@ -268,7 +290,11 @@ std::shared_ptr<PluginSlot> PluginHost::create (const TrackPluginDescriptor& d, 
     slot->setEnabled (d.enabled);
     if (state != nullptr && state->getSize() > 0 && ! slot->restoreState (*state))
         juce::Logger::writeToLog ("Plug-in " + d.name + ": the saved settings could not be restored");
-    slot->prepare (sampleRate);
+    if (! slot->prepare (sampleRate))
+    {
+        error = "could not be prepared";
+        return nullptr;
+    }
     return slot;
 }
 
@@ -295,6 +321,13 @@ juce::String PluginHost::instrumentStateFormat (const TrackPluginDescriptor& d)
 
 std::shared_ptr<InstrumentSlot> PluginHost::createInstrument (const TrackPluginDescriptor& d, const juce::MemoryBlock* state,
                                                               double sampleRate, juce::String& error)
+{
+    return guardedPluginCall ("loading", std::shared_ptr<InstrumentSlot>(),
+                              [&] { return makeInstrumentSlot (d, state, sampleRate, error); }, &error);
+}
+
+std::shared_ptr<InstrumentSlot> PluginHost::makeInstrumentSlot (const TrackPluginDescriptor& d, const juce::MemoryBlock* state,
+                                                                double sampleRate, juce::String& error)
 {
     const auto bundle = pluginCatalog.locate (d);
     if (bundle == juce::File())
@@ -349,7 +382,11 @@ std::shared_ptr<InstrumentSlot> PluginHost::createInstrument (const TrackPluginD
     auto slot = std::make_shared<InstrumentSlot> (d.id, std::move (instance), instrumentStateFormat (d));
     if (state != nullptr && state->getSize() > 0 && ! slot->restoreState (*state))
         juce::Logger::writeToLog ("Instrument " + d.name + ": the saved settings could not be restored");
-    slot->prepare (sampleRate);
+    if (! slot->prepare (sampleRate))
+    {
+        error = "could not be prepared";
+        return nullptr;
+    }
     return slot;
 }
 } // namespace mydaw

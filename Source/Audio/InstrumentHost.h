@@ -48,8 +48,9 @@ public:
 
     // Message thread ------------------------------------------------------------
 
-    /** While the audio thread does not use the slot (or it is suspended). */
-    void prepare (double sampleRate);
+    /** While the audio thread does not use the slot (or it is suspended).
+        False when the plug-in throws: silent until it is prepared again. */
+    bool prepare (double sampleRate);
     double preparedRate() const { return rate.load(); }
     /** As PluginSlot::setOffline. */
     void setOffline (bool offline);
@@ -101,6 +102,7 @@ private:
     const juce::String format;
     std::optional<juce::String> trackName;
     std::atomic<double> rate { 0.0 };
+    double wantedRate = 0.0;   // of the last prepare, also when it failed
     std::atomic<int> latencyFrames { 0 };
 
     // The audio thread stays away while the message thread changes the layout.

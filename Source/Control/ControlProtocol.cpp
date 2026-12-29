@@ -131,7 +131,8 @@ juce::var Params::raw (const juce::String& key) const
 
 bool Params::isNumber (const juce::var& value)
 {
-    return ! value.isBool() && (value.isInt() || value.isInt64() || value.isDouble());
+    // JSON's 1e999 reads as infinity: not a number for any command.
+    return ! value.isBool() && (value.isInt() || value.isInt64() || value.isDouble()) && std::isfinite ((double) value);
 }
 
 std::optional<double> Params::numberFromString (const juce::String& text)

@@ -153,6 +153,37 @@ int main (int argc, char* argv[])
             fail ("(brackets in a string)", "taken for nesting");
     }
 
+    {
+        // Values no project has: read into the limits, saved, and read again.
+        using namespace mydaw;
+        auto extreme = ProjectDocument::makeDefault();
+        for (const double value : { 1e300, -1e300, 2e8 })
+        {
+            const double limit = value > 0 ? 1e8 : 0.0;
+            extreme.punchRange.startBeat = extreme.punchRange.endBeat = value;
+            extreme.songRange.startBeat = 4.0;
+            extreme.songRange.endBeat = value;
+            VolumeAutomationPoint point;
+            point.id = juce::Uuid().toDashedString().toUpperCase();
+            point.time = value;
+            extreme.masterVolumeAutomation = { point };
+            ChordEvent chord;
+            chord.id = point.id;
+            chord.name = "C";
+            chord.startBeat = 8.0;
+            chord.lengthBeats = std::abs (value);
+            extreme.chordTrack = ChordTrackDocument { { chord } };
+            juce::StringArray errors;
+            const auto read = ProjectDocument::fromJSON (extreme.toJSON(), errors);
+            if (! read || read->punchRange.startBeat != limit || read->punchRange.endBeat != limit
+                || read->songRange.startBeat != 4.0 || read->songRange.endBeat != limit
+                || read->masterVolumeAutomation.size() != 1 || read->masterVolumeAutomation.front().time != limit
+                || ! read->chordTrack || read->chordTrack->chords.size() != 1 || read->chordTrack->chords.front().lengthBeats != 1e8
+                || ! ProjectDocument::fromJSON (read->toJSON(), errors))
+                fail ("(extreme values)", "not kept within the limits: " + juce::String (value));
+        }
+    }
+
     failures += runMixingTests();
     failures += runPluginTests();
     failures += runMIDITests();

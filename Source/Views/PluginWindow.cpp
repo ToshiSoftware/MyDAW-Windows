@@ -4,6 +4,7 @@
 #include "PluginWindow.h"
 #include "../Audio/AudioEngine.h"
 #include "../Audio/InstrumentHost.h"
+#include "../Audio/PluginGuard.h"
 #include "../BuiltIn/BuiltInProcessor.h"
 #include "../Platform/ProcessUtils.h"
 
@@ -18,8 +19,9 @@ public:
           slot (std::move (loaded.owner)), hidden (std::move (onHide))
     {
         auto& plugin = *loaded.plugin;
-        if (! genericOnly && plugin.hasEditor())
-            editor.reset (plugin.createEditor());
+        if (! genericOnly)
+            editor.reset (guardedPluginCall ("createEditor", (juce::AudioProcessorEditor*) nullptr,
+                                             [&] { return plugin.hasEditor() ? plugin.createEditor() : nullptr; }));
         isGeneric = editor == nullptr;
         if (isGeneric)
         {

@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 #include "TrackRenderer.h"
+#include "../Models/Localization.h"
 #include "../Models/ProjectState.h"
 
 #include <algorithm>
@@ -231,6 +232,13 @@ const TrackPlaybackPlan::Clip* TrackPlaybackPlan::untouchedClip (double start, d
     return found;
 }
 
+bool TrackPlaybackPlan::fitsOneFile (juce::int64 frames, int channels)
+{
+    // 32-bit samples; the rest of the 4 GB is for the header.
+    constexpr juce::int64 maximumBytes = 0xffffffffLL - 65536;
+    return frames <= maximumBytes / ((juce::int64) channels * 4);
+}
+
 juce::Result TrackPlaybackPlan::write (double start, double end, double rate, const juce::File& destination) const
 {
     // Opened beforehand: playback skips a file it cannot read, but here that
@@ -250,11 +258,18 @@ juce::Result TrackPlaybackPlan::write (double start, double end, double rate, co
         readers[key] = std::move (reader);
     }
 
+    const int channels = isMono ? 1 : 2;
+    auto position = framesFor (start, rate);
+    // One frame more than the range, so that rounding never leaves the file
+    // shorter than the clip that uses it.
+    const auto last = framesFor (end, rate) + 1;
+    if (! fitsOneFile (last - position, channels))
+        return juce::Result::fail (tr ("The range is too long for one audio file (4 GB)."));
+
     destination.deleteFile();
     std::unique_ptr<juce::OutputStream> stream (destination.createOutputStream());
     if (stream == nullptr)
         return juce::Result::fail (destination.getFullPathName());
-    const int channels = isMono ? 1 : 2;
     auto writer = juce::WavAudioFormat().createWriterFor (stream, juce::AudioFormatWriterOptions()
                                                                       .withSampleRate (rate)
                                                                       .withNumChannels (channels)
@@ -265,10 +280,6 @@ juce::Result TrackPlaybackPlan::write (double start, double end, double rate, co
 
     constexpr int blockFrames = TrackRenderer::blockFrames;
     juce::AudioBuffer<float> mixed (2, blockFrames), scratch (2, blockFrames);
-    auto position = framesFor (start, rate);
-    // One frame more than the range, so that rounding never leaves the file
-    // shorter than the clip that uses it.
-    const auto last = framesFor (end, rate) + 1;
     while (position < last)
     {
         const auto count = (int) std::min<juce::int64> (blockFrames, last - position);

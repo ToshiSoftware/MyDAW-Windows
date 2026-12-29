@@ -38,8 +38,14 @@ static std::optional<juce::int64> wholeNumber (const juce::String& text)
     const auto trimmed = text.trim();
     if (trimmed.isEmpty() || ! trimmed.containsOnly ("0123456789-+") || ! trimmed.containsAnyOf ("0123456789"))
         return std::nullopt;
+    if (trimmed.length() > 18)   // more digits would overflow
+        return std::nullopt;
     return trimmed.getLargeIntValue();
 }
+
+/** The last bar a position can name (maximumBar in the Swift source): far
+    beyond ProjectFileLimits::maximumSeconds, and its ticks fit in 64 bits. */
+constexpr juce::int64 maximumBar = 1000000000;
 
 double ticksOfBBT (const juce::String& text, const ProjectState& state, const juce::String& field)
 {
@@ -48,7 +54,7 @@ double ticksOfBBT (const juce::String& text, const ProjectState& state, const ju
     for (auto& part : parts)
         part = part.trim();
     const auto bar = parts.isEmpty() ? std::nullopt : wholeNumber (parts[0]);
-    if (parts.size() < 1 || parts.size() > 3 || ! bar || *bar < 1)
+    if (parts.size() < 1 || parts.size() > 3 || ! bar || *bar < 1 || *bar > maximumBar)
         throw ControlError::invalid (field, "a position like \"5:1:0\" (bar:beat:tick, bar and beat from 1)");
     const auto m = meter (state);
     const auto beat = parts.size() > 1 ? wholeNumber (parts[1]) : std::optional<juce::int64> (1);
@@ -101,6 +107,8 @@ double secondsFrom (const juce::var& value, const ProjectState& state, const juc
     }
     if (! std::isfinite (seconds) || seconds < 0)
         throw ControlError::invalid (field, "a position at or after the start");
+    if (seconds > ProjectFileLimits::maximumSeconds)
+        throw ControlError::invalid (field, "a position within the project's length limit");
     return seconds;
 }
 

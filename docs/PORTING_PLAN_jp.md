@@ -330,4 +330,7 @@ Mac 版の V4.2（コードトラック、ルーラーの拍の番号、外部�
   - 録音中は保存しない（終了と再起動では `stopRecordingAndSave`）。再生・録音中と最適化中は、別のプロジェクトを開かない（`canOpenProject`）。
   - `juce::Thread` は例外を黙って捨てるので、終わりを知らせるスレッドは自分で受け止める。
   - 終了処理の最後にプロセスをすぐ終える（`ProcessUtils::exitNow`。Mac 版の `_exit(0)` と同じ理由）。
+  - 極端な値（2026-12-29、Mac 版の総点検から）: 位置は `Units::secondsFrom` で `ProjectFileLimits::maximumSeconds`（1e8 秒）まで。目盛りの番号が `int` に入らないと描画が終わらないため、`setCurrentTime` と `setTimelineScrollTime` でも収める。プロジェクトを開くときは、拍を 1e8、入力チャンネルを 1023 までにする。`Params::isNumber` は無限大を数値として扱わない。
+  - `TrackPlaybackPlan::write` は、4 GB に収まらない範囲をファイルを作る前に断る（`fitsOneFile`）。
+  - メインスレッドからプラグインを呼ぶところは `guardedPluginCall`（`Audio/PluginGuard.h`）で包み、C++ の例外を受け止める。`InstrumentSlot` は失敗しても必ず `resume` する。`prepare` に失敗したプラグインは、次に準備できるまで処理しない。`processBlock` とアクセス違反は対象外。
   - 残り: 異常終了の記録と復旧用の自動保存（仕様は未定）。Mac 版の録音の最適化も、保存の失敗を見ずに元のファイルを移す。

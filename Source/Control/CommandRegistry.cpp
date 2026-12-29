@@ -186,6 +186,14 @@ std::optional<juce::String> CommandRegistry::respond (const juce::String& line, 
             return std::nullopt;
         return reply (id, "error", error.toVar());
     }
+    catch (...)   // a plug-in can throw anything
+    {
+        ControlError error (ControlError::Reason::internalError, "An unknown exception.");
+        log (method, false, error.message);
+        if (isNotification)
+            return std::nullopt;
+        return reply (id, "error", error.toVar());
+    }
 }
 
 juce::var CommandRegistry::run (const juce::String& method, const juce::var& paramValues, ProjectState& state)
@@ -393,6 +401,11 @@ void registerBatchCommand (CommandRegistry& registry)
                             catch (const std::exception& exception)
                             {
                                 failure.emplace (index, ControlError (ControlError::Reason::internalError, exception.what()));
+                                break;
+                            }
+                            catch (...)
+                            {
+                                failure.emplace (index, ControlError (ControlError::Reason::internalError, "An unknown exception."));
                                 break;
                             }
                         }

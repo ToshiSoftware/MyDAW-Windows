@@ -242,6 +242,7 @@ target_sources(MyDAW PRIVATE
     Source/Audio/PluginCatalog.cpp
     Source/Audio/PluginCatalog.h
     Source/Audio/PluginHost.cpp
+    Source/Audio/PluginGuard.h
     Source/Audio/PluginHost.h
     Source/Audio/RealtimeSwap.h
     Source/Audio/SoundLoading.h

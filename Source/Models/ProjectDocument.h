@@ -30,6 +30,9 @@ namespace ProjectFileLimits
 {
     constexpr double maximumSeconds = 1e8;   // about three years
     double seconds (double value);
+    constexpr double maximumBeats = 1e8;
+    double beats (double value);
+    constexpr juce::int64 maximumInputChannel = 1023;
     std::optional<double> sampleRate (std::optional<double> value);
 }
 
