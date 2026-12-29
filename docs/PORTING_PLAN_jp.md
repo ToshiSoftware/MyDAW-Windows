@@ -333,4 +333,22 @@ Mac 版の V4.2（コードトラック、ルーラーの拍の番号、外部�
   - 極端な値（2026-12-29、Mac 版の総点検から）: 位置は `Units::secondsFrom` で `ProjectFileLimits::maximumSeconds`（1e8 秒）まで。目盛りの番号が `int` に入らないと描画が終わらないため、`setCurrentTime` と `setTimelineScrollTime` でも収める。プロジェクトを開くときは、拍を 1e8、入力チャンネルを 1023 までにする。`Params::isNumber` は無限大を数値として扱わない。
   - `TrackPlaybackPlan::write` は、4 GB に収まらない範囲をファイルを作る前に断る（`fitsOneFile`）。
   - メインスレッドからプラグインを呼ぶところは `guardedPluginCall`（`Audio/PluginGuard.h`）で包み、C++ の例外を受け止める。`InstrumentSlot` は失敗しても必ず `resume` する。`prepare` に失敗したプラグインは、次に準備できるまで処理しない。`processBlock` とアクセス違反は対象外。
-  - 残り: 異常終了の記録と復旧用の自動保存（仕様は未定）。Mac 版の録音の最適化も、保存の失敗を見ずに元のファイルを移す。
+  - 異常終了の記録と自動保存は 5.5 で追加した（§21）。
+  - 残り: Mac 版の録音の最適化も、保存の失敗を見ずに元のファイルを移す。
+
+## 21. 5.5 で決めたこと（2026-12-29、Mac 版 Update1・Update2 for V5.5 の移植）
+
+仕様は Mac 版の `docs/AUTOSAVE_PLAN_jp.md`。Mac の上で実装し、PC でビルドと確認をした。結果と残りの確認は `docs/HANDOVER_2026-12-29_V5.5_jp.md`。
+
+- **同じにしたもの**: `autosave` フォルダ、ファイル名、`autosaveOf`（自動保存だけが持つ。形式の版は 8 のまま）、間隔と個数の範囲、保存しない条件、報告の選択肢と標準の決め方。Mac 版の自動保存を Windows 版で開くことも、その逆もできる。
+- **保存する内容**: 手動保存と自動保存は `ProjectState::makeProjectDocument` を共用する。変更の有無は `ProjectDocument::contentJSON`（表示の項目を除いた JSON）で比べる。
+- **保存する時期**: `AutosaveController` が 1 秒ごとに調べる。再生と録音の停止では、録音したクリップが入ってから調べる。モーダルの画面（確認、設定、メニュー）が出ている間は待つ。
+- **異常終了の印**: `%APPDATA%\MyDAW\Sessions\<プロセス ID>.json`。Windows はプロセス ID を使い回すので、プロセスの開始時刻も比べる。消すのは `shutdown` の先頭と、再起動を始めたとき。
+- **PC のシャットダウン**: 終了の確認に答えないまま Windows が MyDAW を終わらせると、異常終了として扱う（保存するかどうかが決まっていないため）。
+- **報告の画面**: `AlertWindow` を使う。JUCE は、モーダルの画面が出ている間、ほかのウインドウの「閉じる」を無視するので、`canModalEventBeSentToComponent` でメインウインドウの「閉じる」だけを通す。答えずに終了すると、次の起動でもう一度出る。答えるまでは、プロジェクトを作ることも開くこともできない。
+- **クラッシュレポート**: Windows エラー報告（`Microsoft\Windows\WER` の `ReportArchive` と `ReportQueue`）と `CrashDumps` から、名前に `MyDAW.exe` を含む、その回に開いたあとのものを探す。
+- **ファイル名の文字**: Mac から来る名前は分解形（NFD）のことがあるので、比べる前に `UnicodeText::precomposed` で合成形（NFC）にする。JUCE の `convertToPrecomposedUnicode` は Mac 専用で、Windows では `NormalizeString` を使う。
+- **移植しないもの**: 異常終了のあとに機器の設定を元に戻す処理。Windows 版は Windows の既定の機器を変えない。`--recover` も不要（サンプルレートの変更で再起動しないため）。
+- **設定にない入力**: `TrackDocument::hasInput`。録音は `RecordingStart::missingInputs` で断り、外部操作には同じ文をエラーで返す。`project.get_state` は `inputMissing` を付ける。インプットモニターは無音にする（以前は入力 1 が鳴った）。
+- **入力の名前**（Windows 版だけ）: 入力のメニューに ASIO ドライバーの名前を付ける（`ProjectState::inputOptions`）。ドライバーは、端子のない仮想の入力（PC の音のループバック）も入力として数える。実際に録音できるので、選べるままにした。
+- **入力メーター**: もとから 64 チャンネルまで動く（Mac 版の 8 チャンネルの制限はなかった）。開くチャンネル数に合わせて 256 にした。

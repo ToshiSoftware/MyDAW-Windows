@@ -104,9 +104,9 @@ public:
         if (audio->startupError().isNotEmpty())
             mydaw::ProjectState::presentError (mydaw::trFormat ("The audio settings could not be applied: %@", { audio->startupError() }));
 
-        const auto file = projectFileIn (parseCommandLine (commandLine));
-        if (file != juce::File())
-            projectState->loadProject (file);
+        // After an abnormal end its report comes first, then this file.
+        const auto arguments = parseCommandLine (commandLine);
+        projectState->reportAbnormalEndOrOpen (projectFileIn (arguments), arguments.contains ("--wait-for-pid"));
 
         mydaw::UpdateChecker::checkAtLaunchIfDue (mainWindow->getContentComponent());
     }
@@ -115,6 +115,10 @@ public:
     {
         if (scanChild)
             return;
+        // First: the user has decided about saving, so a plug-in that crashes
+        // while it is released is nothing to report at the next launch.
+        if (projectState != nullptr)
+            projectState->endSession();
         // No more commands and no Claude Code, then the views, then the rest.
         if (controlCenter != nullptr)
             controlCenter->shutdown();

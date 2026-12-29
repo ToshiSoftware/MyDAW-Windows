@@ -213,7 +213,8 @@ public:
     void start (const ProjectDocument& doc, const StartOptions& options);
 
     /** Why the last start() did not record (nothing plays then). */
-    enum class RecordingStart { ok, noInput, cannotCreateFile };
+    /** missingInputs: armed tracks are set to inputs the device does not have. */
+    enum class RecordingStart { ok, noInput, cannotCreateFile, missingInputs };
     RecordingStart recordingStart() const { return recordingStartResult; }
 
     /** Stops; with atSongEnd the playhead is left on the song end flag and takes are cut there. */
@@ -300,6 +301,8 @@ public:
 
     double sampleRate() const { return rate.load(); }
     int inputChannelCount() const { return inputChannels.load(); }
+    /** Whether the device in use has the input channels track is set to. */
+    bool hasInput (const TrackDocument& track) const { return track.hasInput (inputChannels.load()); }
     /** Input + output latency of the device, plus the manual compensation, in seconds (±5 s). */
     double recordingPlacementCompensation() const;
 
@@ -584,7 +587,7 @@ private:
     std::atomic<int> beatsPerBar { 4 }, beatUnit { 4 };
     std::atomic<float> masterVolume { 1.0f };
     std::atomic<float> masterPeakLeft { 0.0f }, masterPeakRight { 0.0f };
-    std::array<std::atomic<float>, 64> inputPeaks;
+    std::array<std::atomic<float>, 256> inputPeaks;   // as many as AudioDeviceService opens
     fx::TunerKernel tuner;
     std::atomic<bool> tunerActive { false }, tunerReady { false };
     std::atomic<int> tunerChannel { 0 };

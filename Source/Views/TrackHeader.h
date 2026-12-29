@@ -65,6 +65,9 @@ private:
     juce::Rectangle<int> colourBarArea() const { return { 0, 0, 12, getHeight() - 4 }; }
 
     const TrackDocument* track() const;
+    /** Under the face of a button that keeps its colour on an armed track,
+        whose header is red (red on the input button means a missing input). */
+    void paintUntintedBase (juce::Graphics& g, juce::Rectangle<float> r) const;
     bool showsControls() const;
     bool isResizeHandle (juce::Point<int> p) const { return p.y >= getHeight() - 4; }
     void showModeMenu();

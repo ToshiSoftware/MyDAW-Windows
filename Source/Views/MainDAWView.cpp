@@ -657,6 +657,7 @@ void MainDAWView::relaunch()
                                               { exe.getFullPathName() }));
         return;
     }
+    projectState.endSession();
     juce::JUCEApplication::getInstance()->quit();
 }
 } // namespace mydaw

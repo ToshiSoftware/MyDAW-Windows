@@ -5,6 +5,7 @@
 #include "Theme.h"
 #include "../Chat/ChatCenter.h"
 #include "../Control/ControlCenter.h"
+#include "../Models/AutosaveController.h"
 #include "../Models/Localization.h"
 #include "../Models/Resources.h"
 
@@ -12,8 +13,8 @@ namespace mydaw
 {
 namespace
 {
-// Two columns: environment, audio and compensation on the left; other and
-// external control on the right (one column was taller than many screens).
+// Two columns: environment, audio and compensation on the left; autosave,
+// other and external control on the right (one column was taller than many screens).
 constexpr int margin = 24;
 constexpr int columnWidth = 452;
 constexpr int columnGap = 40;
@@ -110,6 +111,12 @@ SettingsDialog::SettingsDialog (AudioDeviceService& audioService, ProjectState& 
 
     setUpNumberEditor (rollbackEditor, juce::String (projectState.recordRollbackBars()), "0123456789");
     addAndMakeVisible (rollbackEditor);
+
+    // Autosave
+    setUpNumberEditor (autosaveIntervalEditor, juce::String (AutosaveSettings::intervalMinutes()), "0123456789");
+    setUpNumberEditor (autosaveFilesEditor, juce::String (AutosaveSettings::fileCount()), "0123456789");
+    addAndMakeVisible (autosaveIntervalEditor);
+    addAndMakeVisible (autosaveFilesEditor);
 
     // External control (AI)
     auto toggle = [this] (juce::ToggleButton& button, const juce::String& text, bool on)
@@ -350,6 +357,22 @@ void SettingsDialog::resized()
     // Right column -----------------------------------------------------------------------
     y = columnTop;
     left = margin + columnWidth + columnGap;
+    header (tr ("Autosave"));
+    {
+        // Both on one line, as on the Mac.
+        const int half = fullWidth / 2;
+        const int captionWidth = 84;
+        caption (tr ("Interval"), { left, y, captionWidth, rowHeight });
+        autosaveIntervalEditor.setBounds (left + captionWidth, y, 40, rowHeight);
+        caption (tr ("min (1–60)"), { left + captionWidth + 46, y, half - captionWidth - 46, rowHeight });
+        caption (tr ("Files kept"), { left + half + 8, y, captionWidth, rowHeight });
+        autosaveFilesEditor.setBounds (left + half + 8 + captionWidth, y, 40, rowHeight);
+        caption (tr ("(5–99)"), { left + half + captionWidth + 54, y, half - captionWidth - 54, rowHeight });
+        y += rowHeight + 6;
+    }
+    note (tr ("Saves the project file to the autosave folder in the project folder. During playback and recording, it waits until they stop."));
+    divider();
+
     header (tr ("Other"));
     clickVolumeValue.setBounds (left + labelWidth + 160, y, 50, rowHeight);
     field (tr ("Click volume"), clickVolume, 150);
@@ -452,6 +475,11 @@ void SettingsDialog::apply()
     doc.metronomeVolume = clickVolume.getValue();
     if (rollbackEditor.getText().trim().isNotEmpty())
         projectState.setRecordRollbackBars (rollbackEditor.getText().getIntValue());
+    // Out-of-range numbers go to the nearest limit; an empty field is ignored.
+    if (autosaveIntervalEditor.getText().trim().isNotEmpty())
+        AutosaveSettings::setIntervalMinutes (autosaveIntervalEditor.getText().getIntValue());
+    if (autosaveFilesEditor.getText().trim().isNotEmpty())
+        AutosaveSettings::setFileCount (autosaveFilesEditor.getText().getIntValue());
     projectState.syncEngine();
 
     if (auto* control = control::ControlCenter::instance())

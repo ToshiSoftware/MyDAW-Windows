@@ -471,7 +471,6 @@ void AudioEngine::updateVolumeAutomation (const ProjectDocument& doc)
 void AudioEngine::updateMixerLevels (const ProjectDocument& doc)
 {
     const auto audible = Audibility::of (doc);
-    const int inputs = inputChannels.load();
     std::set<juce::String> armed;
     for (const auto& track : doc.tracks)
     {
@@ -480,9 +479,6 @@ void AudioEngine::updateMixerLevels (const ProjectDocument& doc)
             continue;
         auto& c = *it->second;
         const bool isMono = track.channelMode == "Mono";
-        int first = (int) track.inputChannelIndex;
-        if (first < 0 || first >= std::max (1, inputs))
-            first = 0;
         c.volume.store (track.volume);
         c.pan.store (juce::jlimit (-1.0f, 1.0f, track.pan));
         c.audible.store (audible.tracks.count (track.id) != 0);
@@ -496,7 +492,7 @@ void AudioEngine::updateMixerLevels (const ProjectDocument& doc)
                 slot->second->level.store (send.enabled ? std::max (0.0f, send.level) : 0.0f);
         c.mono.store (isMono);
         c.monitor.store (track.isInputMonitoring && track.isRecordArmed && track.kind == "audio");
-        c.inputOffset.store (first);
+        c.inputOffset.store ((int) std::max ((juce::int64) 0, track.inputChannelIndex));
         c.inputStereo.store (! isMono);
     }
 
@@ -1537,6 +1533,10 @@ std::unique_ptr<AudioEngine::RecordSession> AudioEngine::createSession (const Pr
     };
     if (inputs <= 0)
         return fail (RecordingStart::noInput);
+    // A project made with a larger interface keeps its inputs. Recording
+    // another input in their place would go unnoticed.
+    if (std::any_of (armed.begin(), armed.end(), [inputs] (const TrackDocument* t) { return ! t->hasInput (inputs); }))
+        return fail (RecordingStart::missingInputs);
     if (! folder.createDirectory())
         return fail (RecordingStart::cannotCreateFile);
 
@@ -1548,9 +1548,7 @@ std::unique_ptr<AudioEngine::RecordSession> AudioEngine::createSession (const Pr
         // The armed take of a track in take mode, else the track itself.
         const auto* armedTake = Takes::armedTake (doc, track->id);
         take->file = RecordingFileName::nextFileForTrack (folder, Takes::recordingName (doc, armedTake != nullptr ? *armedTake : *track));
-        int first = (int) track->inputChannelIndex;
-        if (first < 0 || first >= inputs)
-            first = 0;
+        const int first = (int) track->inputChannelIndex;
         take->firstChannel = first;
         take->secondChannel = first + 1 < inputs ? first + 1 : first;
         take->numChannels = track->channelMode == "Mono" ? 1 : 2;
@@ -1937,12 +1935,11 @@ void AudioEngine::renderChunk (const float* const* inputs, int numInputs, int in
             juce::FloatVectorOperations::add (tr, inputBuffers.getReadPointer ((int) index * 2 + 1), frames);
         }
 
-        // Input monitoring enters before the fader; a mono input feeds both sides.
-        if (c.monitor.load (std::memory_order_relaxed) && numInputs > 0)
+        // Input monitoring enters before the fader; a mono input feeds both
+        // sides. An input the device does not have is silent.
+        if (const int a = c.inputOffset.load (std::memory_order_relaxed);
+            c.monitor.load (std::memory_order_relaxed) && a < numInputs)
         {
-            int a = c.inputOffset.load (std::memory_order_relaxed);
-            if (a >= numInputs)
-                a = 0;
             const int b = c.inputStereo.load (std::memory_order_relaxed) && a + 1 < numInputs ? a + 1 : a;
             if (inputs[a] != nullptr)
                 juce::FloatVectorOperations::add (tl, inputs[a] + inputOffset, frames);

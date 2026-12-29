@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.22)
 
-project(MyDAW VERSION 5.4 LANGUAGES C CXX)
+project(MyDAW VERSION 5.5 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -101,6 +101,12 @@ set(MYDAW_MODEL_SOURCES
     Source/Models/Json.h
     Source/Models/SafeFile.cpp
     Source/Models/SafeFile.h
+    Source/Models/AutosaveFiles.cpp
+    Source/Models/AutosaveFiles.h
+    Source/Models/SessionRecord.cpp
+    Source/Models/SessionRecord.h
+    Source/Platform/UnicodeText.cpp
+    Source/Platform/UnicodeText.h
     Source/Models/ProjectDocument.cpp
     Source/Models/ProjectDocument.h
     Source/Models/ClipLayering.cpp
@@ -250,6 +256,8 @@ target_sources(MyDAW PRIVATE
     Source/Audio/TrackRenderer.h
     Source/Models/AppSettings.cpp
     Source/Models/AppSettings.h
+    Source/Models/AutosaveController.cpp
+    Source/Models/AutosaveController.h
     Source/Models/Localization.cpp
     Source/Models/Localization.h
     Source/Models/ProjectState.cpp
@@ -263,6 +271,7 @@ target_sources(MyDAW PRIVATE
     Source/Models/ProjectStateMIDI.cpp
     Source/Models/ProjectStateMixer.cpp
     Source/Models/ProjectStatePlugins.cpp
+    Source/Models/ProjectStateRecovery.cpp
     Source/Models/ProjectStateRouting.cpp
     Source/Models/ProjectStateRows.cpp
     Source/Models/ProjectStateTakes.cpp
@@ -412,7 +421,7 @@ target_link_libraries(MyDAW
 # ---------------------------------------------------------------------------
 juce_add_console_app(MyDAWTests PRODUCT_NAME "MyDAWTests")
 target_sources(MyDAWTests PRIVATE ${MYDAW_MODEL_SOURCES} ${MYDAW_DSP_SOURCES}
-    tests/ProjectDocumentRoundTrip.cpp tests/MixingTests.cpp tests/PluginTests.cpp tests/BuiltInTests.cpp tests/MIDITests.cpp tests/ExportTests.cpp tests/LayeringTests.cpp tests/TakeTests.cpp tests/FolderGroupTests.cpp
+    tests/ProjectDocumentRoundTrip.cpp tests/MixingTests.cpp tests/PluginTests.cpp tests/BuiltInTests.cpp tests/MIDITests.cpp tests/ExportTests.cpp tests/LayeringTests.cpp tests/TakeTests.cpp tests/FolderGroupTests.cpp tests/RecoveryTests.cpp Source/Platform/ProcessUtils.cpp
     tests/ChannelMeterTests.cpp Source/Audio/ChannelMeterAnalyzer.cpp)
 target_compile_definitions(MyDAWTests PRIVATE
     JUCE_WEB_BROWSER=0

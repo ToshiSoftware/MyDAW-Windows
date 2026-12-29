@@ -18,6 +18,7 @@
 #include "MIDIRecording.h"
 #include "ProjectDocument.h"
 #include "RecentProjects.h"
+#include "SessionRecord.h"
 
 #include <juce_gui_basics/juce_gui_basics.h>
 
@@ -28,6 +29,7 @@
 namespace mydaw
 {
 class AudioDeviceService;
+class AutosaveController;
 class AudioEngine;
 class PianoRollController;
 class PluginCatalog;
@@ -69,8 +71,10 @@ public:
         command line). An open project is offered for saving first. */
     void openProjectFile (const juce::File& file);
 
-    /** Reads file; on failure shows why and keeps the current project. */
-    bool loadProject (const juce::File& file);
+    /** Reads file; on failure shows why and keeps the current project. With
+        autosave, opens the project `file` with the content of one of its
+        autosaves: the project file stays as it is until the user saves. */
+    bool loadProject (const juce::File& file, const std::optional<juce::File>& autosave = std::nullopt);
 
     /** False, with a message, while playing, recording or optimizing recordings. */
     bool canOpenProject() const;
@@ -96,6 +100,23 @@ public:
     /** "Project saved." for two seconds after a save (empty otherwise). */
     const juce::String& saveConfirmationMessage() const { return confirmation; }
 
+    // Autosave and recovery (ProjectStateRecovery.cpp) ---------------------------
+
+    /** The open project as a project file holds it, for saves and autosaves. */
+    ProjectDocument makeProjectDocument();
+    /** Whether an autosave may be made now: stopped, with nothing going on
+        that is changing the project or waits for an answer. */
+    bool canAutosave() const;
+    void showAutosaveFailure();
+    /** Keeps the session record saying what MyDAW is doing. */
+    void updateSessionActivity();
+    /** MyDAW quits or restarts: nothing to report at the next launch. */
+    void endSession();
+    /** Once the window is up: reports an abnormal end of the last session, or
+        else opens the project file given at launch (none: File()). A MyDAW
+        restarted by itself reports nothing. */
+    void reportAbnormalEndOrOpen (const juce::File& launchFile, bool isRestart);
+
     int recordRollbackBars() const;
     void setRecordRollbackBars (int bars);
     bool recordRollbackEnabled() const;
@@ -113,6 +134,9 @@ public:
 
     /** Space / R: starts (or stops) playback, or recording on armed tracks. */
     void toggleTransport (bool recordArmedTracks);
+    /** The input a track is set to, whether the device has it or not. */
+    static juce::String inputName (const TrackDocument& track);
+
     /** For external commands: no dialog; why recording did not start goes to error. */
     void toggleTransport (bool recordArmedTracks, juce::String& error);
     void stopTransport();
@@ -160,7 +184,8 @@ public:
     void setTrackColor (const juce::String& id, ColorDocument color);
 
     struct InputOption { int channel; juce::String name; };
-    /** "Input 1", "Input 2", … or "Input 1-2", "Input 3-4", … of the device. */
+    /** "Input 1", "Input 2", … or "Input 1-2", "Input 3-4", … of the device, with the
+        names an ASIO driver gives them ("Input 3 - Virtual in 1"). */
     std::vector<InputOption> inputOptions (bool stereo) const;
 
     // Tempo, click, punch, song flags ---------------------------------------------
@@ -655,6 +680,7 @@ public:
     std::function<bool (const juce::String& pluginID)> isPluginUIOpen;
     /** Puts the loaded plug-ins' settings into the document (before a save or a copy). */
     void capturePluginStates();
+    std::vector<PluginStateDocument> currentPluginStates() const;
 
     // Instruments and MIDI clips (ProjectStateMIDI.cpp) ---------------------------------
 
@@ -807,6 +833,26 @@ private:
     int confirmationGeneration = 0;
 
     void showSaveConfirmation();
+    /** Shows a message over the window for a moment, without stopping work. */
+    void showBriefMessage (const juce::String& message, int milliseconds);
+
+    std::unique_ptr<AutosaveController> autosave;
+    SessionLog session;
+    /** What an abnormal end left, until the user has answered the report. */
+    std::optional<SessionRecord> pendingRecovery;
+    /** A file opened meanwhile, to be opened after the answer. */
+    juce::File fileToOpenAfterRecovery;
+    juce::Component::SafePointer<juce::Component> recoveryReport;
+    /** When a project being opened counts as open (updateSessionActivity). */
+    std::optional<double> sessionSettlesAt;
+    void showRecoveryReportWhenReady();
+    void finishRecovery (const RecoveryPlan& plan, RecoveryPlan::Choice choice);
+    /** Opens a project file the user chose, asking first about an autosave. */
+    void openFile (const juce::File& file);
+    void openProjectFile (const juce::File& file, const std::optional<juce::File>& autosaveFile);
+    /** Asks whether to open an autosave of project; then runs open. */
+    void confirmOpeningAutosave (const juce::File& project, juce::Time date, std::function<void()> open);
+    void useMovedRecordings();
     juce::File panelStartDirectory() const;
     void moveProjectTo (const juce::File& newProjectFile);
     void addRecordedTakes (std::vector<RecordedTake> takes);

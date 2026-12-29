@@ -19,6 +19,20 @@ unsigned long currentProcessId()
     return GetCurrentProcessId();
 }
 
+long long runningProcessStartTime (unsigned long processId)
+{
+    const auto process = OpenProcess (PROCESS_QUERY_LIMITED_INFORMATION | SYNCHRONIZE, FALSE, processId);
+    if (process == nullptr)
+        return 0;
+    long long result = 0;
+    FILETIME created {}, exited {}, kernel {}, user {};
+    // One that has ended stays known while another program holds a handle to it.
+    if (WaitForSingleObject (process, 0) == WAIT_TIMEOUT && GetProcessTimes (process, &created, &exited, &kernel, &user))
+        result = ((long long) created.dwHighDateTime << 32) | (long long) created.dwLowDateTime;
+    CloseHandle (process);
+    return result;
+}
+
 void waitForProcessExit (unsigned long processId, unsigned long timeoutMs)
 {
     if (auto process = OpenProcess (SYNCHRONIZE, FALSE, processId))

@@ -1,8 +1,8 @@
 # MyDAW for Windows
 
-**Version 4.0** · [English README](README.md)
+**Version 5.5** · [English README](README.md)
 
-Mac 版 [MyDAW](https://github.com/ToshiSoftware/MyDAW)（v5.4）の Windows 版です。機能は Mac 版と同じです。
+Mac 版 [MyDAW](https://github.com/ToshiSoftware/MyDAW)（v5.5）の Windows 版です。機能は Mac 版と同じです。
 
 - 技術: C++20 + [JUCE](https://juce.com/) 8、CMake、Visual Studio（MSVC x64）
 - オーディオ: ASIO® と WASAPI
@@ -88,6 +88,7 @@ MP3 の書き出しに使う `libmp3lame.dll`（LAME 3.100、LGPL）は、`scrip
 
 - 起動画面（新規プロジェクト、プロジェクトを開く、最近使ったプロジェクト）
 - `.mydaw` を開く・保存する・名前を付けて保存（Mac 版と相互に読み書きできる形式）
+- 自動保存と復元: プロジェクトファイルを一定の間隔（1〜60 分）で `autosave\` フォルダーに保存（再生中と録音中は保存しない。5〜99 個を残す）。正常に終了しなかったときは、次の起動で、最後の自動保存から復元するか、最後の手動保存を開くかを選ぶ
 - メニュー（ファイル／編集／ヘルプ）、設定画面（言語、オーディオドライバー、入出力機器、サンプルレート、バッファサイズ、補正、クリック音量、ロールバック）、About（ライセンスとサードパーティの表示）
 - 再生と録音（24-bit WAV。遅延補正、パンチイン／アウト、ロールバック、メトロノーム、インプットモニター）。Space で再生／停止、R で録音、← で先頭へ
 - アレンジャー（トランスポートバー、ルーラー、トラックヘッダー、波形とフェードの表示、ズーム、トラックの高さ、ソング開始・終了フラグ）

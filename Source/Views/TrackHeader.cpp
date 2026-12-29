@@ -18,6 +18,8 @@ constexpr int colourBarWidth = 6;
 constexpr int buttonSize = 22, buttonRowHeight = 20;
 
 bool blinkLit() { return (juce::Time::currentTimeMillis() / 500) % 2 == 0; }
+
+juce::Colour unarmedBackground (bool selected) { return selected ? rgb (0.18, 0.20, 0.24) : rgb (0.13, 0.14, 0.16); }
 } // namespace
 
 void TrackHeader::paintToggleFace (juce::Graphics& g, juce::Rectangle<float> r, const juce::String& title, bool isOn, bool heldByFolder,
@@ -39,6 +41,15 @@ void TrackHeader::paintRecordFace (juce::Graphics& g, juce::Rectangle<float> r, 
     centredText (g, "R", r, armed ? juce::Colours::white : red.withAlpha (0.7f), font (11.0f, true));
 }
 
+void TrackHeader::paintUntintedBase (juce::Graphics& g, juce::Rectangle<float> r) const
+{
+    if (auto* t = track(); t != nullptr && t->isRecordArmed && t->kind == "audio")
+    {
+        g.setColour (unarmedBackground (projectState.document().selectedTrackId == id));
+        g.fillRoundedRectangle (r, 3.0f);
+    }
+}
+
 TrackHeader::TrackHeader (ProjectState& state, const juce::String& trackID) : projectState (state), id (trackID)
 {
     modeButton.drawFace = [this] (juce::Graphics& g, juce::Rectangle<float> r, bool, bool)
@@ -47,6 +58,7 @@ TrackHeader::TrackHeader (ProjectState& state, const juce::String& trackID) : pr
         if (t == nullptr)
             return;
         const bool locked = ! modeButton.isEnabled();
+        paintUntintedBase (g, r);
         g.setColour (white (locked ? 0.06 : 0.15));
         g.fillRoundedRectangle (r, 3.0f);
         centredText (g, t->channelMode == "Mono" ? tr ("Mono") : tr ("Stereo"), r, white (locked ? 0.35 : 0.8), font (10.0f, true));
@@ -109,6 +121,7 @@ TrackHeader::TrackHeader (ProjectState& state, const juce::String& trackID) : pr
         auto* t = track();
         if (t == nullptr)
             return;
+        paintUntintedBase (g, r);
         g.setColour (white (0.08));
         g.fillRoundedRectangle (r, 3.0f);
         if (t->kind == "instrument")
@@ -120,11 +133,18 @@ TrackHeader::TrackHeader (ProjectState& state, const juce::String& trackID) : pr
             g.drawText (instrumentLabel(), r.withTrimmedLeft (16.0f).withTrimmedRight (3.0f), juce::Justification::centredLeft, true);
             return;
         }
-        juce::String name = trFormat ("In %lld", { juce::String (t->inputChannelIndex + 1) });
-        for (const auto& o : projectState.inputOptions (t->channelMode != "Mono"))
-            if (o.channel == t->inputChannelIndex)
-                name = o.name;
-        const auto c = t->isRecordArmed ? orange : white (0.7);
+        const auto name = ProjectState::inputName (*t);
+        if (! projectState.engine().hasInput (*t))
+        {
+            // The audio device does not have this input.
+            const juce::Colour missing (0xffff594d);
+            icon (g, Icons::warning, r.withWidth (14.0f).translated (2.0f, 0.0f), missing, 9.0f);
+            g.setColour (missing);
+            g.setFont (font (9.0f, true));
+            g.drawFittedText (name, r.withTrimmedLeft (16.0f).withTrimmedRight (3.0f).toNearestInt(), juce::Justification::centredLeft, 1, 0.7f);
+            return;
+        }
+        const auto c = white (0.7);
         icon (g, Icons::microphone, r.withWidth (14.0f).translated (2.0f, 0.0f), c, 8.0f);
         g.setColour (c);
         g.setFont (font (9.0f));
@@ -170,8 +190,9 @@ TrackHeader::TrackHeader (ProjectState& state, const juce::String& trackID) : pr
         centredText (g, "TAKE", r, on ? juce::Colours::black : white (0.5), font (10.0f, true));
     };
     takeModeButton.onClick = [this] { projectState.confirmTurnOnTakeMode (id); };
-    addTakeButton.drawFace = [] (juce::Graphics& g, juce::Rectangle<float> r, bool, bool)
+    addTakeButton.drawFace = [this] (juce::Graphics& g, juce::Rectangle<float> r, bool, bool)
     {
+        paintUntintedBase (g, r);
         g.setColour (white (0.12));
         g.fillRoundedRectangle (r, 3.0f);
         icon (g, Icons::add, r, white (0.8), 8.0f);
@@ -285,7 +306,7 @@ void TrackHeader::paint (juce::Graphics& g)
 
     // An armed track (standing by to record) is tinted red.
     g.fillAll (t->isRecordArmed ? (selected ? rgb (0.30, 0.15, 0.17) : rgb (0.24, 0.11, 0.12))
-                                : (selected ? rgb (0.18, 0.20, 0.24) : rgb (0.13, 0.14, 0.16)));
+                                : unarmedBackground (selected));
     g.setColour (white (0.08));
     g.drawRect (getLocalBounds(), 1);
 

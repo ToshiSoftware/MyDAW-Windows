@@ -560,6 +560,8 @@ juce::var track (const TrackDocument& t, std::optional<int> index, ProjectState&
     {
         set (entry, "channels", t.channelMode == "Mono" ? "mono" : "stereo");
         set (entry, "input", t.inputChannelIndex + 1);
+        if (! state.engine().hasInput (t))
+            set (entry, "inputMissing", true);
         set (entry, "recordArmed", t.isRecordArmed);
         set (entry, "inputMonitor", t.isInputMonitoring);
         set (entry, "clips", (int) t.clips.size());

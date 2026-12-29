@@ -42,7 +42,7 @@ private:
     juce::Label recordingsPath;
     juce::TextButton asioPanelButton;
     juce::Image asioLogo;
-    juce::TextEditor latencyEditor, clickTimingEditor, rollbackEditor;
+    juce::TextEditor latencyEditor, clickTimingEditor, rollbackEditor, autosaveIntervalEditor, autosaveFilesEditor;
     juce::Slider clickVolume;
     juce::Label clickVolumeValue;
     juce::TextButton cancelButton, applyButton;

@@ -157,6 +157,11 @@ void ProjectState::openPluginUI (const juce::String& pluginID)
 
 void ProjectState::capturePluginStates()
 {
+    doc.pluginStates = currentPluginStates();
+}
+
+std::vector<PluginStateDocument> ProjectState::currentPluginStates() const
+{
     std::set<juce::String> inUse;
     auto note = [&inUse] (const std::vector<TrackPluginDescriptor>& list)
     {
@@ -185,6 +190,6 @@ void ProjectState::capturePluginStates()
     for (const auto& s : doc.pluginStates)
         if (inUse.count (s.pluginID) != 0 && done.insert (s.pluginID).second)
             states.push_back (s);
-    doc.pluginStates = std::move (states);
+    return states;
 }
 } // namespace mydaw

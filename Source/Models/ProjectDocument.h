@@ -165,6 +165,14 @@ struct TrackDocument
     static constexpr double defaultTrackHeight = 170.0;
     static constexpr double defaultTakeHeight = 85.0;
     double defaultHeight() const { return kind == "take" ? defaultTakeHeight : defaultTrackHeight; }
+    /** Whether an audio device with this many inputs has the one the track is
+        set to. A stereo track on input 1 of a one-channel device takes it on
+        both sides. */
+    bool hasInput (int deviceInputs) const
+    {
+        const auto last = channelMode != "Mono" && inputChannelIndex > 0 ? inputChannelIndex + 1 : inputChannelIndex;
+        return inputChannelIndex >= 0 && last < std::max (1, deviceInputs);
+    }
 
     juce::String id;
     juce::String kind = "audio";     // audio, instrument, instrumentOutput, bus, take (Takes.h)
@@ -276,6 +284,8 @@ struct ProjectDocument
     std::optional<ExportSettings> masterExportSettings;
     std::optional<juce::String> masterExportFolderPath;
     std::optional<double> sampleRate;
+    /** In an autosave only: the file name of the project it was made from. */
+    std::optional<juce::String> autosaveOf;
 
     /** What ProjectState starts with: the tracks "Audio 1" (armed) and "Audio 2". */
     static ProjectDocument makeDefault();
@@ -285,6 +295,9 @@ struct ProjectDocument
 
     juce::var toVar() const;
     juce::String toJSON() const;
+    /** Text that differs only when the project itself does, not its view:
+        playhead, scroll, zoom and selection are left out. */
+    juce::String contentJSON() const;
 };
 
 /** The track colours new tracks cycle through (ProjectState.defaultColors). */

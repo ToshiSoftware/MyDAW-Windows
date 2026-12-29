@@ -29,6 +29,8 @@ public:
     static constexpr const char* recentProjectsKey = "MyDAW.recentProjects";     // JSON
     static constexpr const char* recordRollbackBarsKey = "MyDAW.recordRollbackBars";
     static constexpr const char* recordRollbackKey = "MyDAW.recordRollback";     // bool
+    static constexpr const char* autosaveIntervalKey = "MyDAW.autosaveIntervalMinutes";   // 1-60, default 5
+    static constexpr const char* autosaveFileCountKey = "MyDAW.autosaveFileCount";        // 5-99, default 20
     static constexpr const char* snapToGridKey = "MyDAW.snapToGrid";             // bool, default true
     static constexpr const char* autoScrollKey = "MyDAW.autoScroll";             // bool, default true
     static constexpr const char* midiRecordModeKey = "MyDAW.midiRecordMode";     // "overdub" (default) / "replace"

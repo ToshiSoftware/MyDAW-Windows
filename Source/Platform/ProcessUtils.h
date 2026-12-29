@@ -11,6 +11,10 @@ namespace mydaw::ProcessUtils
 /** This process's ID. */
 unsigned long currentProcessId();
 
+/** When a process that is still running started (100 ns units since 1601), 0
+    when there is no such process or it is another user's. */
+long long runningProcessStartTime (unsigned long processId);
+
 /** Waits until the process with the given ID has exited, at most timeoutMs.
     Returns at once when there is no such process. */
 void waitForProcessExit (unsigned long processId, unsigned long timeoutMs);

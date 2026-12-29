@@ -511,6 +511,7 @@ std::optional<ProjectDocument> ProjectDocument::fromJSON (const juce::String& te
         d.masterExportSettings = readExportSettings (r.child ("masterExportSettings"), *settings);
     d.masterExportFolderPath = r.optionalString (root, "masterExportFolderPath");
     d.sampleRate = ProjectFileLimits::sampleRate (r.optionalDouble (root, "sampleRate"));
+    d.autosaveOf = r.optionalString (root, "autosaveOf");
 
     if (r.hasFailed())
         return std::nullopt;
@@ -813,12 +814,28 @@ juce::var ProjectDocument::toVar() const
     if (masterExportSettings) set (o, "masterExportSettings", exportSettingsVar (*masterExportSettings));
     if (masterExportFolderPath) set (o, "masterExportFolderPath", *masterExportFolderPath);
     if (sampleRate) set (o, "sampleRate", *sampleRate);
+    if (autosaveOf) set (o, "autosaveOf", *autosaveOf);
     return o;
 }
 
 juce::String ProjectDocument::toJSON() const
 {
     return json::write (toVar());
+}
+
+juce::String ProjectDocument::contentJSON() const
+{
+    auto content = *this;
+    content.pixelsPerSecond = 0.0;
+    content.selectedTrackId.reset();
+    content.currentTime = 0.0;
+    content.timelineScrollTime = 0.0;
+    content.waveformVerticalScale = 0.0;
+    content.trackHeightScale = 0.0;
+    content.autosaveOf.reset();
+    for (auto& track : content.tracks)
+        track.selectedClipId.reset();
+    return content.toJSON();
 }
 
 ProjectDocument ProjectDocument::makeDefault()

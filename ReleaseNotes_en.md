@@ -4,7 +4,18 @@
 
 Download: [Releases](https://github.com/ToshiSoftware/MyDAW-Windows/releases) (`MyDAW-<version>-Setup.exe`) · Mac version: [MyDAW](https://github.com/ToshiSoftware/MyDAW)
 
-## Changes in 5.4 (Latest)
+## Changes in 5.5 (Latest)
+
+Released: 2026-12-29
+
+- Added **autosave**. While a project is open, its project file is saved at a set interval in the `autosave` folder. The interval (1–60 minutes, 5 at first) and the number of files kept (5–99, 20 at first) can be changed in the settings. Nothing is saved during playback and recording; MyDAW saves after you stop. Your own project file does not change.
+- When MyDAW did not quit normally, the next launch reports it and can **restore** the project from the last autosave, or open it as you last saved it.
+- Opening a file in the `autosave` folder opens the original project as it was at that time, to go back to an earlier state.
+- When the audio device did not have the input a track was set to (a project made with a larger interface, for example), MyDAW recorded input 1 without saying so. Such an input is now shown in red with a warning mark, and recording does not start but tells you which tracks need another input. The setting is kept, so it works again with the original device. Input monitoring no longer plays input 1 in its place either.
+- The input channel menu now also shows the name the ASIO driver gives an input ("Input 3 - Virtual in 1", for example), so that virtual inputs, which record the sound of the PC, can be told from the jacks.
+- The input, Mono/Stereo and + (Add Take) buttons of a track armed for recording (R) are no longer tinted red, so the red of a missing input is easier to tell.
+
+## Changes in 5.4
 
 Released: 2026-12-28
 

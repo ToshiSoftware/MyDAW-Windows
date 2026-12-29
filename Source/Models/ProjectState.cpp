@@ -3,6 +3,7 @@
 
 #include "ProjectState.h"
 #include "AppSettings.h"
+#include "AutosaveController.h"
 #include "Localization.h"
 #include "MIDITiming.h"
 #include "PianoRollController.h"
@@ -24,6 +25,22 @@ juce::MessageBoxOptions alertOptions (const juce::String& title, const juce::Str
         .withIconType (icon)
         .withTitle (title)
         .withMessage (message);
+}
+
+/** What the ASIO driver calls an input ("Virtual in 1": the sound of the PC,
+    not a jack), empty when that says no more than its number. The names of
+    Windows Audio only count the channels. */
+juce::String driverInputName (AudioDeviceService& audio, int channel)
+{
+    auto* device = audio.manager().getCurrentAudioDevice();
+    if (device == nullptr || device->getTypeName() != "ASIO")
+        return {};
+    const auto name = device->getInputChannelNames()[channel].trim();
+    const juce::String number (channel + 1);
+    for (const auto* plain : { "Input ", "In ", "" })
+        if (name.equalsIgnoreCase (plain + number))
+            return {};
+    return name;
 }
 
 } // namespace
@@ -60,10 +77,13 @@ ProjectState::ProjectState (AudioDeviceService& audioService, RecentProjects& re
     };
     pianoRollController = std::make_unique<PianoRollController> (*this);
     syncEngine();
+    autosave = std::make_unique<AutosaveController> (*this);
 }
 
 ProjectState::~ProjectState()
 {
+    delete recoveryReport.getComponent();   // unanswered: shown again at the next launch
+    autosave.reset();
     // The engine's last stop must not reach a half-destroyed state.
     audioEngine->onTakesRecorded = nullptr;
     audioEngine->onMIDIRecordingStopped = nullptr;
@@ -119,6 +139,8 @@ juce::File ProjectState::panelStartDirectory() const
 
 void ProjectState::createNewProject()
 {
+    if (pendingRecovery.has_value())
+        return;   // the report waits for its answer
     if (audioEngine->isPlaying())
     {
         presentError (tr ("Stop playback or recording first."));
@@ -158,7 +180,9 @@ void ProjectState::createNewProject()
         self->doc.masterExportSettings.reset();
         self->doc.masterExportFolderPath.reset();
         self->projectOpen = true;
-        self->saveProject();
+        self->session.begin (chosen, SessionRecord::Activity::stopped);
+        if (self->saveProject())
+            self->autosave->projectSaved (self->makeProjectDocument(), true);
         self->syncEngine();
         self->sendChangeMessage();
     });
@@ -190,7 +214,7 @@ void ProjectState::openProjectWithChooser()
     {
         if (auto* self = weak.get())
             if (fc.getResult() != juce::File())
-                self->loadProject (fc.getResult());
+                self->openFile (fc.getResult());
     });
 }
 
@@ -208,6 +232,8 @@ void ProjectState::openRecentProject (const RecentProject& entry)
     nor while the open project's recordings are being optimized. Says why. */
 bool ProjectState::canOpenProject() const
 {
+    if (pendingRecovery.has_value())
+        return false;   // the report waits for its answer
     if (isOptimizingRecordings())
         presentError (tr ("Wait until the recordings are optimized before opening another project."));
     else if (audioEngine->isPlaying() && ! audioEngine->isExporting())
@@ -217,33 +243,31 @@ bool ProjectState::canOpenProject() const
     return false;
 }
 
-void ProjectState::openProjectFile (const juce::File& file)
+void ProjectState::openProjectFile (const juce::File& file, const std::optional<juce::File>& autosaveFile)
 {
-    if (projectOpen && file == currentProjectFile)
-        return;
     if (! canOpenProject())
         return;
     if (! projectOpen)
     {
-        loadProject (file);
+        loadProject (file, autosaveFile);
         return;
     }
-    auto options = alertOptions ("MyDAW", trFormat ("Save the current project before opening %@?", { file.getFileName() }))
+    auto options = alertOptions ("MyDAW", trFormat ("Save the current project before opening %@?", { autosaveFile.value_or (file).getFileName() }))
                        .withButton (tr ("Save"))
                        .withButton (tr ("Don't Save"))
                        .withButton (tr ("Cancel"));
-    juce::AlertWindow::showAsync (options, [weak = juce::WeakReference<ProjectState> (this), file] (int result)
+    juce::AlertWindow::showAsync (options, [weak = juce::WeakReference<ProjectState> (this), file, autosaveFile] (int result)
     {
         auto* self = weak.get();
         if (self == nullptr || result == 0)   // Cancel
             return;
         if (result == 1 && ! self->saveProject())
             return;
-        self->loadProject (file);
+        self->loadProject (file, autosaveFile);
     });
 }
 
-bool ProjectState::loadProject (const juce::File& file)
+bool ProjectState::loadProject (const juce::File& file, const std::optional<juce::File>& autosaveFile)
 {
     if (! canOpenProject())
         return false;
@@ -256,14 +280,16 @@ bool ProjectState::loadProject (const juce::File& file)
         return false;
     }
 
-    if (! file.existsAsFile())
+    // What is read: with an autosave the project file itself may even be gone.
+    const auto contentFile = autosaveFile.value_or (file);
+    if (! contentFile.existsAsFile())
     {
-        presentError (trFormat ("The project file could not be found:\n%@", { file.getFullPathName() }));
+        presentError (trFormat ("The project file could not be found:\n%@", { contentFile.getFullPathName() }));
         return false;
     }
 
     juce::StringArray errors;
-    auto loaded = ProjectDocument::fromJSON (file.loadFileAsString(), errors);
+    auto loaded = ProjectDocument::fromJSON (contentFile.loadFileAsString(), errors);
     if (! loaded)
     {
         presentError (trFormat ("Could not open project: %@", { errors.joinIntoString ("\n") }));
@@ -272,6 +298,9 @@ bool ProjectState::loadProject (const juce::File& file)
 
     cancelMasterExport();   // one started by export.mix, without a dialog
     audioEngine->stop();
+    // Before anything that a plug-in, a driver or a file could make fail.
+    session.begin (file, SessionRecord::Activity::opening, autosaveFile);
+    sessionSettlesAt.reset();
 
     // Run the project at its saved sample rate (the Mac version relaunches
     // for this; JUCE can switch the running device).
@@ -284,9 +313,12 @@ bool ProjectState::loadProject (const juce::File& file)
     }
 
     doc = std::move (*loaded);
+    doc.autosaveOf.reset();   // the open project is never an autosave itself
     Takes::prepareLoaded (doc);
     currentProjectFile = file;
     projectOpen = true;
+    if (autosaveFile.has_value())
+        useMovedRecordings();
     // The rows as the Mac version reads them (positions made consecutive).
     applyRows (rows());
     FolderGroup::validate (doc);
@@ -298,6 +330,7 @@ bool ProjectState::loadProject (const juce::File& file)
     audioEngine->releasePlugins();   // loaded anew with the project's saved settings
     syncEngine();
     recentProjects.noteOpened (file);
+    autosave->projectSaved (makeProjectDocument(), true);
     sendChangeMessage();
     return true;
 }
@@ -345,18 +378,16 @@ bool ProjectState::saveProject (juce::String& error)
         return false;
     }
 
-    if (audio.currentSampleRate() > 0.0)
-        doc.sampleRate = audio.currentSampleRate();
-    doc.currentTime = audioEngine->currentTime();
-    storeSelectionInDocument();
-    capturePluginStates();
-
-    if (! SafeFile::replaceWithText (currentProjectFile, Takes::forSaving (doc).toJSON()))
+    const auto document = makeProjectDocument();
+    doc.pluginStates = document.pluginStates;
+    if (! SafeFile::replaceWithText (currentProjectFile, document.toJSON()))
     {
         error = trFormat ("Could not save project: %@", { currentProjectFile.getFullPathName() });
         return false;
     }
     recentProjects.noteSaved (currentProjectFile);
+    autosave->projectSaved (document);
+    session.setProject (currentProjectFile);
     sendChangeMessage();
     return true;
 }
@@ -369,10 +400,15 @@ void ProjectState::saveProjectAndShowConfirmation()
 
 void ProjectState::showSaveConfirmation()
 {
-    confirmation = tr ("Project saved.");
-    const auto generation = ++confirmationGeneration;   // a later save restarts the 2 s
+    showBriefMessage (tr ("Project saved."), 2000);
+}
+
+void ProjectState::showBriefMessage (const juce::String& message, int milliseconds)
+{
+    confirmation = message;
+    const auto generation = ++confirmationGeneration;   // a later message restarts the time
     sendChangeMessage();
-    juce::Timer::callAfterDelay (2000, [weak = juce::WeakReference<ProjectState> (this), generation]
+    juce::Timer::callAfterDelay (milliseconds, [weak = juce::WeakReference<ProjectState> (this), generation]
     {
         if (auto* self = weak.get(); self != nullptr && self->confirmationGeneration == generation)
         {
@@ -589,6 +625,19 @@ void ProjectState::toggleTransport (bool recordArmedTracks, juce::String& error)
         error = tr ("Recording could not start: the audio device has no input. Choose a device with an input in the settings.");
     else if (e.recordingStart() == AudioEngine::RecordingStart::cannotCreateFile)
         error = trFormat ("Recording could not start: no file could be made in the Recordings folder.\n\n%@", { options.recordingsFolder.getFullPathName() });
+    else if (e.recordingStart() == AudioEngine::RecordingStart::missingInputs)
+    {
+        constexpr int shown = 10;
+        juce::StringArray lines;
+        int count = 0;
+        for (const auto& t : doc.tracks)
+            if (t.kind == "audio" && t.isRecordArmed && ! e.hasInput (t) && ++count <= shown)
+                lines.add (t.name + ": " + inputName (t));
+        if (count > shown)
+            lines.add (trFormat ("and %lld more", { juce::String (count - shown) }));
+        error = trFormat ("Recording could not start: the audio device does not have the inputs set for these tracks. Choose their inputs again.\n\n%@",
+                          { lines.joinIntoString ("\n") });
+    }
     if (e.isMIDIRecordPass())
         beginMIDIRecording (options.midiRecordTracks);
     sendChangeMessage();
@@ -853,6 +902,13 @@ void ProjectState::toggleInputMonitoring (const juce::String& id)
     sendChangeMessage();
 }
 
+juce::String ProjectState::inputName (const TrackDocument& track)
+{
+    const auto first = track.inputChannelIndex + 1;
+    return track.channelMode == "Mono" ? trFormat ("Input %lld", { juce::String (first) })
+                                       : trFormat ("Input %lld-%lld", { juce::String (first), juce::String (first + 1) });
+}
+
 std::vector<ProjectState::InputOption> ProjectState::inputOptions (bool stereo) const
 {
     const int channels = audioEngine->inputChannelCount();
@@ -868,6 +924,15 @@ std::vector<ProjectState::InputOption> ProjectState::inputOptions (bool stereo) 
     {
         for (int i = 0; i < channels; ++i)
             options.push_back ({ i, trFormat ("Input %lld", { juce::String (i + 1) }) });
+    }
+    for (auto& o : options)
+    {
+        juce::StringArray names { driverInputName (audio, o.channel) };
+        if (stereo)
+            names.add (driverInputName (audio, o.channel + 1));
+        names.removeEmptyStrings();
+        if (! names.isEmpty())
+            o.name << " - " << names.joinIntoString (" / ");
     }
     return options;
 }

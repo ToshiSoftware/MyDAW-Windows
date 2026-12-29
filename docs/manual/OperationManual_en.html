@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>MyDAW for Windows Operation Manual v5.4</title>
+<title>MyDAW for Windows Operation Manual v5.5</title>
 <!-- MyDAW for Windows — Copyright (C) 2026 ToshiSoftware. SPDX-License-Identifier: AGPL-3.0-only -->
 <!-- The Windows edition of the Mac version's docs/manual/OperationManual_en.html. scripts/make-manual.ps1 makes the PDF. -->
 <style>
@@ -53,7 +53,7 @@ pre { background: #f3f5f7; padding: 8px 12px; border-radius: 4px; font-size: 9.5
 <div class="cover">
   <h1>MyDAW for Windows Operation Manual</h1>
   <div class="sub">From your first recording to editing, mixing and exporting</div>
-  <div><span class="ver">Version 5.4</span></div>
+  <div><span class="ver">Version 5.5</span></div>
   <div class="box">
     MyDAW is software (a DAW) for recording sound from a microphone or audio interface and for playing back, editing and mixing many tracks together. This manual describes the Windows version. Projects are shared with the Mac version: a project made on either one opens on the other.<br>
     This manual follows the order in which you actually work, so that even first-time DAW users will not get lost. Start by reading chapters 2 to 5 in order while you record your first song.<br>
@@ -202,7 +202,7 @@ pre { background: #f3f5f7; padding: 8px 12px; border-radius: 4px; font-size: 9.5
 <tr><td class="n">3</td><td><b>Mono / Stereo</b>: the track's channel count. Can be switched even on a track that already has recordings. While recording, it is locked (greyed out) on record-armed (R) tracks only. The recording files are not changed: on a mono track, stereo clips play with L and R summed at half level each; on a stereo track, mono clips play on both L and R. Switching back restores the original sound.</td></tr>
 <tr><td class="n">4</td><td><b>✕</b>: deletes the track after you click <b>Delete</b> in the confirmation message. Deleting a track cannot be undone with <span class="key">Ctrl+Z</span>.</td></tr>
 <tr><td class="n">5</td><td><b>R</b> record arm, <b>M</b> mute, <b>S</b> solo (hear only this track), <b>I</b> input monitoring (chapter 8). M or S lit grey means the track's folder has it on; it cannot be pressed then. R cannot be pressed while recording, and a track being recorded cannot change its input or be deleted. An armed track has a light red background in its header and waveform area, and its R blinks red while it waits to record; while it records, R is lit red.</td></tr>
-<tr><td class="n">6</td><td><b>Input channel</b>: the audio interface input used for recording.</td></tr>
+<tr><td class="n">6</td><td><b>Input channel</b>: the audio interface input used for recording. With ASIO, the name given by the driver is shown too. An input named "Virtual", "Loopback" or the like is not a jack: it records the sound of the PC, and is silent when the PC plays nothing into it. An input shown in red with a warning mark does not exist on the present audio device; if you try to record, MyDAW asks you to choose another.</td></tr>
 <tr><td class="n">7</td><td><b>Meter</b>: input level while armed, output level otherwise.</td></tr>
 <tr><td class="n">8</td><td><b>Height</b>: drag the bottom edge to change the track height. Making it lower hides the meter first, then the buttons; it can shrink until only the track name shows.</td></tr>
 <tr><td class="n">9</td><td><b>TAKE</b>: turns on takes, for recording several versions on one track. It cannot be turned off again (see “Using takes” in chapter 7).</td></tr>
@@ -1133,8 +1133,9 @@ pre { background: #f3f5f7; padding: 8px 12px; border-radius: 4px; font-size: 9.5
 <h3>What a project contains</h3>
 <pre>MySong\               ← the folder chosen in the save dialog (any name)
 ├── Ballad.mydaw      ← tracks, clip positions, mixer, plug-in settings, …
-└── Recordings\       ← your recorded WAV files
-    └── *.wav</pre>
+├── Recordings\       ← your recorded WAV files
+│   └── *.wav
+└── autosave\         ← project files saved automatically</pre>
 <p>The <code>.mydaw</code> file and its folder do not need the same name. Recordings are saved in the <code>Recordings</code> folder next to the <code>.mydaw</code> file. You can rename the <code>.mydaw</code> file in File Explorer.</p>
 <ul>
 <li><b>Save</b>: <span class="key">Ctrl+S</span>, <b>File → Save Project…</b> or the Save button. “Project saved.” appears when it is done.</li>
@@ -1155,6 +1156,28 @@ pre { background: #f3f5f7; padding: 8px 12px; border-radius: 4px; font-size: 9.5
 <div class="note"><b>Working with the Mac version</b>Copy the whole project folder, and a project made in MyDAW on the Mac opens in the Windows version (and the other way round). Recordings, edits, the mixer and the built-in effects' settings carry over as they are. Mac Audio Unit plug-ins are shown as not found on Windows, but their settings are kept, so they sound as before when the project is opened on the Mac again. VST3 plug-ins available on both are loaded as the same plug-in.</div>
 <div class="note"><b>Quitting</b>Whether you choose <b>File → Exit</b> or close the window (<span class="key">Alt+F4</span>), you are asked whether to save (Save / Don't Save / Cancel). Cancel keeps MyDAW open.</div>
 
+<h3>Autosave and recovery</h3>
+<p>While a project is open, MyDAW saves the project file automatically at a set interval (5 minutes at first), in the <code>autosave</code> folder inside the project's folder. Your own <code>.mydaw</code> file does not change, so keep saving with <span class="key">Ctrl+S</span> as usual.</p>
+<ul>
+<li>The files are named <code>autosave_project name_year_month_day_hour_minute_second.mydaw</code>. Past a set number (20 at first), the oldest are deleted. Both can be changed in Settings (<a href="#ch17">chapter 17</a>).</li>
+<li>Nothing is saved during playback or recording. If the time comes meanwhile, MyDAW saves as soon as you stop.</li>
+<li>Nothing is saved when you have changed nothing since the last save.</li>
+<li>Recordings are not copied; the ones in the <code>Recordings</code> folder are used.</li>
+</ul>
+<p><b>When MyDAW did not quit normally</b> (a crash, a forced quit, a power failure), the next launch shows what it was doing and when the project was last autosaved and last saved by you. Choose one:</p>
+<table>
+<tr><th>Button</th><th>What it does</th></tr>
+<tr><td>Restore: Open Last Autosave</td><td>Opens the project as it was last autosaved. Your file does not change until you save: check the project, then press <span class="key">Ctrl+S</span>.</td></tr>
+<tr><td>Open Last Manual Save</td><td>Opens the project as you last saved it.</td></tr>
+<tr><td>Don't Open</td><td>Goes to the start screen without opening a project.</td></tr>
+</table>
+<ul>
+<li>The highlighted button is the suggested one. If you saved after the last autosave, for example, it is Open Last Manual Save.</li>
+<li>When Windows has a record of the crash, there is also a <b>Show Crash Report in Explorer</b> button.</li>
+<li>If you close MyDAW without choosing, you are asked again at the next launch.</li>
+<li>If MyDAW ended while recording, the recordings that did not become clips are listed. They are still in the <code>Recordings</code> folder and can be imported as WAV files (<a href="#ch16">chapter 16</a>). The last few seconds may be missing.</li>
+</ul>
+<div class="tip"><b>Going back further</b>Press <span class="key">Ctrl+O</span> and choose a file in the <code>autosave</code> folder. After a confirmation, the original project opens as it was at that time. Saving then replaces your file; to keep the present state as well, use <b>Save Project As</b>.</div>
 <h3>Shrinking recordings for sharing</h3>
 <p>Before you give a project to someone else, you can rebuild the files in the Recordings folder so that they hold only what the clips play.</p>
 <ol class="steps">
@@ -1238,16 +1261,19 @@ pre { background: #f3f5f7; padding: 8px 12px; border-radius: 4px; font-size: 9.5
 <tr><th colspan="2">Compensation</th></tr>
 <tr><td class="n">9</td><td><b>Recording latency (optional)</b>: corrects the position of recorded clips (ms). Positive values move them earlier. Normally leave at 0.</td></tr>
 <tr><td class="n">10</td><td><b>Click timing</b>: corrects when the click sounds (-500 to +500 ms). Positive values make it sound later.</td></tr>
+<tr><th colspan="2">Autosave (<a href="#ch15">chapter 15</a>)</th></tr>
+<tr><td class="n">11</td><td><b>Interval</b>: how often the project is autosaved (1–60 minutes). 5 minutes at first.</td></tr>
+<tr><td class="n">12</td><td><b>Files kept</b>: how many autosaves are kept for each project (5–99). 20 at first.</td></tr>
 <tr><th colspan="2">Other</th></tr>
-<tr><td class="n">11</td><td><b>Click volume</b>: loudness of the click.</td></tr>
-<tr><td class="n">12</td><td><b>Rollback when recording</b>: how many bars (1–16) the playhead rolls back when rollback recording is on (chapter 4). Recording starts at the playhead position.</td></tr>
+<tr><td class="n">13</td><td><b>Click volume</b>: loudness of the click.</td></tr>
+<tr><td class="n">14</td><td><b>Rollback when recording</b>: how many bars (1–16) the playhead rolls back when rollback recording is on (chapter 4). Recording starts at the playhead position.</td></tr>
 <tr><th colspan="2">External Control (AI)</th></tr>
-<tr><td class="n">13</td><td><b>Accept commands from AI and other programs</b>: when on, Claude in the built-in chat and other programs on this PC can operate MyDAW. Off at first (chapter 18).</td></tr>
-<tr><td class="n">14</td><td><b>Chat: operate MyDAW without asking</b>: MyDAW operations from the built-in chat are not asked about.</td></tr>
-<tr><td class="n">15</td><td><b>Chat: run commands and edit files without asking</b>: PowerShell and other commands, and reading and writing files, are not asked about either. Claude can then delete or overwrite files, so turn it on only if you accept that.</td></tr>
-<tr><td class="n">16</td><td><b>Copy Command for Claude Code</b>: only for operating MyDAW from Claude Code outside MyDAW (PowerShell, VS Code). Run the copied command once in PowerShell. The built-in chat does not need it.</td></tr>
+<tr><td class="n">15</td><td><b>Accept commands from AI and other programs</b>: when on, Claude in the built-in chat and other programs on this PC can operate MyDAW. Off at first (chapter 18).</td></tr>
+<tr><td class="n">16</td><td><b>Chat: operate MyDAW without asking</b>: MyDAW operations from the built-in chat are not asked about.</td></tr>
+<tr><td class="n">17</td><td><b>Chat: run commands and edit files without asking</b>: PowerShell and other commands, and reading and writing files, are not asked about either. Claude can then delete or overwrite files, so turn it on only if you accept that.</td></tr>
+<tr><td class="n">18</td><td><b>Copy Command for Claude Code</b>: only for operating MyDAW from Claude Code outside MyDAW (PowerShell, VS Code). Run the copied command once in PowerShell. The built-in chat does not need it.</td></tr>
 </table>
-<p>Settings has two columns: Environment, Audio and Compensation on the left; Other and External Control (AI) on the right. When it is taller than the screen, scroll it.</p>
+<p>Settings has two columns: Environment, Audio and Compensation on the left; Autosave, Other and External Control (AI) on the right. When it is taller than the screen, scroll it.</p>
 <h3>Choosing an audio driver</h3>
 <table>
 <tr><th>Driver</th><th>What it is</th></tr>
@@ -1421,7 +1447,7 @@ gemini mcp list</pre>
 <h2 class="chapter" id="ch20">20. Troubleshooting</h2>
 <table style="break-inside:auto;page-break-inside:auto">
 <tr><th>Problem</th><th>What to check</th></tr>
-<tr><td>Cannot record / meter does not move</td><td>Input device, the track's R button, the input channel. With Windows Audio, also check microphone access (Windows <b>Settings</b> → <b>Privacy &amp; security</b> → <b>Microphone</b>: “Microphone access” and “Let desktop apps access your microphone” on).</td></tr>
+<tr><td>Cannot record / meter does not move</td><td>Input device, the track's R button, the input channel (a red warning mark means that the present device does not have it). With Windows Audio, also check microphone access (Windows <b>Settings</b> → <b>Privacy &amp; security</b> → <b>Microphone</b>: “Microphone access” and “Let desktop apps access your microphone” on).</td></tr>
 <tr><td>No sound</td><td>Output device, MASTER and track faders, M (mute) / S (solo), speaker or headphone volume.</td></tr>
 <tr><td>Play does not record</td><td>Recording uses the red <b>Record</b> button; Play only plays.</td></tr>
 <tr><td>Recordings are out of time</td><td>Check the buffer size, record the same sound again to measure the offset, and correct it with Recording latency (optional).</td></tr>
@@ -1430,6 +1456,7 @@ gemini mcp list</pre>
 <tr><td>A plug-in is missing from the list</td><td>Effects are listed for inserts; instruments under <b>Add Instrument Track</b>. Only 64-bit VST3 plug-ins can be used (not VST2 or 32-bit ones). Check that the plug-in is in <code>C:\Program Files\Common Files\VST3</code> and restart MyDAW. Right after launch, while “Scanning VST3 plug-ins...” is shown, wait for the scan to finish. For a plug-in that shows a licence window, activate it and restart MyDAW (chapter 10).</td></tr>
 <tr><td>Playing the MIDI keyboard makes no sound</td><td>Check that the instrument track's R is on, that an instrument is chosen (the 🎹 name in the track header) and that the keyboard is connected to the PC (it is shown under MIDI in the status bar).</td></tr>
 <tr><td>Cannot add a plug-in</td><td>Stop playback first.</td></tr>
+<tr><td>MyDAW crashes again when restoring</td><td>A plug-in in the project may be the cause. At the next launch choose <b>Don't Open</b>, then update or remove that plug-in and open the project again, or open an earlier file in the <code>autosave</code> folder.</td></tr>
 <tr><td>A plug-in name is red and its window does not open</td><td>Hold the pointer over the name to see why. If it "cannot be used", replace it with another plug-in; if it "was not found", install the VST3 version of the plug-in, restart MyDAW and open the project again. Mac Audio Unit plug-ins cannot be used on Windows.</td></tr>
 <tr><td>Cannot import a WAV</td><td>Check that the file is an intact audio file such as WAV. Other sample rates and bit depths are converted automatically.</td></tr>
 <tr><td>The device is not in the list, or makes no sound when chosen</td><td>Check that the device is connected and that no other app is using it. Most ASIO drivers work with only one app at a time: quit other DAWs and similar apps, then choose the device again in Settings.</td></tr>
@@ -1481,6 +1508,6 @@ gemini mcp list</pre>
 <tr><td>Claude / Claude Code</td><td>Anthropic's AI / the tool for using that AI on a computer. MyDAW's chat talks to Claude through Claude Code.</td></tr>
 <tr><td>External control</td><td>A program such as an AI operating MyDAW. Accepted only when turned on in Settings.</td></tr>
 </table>
-<p class="small">MyDAW for Windows Operation Manual v5.4 / for Windows 10 and 11 (64-bit) / <code>https://github.com/ToshiSoftware/MyDAW-Windows</code></p>
+<p class="small">MyDAW for Windows Operation Manual v5.5 / for Windows 10 and 11 (64-bit) / <code>https://github.com/ToshiSoftware/MyDAW-Windows</code></p>
 </body>
 </html>
