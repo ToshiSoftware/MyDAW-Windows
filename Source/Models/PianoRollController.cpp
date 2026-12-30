@@ -232,7 +232,7 @@ void PianoRollController::quantize()
     for (const int i : selection)
         targets.push_back ((size_t) i);
     beginEdit();
-    NoteEditing::quantize (*c, targets, gridTicks(), startQuantize, endQuantize, keepLengthQuantize, quantizeStrength);
+    NoteEditing::quantize (*c, targets, gridTicks(), projectState.tempoMap(), startQuantize, endQuantize, keepLengthQuantize, quantizeStrength);
     endEdit();
 }
 
@@ -242,17 +242,17 @@ bool PianoRollController::snapsToGrid() const { return projectState.snapToGrid()
 
 juce::int64 PianoRollController::snapped (juce::int64 tick) const
 {
-    return snapsToGrid() ? NoteEditing::nearestStep (tick, gridTicks()) : std::max<juce::int64> (0, tick);
+    return snapsToGrid() ? projectState.tempoMap().nearestGridLine (tick, gridTicks()) : std::max<juce::int64> (0, tick);
 }
 
 juce::int64 PianoRollController::snappedDown (juce::int64 tick) const
 {
-    return snapsToGrid() ? NoteEditing::stepAtOrBefore (tick, gridTicks()) : std::max<juce::int64> (0, tick);
+    return snapsToGrid() ? projectState.tempoMap().gridLineAtOrBefore (tick, gridTicks()) : std::max<juce::int64> (0, tick);
 }
 
-juce::int64 PianoRollController::ticksPerBar() const
+juce::int64 PianoRollController::ticksPerBar (juce::int64 tick) const
 {
-    return std::max<juce::int64> (1, MIDITiming::ticksPerBar (projectState.document().meter));
+    return MIDITiming::ticksPerBar (projectState.tempoMap().meterAtTick (tick));
 }
 
 // Selection ---------------------------------------------------------------------------
@@ -371,7 +371,7 @@ void PianoRollController::endEdit()
     {
         // Only notes this edit added or changed widen the clip: notes a trim hides stay hidden.
         NoteEditing::fitClip (*c, NoteEditing::changedNotes (before.has_value() ? before->notes : std::vector<MIDINote> {}, c->notes),
-                              ticksPerBar());
+                              projectState.tempoMap());
         if (before.has_value())
         {
             const bool sameNotes = before->notes.size() == c->notes.size()
@@ -482,8 +482,7 @@ void PianoRollController::duplicateSelection()
         first = std::min (first, NoteEditing::timelineTick (*c, note.startTick));
         last = std::max (last, NoteEditing::timelineTick (*c, note.startTick + note.lengthTicks));
     }
-    const auto offset = NoteEditing::duplicateOffset (first, last, ticksPerBar(),
-                                                      MIDITiming::ticksPerMeterBeat (projectState.document().meter), gridTicks());
+    const auto offset = NoteEditing::duplicateOffset (first, last, projectState.tempoMap(), gridTicks());
     beginEdit();
     std::set<int> copies;
     for (const int i : sources)
@@ -768,7 +767,7 @@ void PianoRollController::paste()
     auto* c = clip();
     if (c == nullptr || clipboard.empty())
         return;
-    const auto origin = snappedDown (MIDITiming::ticks (projectState.currentTime(), projectState.document().bpm));
+    const auto origin = snappedDown (projectState.playheadTick());
     beginEdit();
     c = clip();
     std::set<int> added;

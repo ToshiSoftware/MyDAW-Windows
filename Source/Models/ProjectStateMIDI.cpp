@@ -52,11 +52,6 @@ void ask (const juce::String& title, const juce::String& message, const juce::St
     window->enterModalState (true, juce::ModalCallbackFunction::create ([done] (int result) { done (result == 1); }), true);
 }
 
-juce::String tempoText (double tempo)
-{
-    return tempo == std::round (tempo) ? juce::String ((juce::int64) tempo) : juce::String (tempo, 2);
-}
-
 juce::String meterText (const MusicalMeter& m)
 {
     return juce::String (m.beatsPerBar) + "/" + juce::String (m.beatUnit);
@@ -241,7 +236,7 @@ void ProjectState::importMIDIFile (const juce::File& file, const juce::String& t
         if (self == nullptr || ! self->canChangeInstrument())
             return;
         auto& doc = self->doc;
-        const auto bar = std::max<juce::int64> (1, MIDITiming::ticksPerBar (doc.meter));
+        const auto& map = doc.tempoMap;
         juce::String target;
         if (auto* t = self->track (trackID); t != nullptr && t->kind == "instrument")
             target = trackID;
@@ -252,8 +247,9 @@ void ProjectState::importMIDIFile (const juce::File& file, const juce::String& t
             const auto last = fileTrack.lastTick();
             if (! first.has_value() || ! last.has_value())
                 continue;
-            const auto clipStart = *first / bar * bar;
-            const auto clipEnd = std::max (clipStart + bar, (*last + bar - 1) / bar * bar);
+            const auto firstBar = map.barAtTick (*first);
+            const auto clipStart = firstBar.startTick;
+            const auto clipEnd = std::max (firstBar.endTick(), map.barEnd (*last));
             MIDIClipDocument clip;
             clip.id = ClipEdit::newID();
             clip.startTick = clipStart;
@@ -292,49 +288,49 @@ void ProjectState::importMIDIFile (const juce::File& file, const juce::String& t
         self->sendChangeMessage();
     };
 
-    // A meter MyDAW cannot select stays out, without asking.
-    auto askMeter = [weak, smf, place]
+    // The file's tempos and time signatures become one undo step.
+    auto adoptAndPlace = [weak, smf, place] (bool usesTempo, bool usesMeter)
+    {
+        if (auto* s = weak.get())
+            s->adoptTempoMap (usesTempo ? &smf->tempos : nullptr, usesMeter ? smf->selectableMeters() : std::vector<MeterChange>());
+        place();
+    };
+
+    // Time signatures MyDAW cannot select stay out, without asking.
+    auto askMeter = [weak, smf, adoptAndPlace] (bool usesTempo)
     {
         auto* self = weak.get();
         if (self == nullptr)
             return;
-        const auto& current = self->doc.meter;
-        if (! smf->meter.has_value() || ! smf->meter->isSelectable()
-            || (smf->meter->beatsPerBar == current.beatsPerBar && smf->meter->beatUnit == current.beatUnit))
+        const auto meters = smf->selectableMeters();
+        const auto& map = self->doc.tempoMap;
+        if (meters.empty() || meters == map.meters())
         {
-            place();
+            adoptAndPlace (usesTempo, false);
             return;
         }
-        const auto meter = *smf->meter;
+        const auto meter = meterText (meters.front().meter);
         ask (tr ("Use the MIDI file's time signature?"),
-             trFormat ("The file is in %@; the project is in %@.", { meterText (meter), meterText (current) }),
+             meters.size() == 1 && map.meters().size() == 1
+                 ? trFormat ("The file is in %@; the project is in %@.", { meter, meterText (map.startMeter()) })
+                 : trFormat ("Time signatures in the file: %lld, starting with %@. They replace all time signatures of the project.",
+                             { juce::String ((int) meters.size()), meter }),
              tr ("Use File Time Signature"), tr ("Keep Project Time Signature"),
-             [weak, meter, place] (bool adopt)
-             {
-                 if (auto* s = weak.get(); s != nullptr && adopt)
-                     s->setMeter (meter);
-                 place();
-             });
+             [usesTempo, adoptAndPlace] (bool adopt) { adoptAndPlace (usesTempo, adopt); });
     };
 
-    if (smf->tempo.has_value())
+    if (! smf->tempos.empty() && ! areSameTempos (smf->tempos, doc.tempoMap.tempos()))
     {
-        const double rounded = std::round (*smf->tempo * 100.0) / 100.0;
-        if (std::abs (rounded - doc.bpm) > 0.005)
-        {
-            ask (tr ("Use the MIDI file's tempo?"),
-                 trFormat ("The file is at %@ BPM; the project is at %@ BPM.", { tempoText (rounded), tempoText (doc.bpm) }),
-                 tr ("Use File Tempo"), tr ("Keep Project Tempo"),
-                 [weak, rounded, askMeter] (bool adopt)
-                 {
-                     if (auto* s = weak.get(); s != nullptr && adopt)
-                         s->setBPM (rounded);
-                     askMeter();
-                 });
-            return;
-        }
+        const auto tempo = tempoText (smf->tempos.front().bpm);
+        ask (tr ("Use the MIDI file's tempo?"),
+             smf->tempos.size() == 1 && doc.tempoMap.hasOneTempo()
+                 ? trFormat ("The file is at %@ BPM; the project is at %@ BPM.", { tempo, tempoText (doc.tempoMap.startBPM()) })
+                 : trFormat ("Tempos in the file: %lld, starting at %@ BPM. They replace all tempos of the project.",
+                             { juce::String ((int) smf->tempos.size()), tempo }),
+             tr ("Use File Tempo"), tr ("Keep Project Tempo"), askMeter);
+        return;
     }
-    askMeter();
+    askMeter (false);
 }
 
 //==============================================================================
@@ -366,7 +362,7 @@ void ProjectState::exportMIDIFiles()
             if (const auto* f = folder (*t.folderID))
                 folderName = f->name;
         files->push_back ({ folderFile.getChildFile (StandardMIDIFile::fileName ((int) i + 1, folderName, t.name)),
-                            StandardMIDIFile::write (output, 1, doc.bpm, doc.meter) });
+                            StandardMIDIFile::write (output, 1, doc.tempoMap) });
     }
     if (files->empty())
     {
@@ -433,9 +429,7 @@ void ProjectState::beginMIDIRecording (const std::vector<juce::String>& trackIDs
         recordClipEdit();
         recordingUndoStepTaken = true;
     }
-    const auto bar = std::max<juce::int64> (1, MIDITiming::ticksPerBar (doc.meter));
-    const double start = audioEngine->midiRecordingRange().first;
-    const auto startTick = MIDITiming::ticks (std::max (0.0, start), doc.bpm) / bar * bar;
+    const auto bar = doc.tempoMap.barAtTick (doc.tempoMap.tick (std::max (0.0, audioEngine->midiRecordingRange().first)));
     midiTakes.clear();
     for (const auto& id : trackIDs)
     {
@@ -444,10 +438,10 @@ void ProjectState::beginMIDIRecording (const std::vector<juce::String>& trackIDs
             continue;
         MIDIClipDocument clip;
         clip.id = ClipEdit::newID();
-        clip.startTick = startTick;
-        clip.lengthTicks = bar;
+        clip.startTick = bar.startTick;
+        clip.lengthTicks = MIDITiming::ticksPerBar (bar.meter);
         t->midiClips.push_back (clip);
-        midiTakes.emplace_back (id, clip.id, bar);
+        midiTakes.emplace_back (id, clip.id, doc.tempoMap);
     }
     midiTakeTimer = std::make_unique<CallbackTimer> ([this] { drainMIDIRecording(); });
     midiTakeTimer->startTimerHz (30);
@@ -467,9 +461,9 @@ void ProjectState::drainMIDIRecording()
         if (clip == nullptr)
             continue;
         for (const auto& item : captured)
-            take.receive (*clip, item.message, item.seconds, from, to, doc.bpm);
+            take.receive (*clip, item.message, item.seconds, from, to);
         if (audioEngine->isPlaying())
-            take.grow (*clip, now, doc.bpm);
+            take.grow (*clip, now);
     }
     sendChangeMessage();
 }
@@ -482,7 +476,6 @@ void ProjectState::finishMIDIRecording (double stopTime)
     midiTakeTimer.reset();
     const auto [from, to] = audioEngine->midiRecordingRange();
     const double recordedEnd = std::min (stopTime, to);
-    const auto bar = std::max<juce::int64> (1, MIDITiming::ticksPerBar (doc.meter));
     const auto mode = midiRecordMode();
     for (auto& take : midiTakes)
     {
@@ -490,8 +483,8 @@ void ProjectState::finishMIDIRecording (double stopTime)
         auto* clip = midiClip (take.trackID, take.clipID);
         if (t == nullptr || clip == nullptr)
             continue;
-        take.closeHeldNotes (*clip, recordedEnd, doc.bpm);
-        MIDIRecordingTake::finish (*t, take.clipID, bar, mode, from, recordedEnd, doc.bpm);
+        take.closeHeldNotes (*clip, recordedEnd);
+        MIDIRecordingTake::finish (*t, take.clipID, doc.tempoMap, mode, from, recordedEnd);
     }
     midiTakes.clear();
     clipsChanged();
@@ -511,12 +504,12 @@ MIDIClipDocument* ProjectState::midiClip (const juce::String& trackID, const juc
 
 juce::int64 ProjectState::snappedTick (double seconds) const
 {
-    return MIDITiming::ticks (snappedTimelineTime (seconds), doc.bpm);
+    return doc.tempoMap.tick (snappedTimelineTime (seconds));
 }
 
 double ProjectState::secondsOfTick (juce::int64 tick) const
 {
-    return MIDITiming::seconds (tick, doc.bpm);
+    return doc.tempoMap.seconds (tick);
 }
 
 std::vector<std::pair<juce::String, juce::String>> ProjectState::selectedMIDIClips() const
@@ -682,7 +675,7 @@ void ProjectState::toggleMuteMIDIClips (const juce::String& trackID, const juce:
 
 void ProjectState::createMIDIClip (const juce::String& trackID, double time)
 {
-    createMIDIClipAtTick (trackID, MIDITiming::ticks (std::max (0.0, time), doc.bpm));
+    createMIDIClipAtTick (trackID, doc.tempoMap.tick (std::max (0.0, time)));
 }
 
 void ProjectState::openOrCreateMIDIClip (const juce::String& trackID, juce::int64 tick)
@@ -706,11 +699,11 @@ void ProjectState::createMIDIClipAtTick (const juce::String& trackID, juce::int6
     auto* t = track (trackID);
     if (isEditLocked() || t == nullptr || t->kind != "instrument")
         return;
-    const auto bar = std::max<juce::int64> (1, MIDITiming::ticksPerBar (doc.meter));
+    const auto bar = doc.tempoMap.barAtTick (tick);
     MIDIClipDocument clip;
     clip.id = ClipEdit::newID();
-    clip.startTick = std::max<juce::int64> (0, tick) / bar * bar;
-    clip.lengthTicks = bar;
+    clip.startTick = bar.startTick;
+    clip.lengthTicks = MIDITiming::ticksPerBar (bar.meter);
     beginClipEdit();
     t->midiClips.push_back (clip);
     endClipEdit();
@@ -728,7 +721,7 @@ void ProjectState::duplicateMIDIClips (const juce::String& trackID, const juce::
     auto blockStart = std::numeric_limits<juce::int64>::max();
     for (const auto& [t, c] : targets)
         blockStart = std::min (blockStart, midiClip (t, c)->startTick);
-    const auto offset = MIDITiming::ticks (currentTime(), doc.bpm) - blockStart;
+    const auto offset = doc.tempoMap.tick (currentTime()) - blockStart;
     beginClipEdit();
     clipSelection.clear();
     timeRange.reset();
@@ -744,7 +737,7 @@ void ProjectState::duplicateMIDIClips (const juce::String& trackID, const juce::
 void ProjectState::splitMIDIClips (const juce::String& trackID, const juce::String& clipID)
 {
     const auto targets = midiMenuTargets (trackID, clipID);
-    splitMIDIClipsAt (targets, MIDITiming::ticks (currentTime(), doc.bpm));
+    splitMIDIClipsAt (targets, doc.tempoMap.tick (currentTime()));
 }
 
 void ProjectState::splitMIDIClipsAt (const std::vector<std::pair<juce::String, juce::String>>& targets, juce::int64 tick)
@@ -926,7 +919,7 @@ void ProjectState::mergeSelectedMIDIClips()
 
 std::optional<SustainConversion> ProjectState::sustainConversion() const
 {
-    return SustainConversion::make (doc.tracks, clipSelection, std::max<juce::int64> (1, MIDITiming::ticksPerBar (doc.meter)));
+    return SustainConversion::make (doc.tracks, clipSelection, doc.tempoMap);
 }
 
 void ProjectState::applySustainConversion (const SustainConversion& conversion)
@@ -992,7 +985,7 @@ void ProjectState::applySustainToNotes (const juce::String& trackID, const juce:
                 lines.add (trFormat ("• %@: from %@, released %@ bars after the clip",
                                      { press.trackName, position,
                                        juce::String ((double) (*press.endTick - press.clipEndTick)
-                                                         / (double) std::max<juce::int64> (1, MIDITiming::ticksPerBar (self->doc.meter)), 1) }));
+                                                         / (double) MIDITiming::ticksPerBar (self->doc.tempoMap.meterAtTick (press.clipEndTick)), 1) }));
             else
                 lines.add (trFormat ("• %@: from %@, never released", { press.trackName, position }));
         }
@@ -1056,7 +1049,7 @@ void ProjectState::pasteMIDIClipboard (const std::vector<juce::String>& lanes, i
 {
     if (lanes.empty())
         return;
-    const auto pasteTick = MIDITiming::ticks (currentTime(), doc.bpm);
+    const auto pasteTick = doc.tempoMap.tick (currentTime());
     for (const auto& item : midiClipboard)
     {
         const auto& trackID = lanes[(size_t) std::min ((int) lanes.size() - 1, baseIndex + item.trackOffset)];

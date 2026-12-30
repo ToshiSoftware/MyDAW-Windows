@@ -672,9 +672,10 @@ void ProjectState::copyAutomationPointsWithClips (double origin, int topIndex)
         item.timeOffset += timeShift;
         item.trackOffset += trackShift;
     }
+    const auto tickShift = doc.tempoMap.tick (origin) - doc.tempoMap.tick (origin - timeShift);
     for (auto& item : midiClipboard)
     {
-        item.tickOffset += MIDITiming::ticks (timeShift, doc.bpm);
+        item.tickOffset += tickShift;
         item.trackOffset += trackShift;
     }
     automationClipboard = AutomationClipboard { origin - timeShift, { std::move (line) } };

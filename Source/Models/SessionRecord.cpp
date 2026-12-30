@@ -201,7 +201,8 @@ RecoveryPlan::RecoveryPlan (const SessionRecord& left, const juce::Array<juce::F
     for (const auto& document : documents)
         for (const auto& track : document.tracks)
             for (const auto& clip : track.clips)
-                used.insert (nameKey (clip.filePath));
+                for (const auto& path : clip.filePaths())
+                    used.insert (nameKey (path));
     const auto since = autosave.has_value() ? autosave->date : record.openedAt;
     const auto recordings = projectFolder.getChildFile ("Recordings");
     if (recordings.isDirectory())

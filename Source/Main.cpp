@@ -13,6 +13,7 @@
 
 #include "MainWindow.h"
 #include "Audio/AudioDeviceService.h"
+#include "Audio/ClipStretching.h"
 #include "Audio/PluginCatalog.h"
 #include "Audio/TrackRenderer.h"
 #include "Views/StartupSplash.h"
@@ -164,7 +165,10 @@ public:
         stale state. */
     void askToQuitOnceMouseReleased()
     {
-        if (juce::ModifierKeys::getCurrentModifiersRealtime().isAnyMouseButtonDown())
+        // Nor while an edit waits for stretched recordings: saved then, it
+        // would be half done.
+        if (juce::ModifierKeys::getCurrentModifiersRealtime().isAnyMouseButtonDown()
+            || mydaw::ClipStretcher::isRunning())
         {
             juce::Timer::callAfterDelay (20, [this] { askToQuitOnceMouseReleased(); });
             return;
@@ -186,6 +190,11 @@ public:
     {
         if (mainWindow == nullptr)
             return;
+        if (mydaw::ClipStretcher::isRunning())   // the edit that waits for it must not see another project
+        {
+            juce::Timer::callAfterDelay (100, [this, commandLine] { anotherInstanceStarted (commandLine); });
+            return;
+        }
         mainWindow->toFront (true);
         const auto file = projectFileIn (parseCommandLine (commandLine));
         if (file != juce::File())

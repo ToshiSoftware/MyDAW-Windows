@@ -68,6 +68,7 @@ std::optional<ClipDocument> piece (const ClipDocument& clip, double timelineStar
     copy.gainDB = clip.gainDB;
     copy.isMuted = clip.isMuted;
     copy.sourceTakeNumber = clip.sourceTakeNumber;
+    copy.tempo = clip.tempo;
     if (start == clip.startTime)
     {
         setFadeIn (copy, clip.fadeInDuration);
@@ -91,6 +92,7 @@ ClipDocument duplicate (const ClipDocument& clip, double newStartTime)
     copy.gainDB = clip.gainDB;
     copy.isMuted = clip.isMuted;
     copy.sourceTakeNumber = clip.sourceTakeNumber;
+    copy.tempo = clip.tempo;
     setFadeIn (copy, clip.fadeInDuration);
     setFadeOut (copy, clip.fadeOutDuration);
     copy.fadeInCurve = clip.fadeInCurve;
@@ -119,6 +121,7 @@ std::optional<juce::String> splitClip (std::vector<ClipDocument>& clips, const j
     setFadeOut (right, source.fadeOutDuration);
     right.fadeOutCurve = source.fadeOutCurve;
     right.sourceTakeNumber = source.sourceTakeNumber;
+    right.tempo = source.tempo;
     setTrim (source, source.startTime, source.sourceStartTime, splitOffset);
     setFadeOut (source, 0.0);
     const auto rightID = right.id;
@@ -302,7 +305,7 @@ bool sameClip (const ClipDocument& a, const ClipDocument& b)
         && a.duration == b.duration && a.originalDuration == b.originalDuration && sameGain (a.gainDB, b.gainDB)
         && a.isMuted == b.isMuted && a.fadeInDuration == b.fadeInDuration && a.fadeOutDuration == b.fadeOutDuration
         && sameCurve (a.fadeInCurve, b.fadeInCurve) && sameCurve (a.fadeOutCurve, b.fadeOutCurve)
-        && a.sourceTakeNumber == b.sourceTakeNumber && a.filePath == b.filePath;
+        && a.sourceTakeNumber == b.sourceTakeNumber && a.tempo == b.tempo && a.filePath == b.filePath;
 }
 
 bool sameClips (const std::vector<ClipDocument>& a, const std::vector<ClipDocument>& b)

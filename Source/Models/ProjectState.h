@@ -150,8 +150,8 @@ public:
     void revealPlayhead (double time);
     double currentTime() const;
 
-    /** One quarter note in seconds at the project tempo. */
-    double beatDuration() const;
+    /** The song's tempos and time signatures: all that turns bars, beats or ticks into seconds. */
+    const TempoMap& tempoMap() const { return doc.tempoMap; }
     std::optional<double> songStartTime() const;
     std::optional<double> songEndTime() const;
 
@@ -191,8 +191,52 @@ public:
 
     // Tempo, click, punch, song flags ---------------------------------------------
 
+    /** Set the tempo or time signature at the start of the song, without an
+        undo step (a song of one tempo with nothing kept in seconds). */
     void setBPM (double bpm);
     void setMeter (MusicalMeter meter);
+
+    // Tempo and time signature changes within the song (ProjectStateTempoMap.cpp).
+    // Each is one undo step; clips and automation stay at their bars and beats.
+
+    /** Not while the transport runs. */
+    bool canEditTempoMap() const;
+    juce::int64 playheadTick() const;
+    /** Whether something is kept in seconds, so a tempo change has to move it.
+        A song without any follows a tempo as it is typed, also while playing. */
+    bool hasTimedContent() const;
+    bool changeTempoMap (const TempoMap& map);
+    /** Takes over a MIDI file's tempos (nullptr: keep the project's) and time signatures (none: keep). */
+    void adoptTempoMap (const std::vector<TempoPoint>* tempos, const std::vector<MeterChange>& meters);
+    static bool areSameTempos (const std::vector<TempoPoint>& a, const std::vector<TempoPoint>& b);
+    /** Sets the tempo at `tick`: a new point, or the one already there. */
+    bool setTempo (double bpm, juce::int64 tick, std::optional<bool> isGradual = std::nullopt);
+    /** The map with a point moved in time and value, kept between its
+        neighbours. The song's first point stays at the start. */
+    static TempoMap movedTempo (size_t index, juce::int64 toTick, double bpm, const TempoMap& map);
+    void deleteTempo (juce::int64 tick);
+    /** Bars count from 0. */
+    bool setMeterAtBar (MusicalMeter meter, juce::int64 bar);
+    void deleteMeter (juce::int64 bar);
+    /** The transport bar's: those of the section the playhead is in. */
+    void setTempoAtPlayhead (double bpm);
+    void setMeterAtPlayhead (MusicalMeter meter);
+    /** Dialogs for a value at `tick`, or from the start of `bar` on. */
+    void askTempo (juce::int64 tick, bool isNew);
+    void askMeter (juce::int64 bar, bool isNew);
+    static juce::String tempoText (double bpm);
+    void setShowsTempoTrack (bool shown);
+
+    // Clips that follow the tempo (ProjectStateFollowTempo.cpp) ---------------------
+
+    /** Where stretched copies are kept: Recordings\Stretched. */
+    juce::File stretchedFolder() const;
+    /** Turns following on for the menu's clips, and the ones that go with them in
+        a group; off when all of them follow. One undo step. */
+    void toggleFollowTempo (const juce::String& trackID, const juce::String& clipID);
+    bool doMenuTargetsFollowTempo (const juce::String& trackID, const juce::String& clipID) const;
+    void setFollowTempo (bool follows, const std::vector<FolderGroup::ClipRef>& targets);
+
     void setMetronomeEnabled (bool enabled);
     void setMetronomeVolume (double volume);
     void setPunchEnabled (bool enabled);
@@ -236,8 +280,6 @@ public:
     void setAutoScrollEnabled (bool enabled);
     /** time on the nearest beat while the grid snap is on (snappedTimelineTime). */
     double snappedTimelineTime (double time) const;
-    /** One beat of the meter in seconds (MusicalMeter.secondsPerBeat). */
-    double secondsPerBeat() const;
 
     /** The song's length: its clips and end flag (plus 5 s), at least a minute. */
     double songLength() const;
@@ -493,6 +535,8 @@ public:
         (the piano roll, when its clip did not change) the engine is left as it
         is, so notes sounding are not cut. */
     void endClipEdit (bool syncEngine = true);
+    /** The same, keeping the hard cuts between clips of one set: they are wanted. */
+    void endClipEdit (bool syncEngine, const std::vector<std::set<juce::String>>& wantedSeams);
     bool canUndo() const;
     bool canRedo() const;
     void undo();
@@ -619,19 +663,13 @@ public:
     // One per project, under the ruler; positions in quarter-note beats.
 
     const std::optional<ChordTrackDocument>& chordTrack() const { return doc.chordTrack; }
-    /** Seconds in one quarter-note beat (the unit of chord positions). */
-    double secondsPerQuarterBeat() const;
-    /** One beat of the meter, in quarter-note beats (the snap step). */
-    double chordGridBeats() const;
-    double chordBarBeats() const;
-    /** Shortest chord: one beat of the meter with snap, else a sixteenth. */
-    double chordMinimumLength() const;
+    /** Shortest chord at beat: one beat of the meter there with snap, else a sixteenth. */
+    double chordMinimumLength (double beat) const;
     double snappedChordBeat (double beat) const;
-    void addChordTrack();
-    /** Removes the chord track and its chords (not undoable). */
-    void removeChordTrack();
-    /** Asks before removing a chord track that has chords. */
-    void confirmRemoveChordTrack();
+    /** Shows the chord track, a new one when the project has none. */
+    void showChordTrack();
+    /** Takes the row away; its chords stay in the project. */
+    void hideChordTrack();
     /** A new chord at beat: from the bar (or, without snap, the beat) it falls
         in, one bar long, shortened to the free space (start, length). nullopt
         when there is no room. */
@@ -865,6 +903,10 @@ private:
     /** Asks whether to open an autosave of project; then runs open. */
     void confirmOpeningAutosave (const juce::File& project, juce::Time date, std::function<void()> open);
     void useMovedRecordings();
+    bool loadProject (const juce::File& file, const std::optional<juce::File>& autosave, bool acceptsNewerVersion);
+    /** The files the clips of the folder's other projects need; nullopt when
+        one cannot be read (failed: its name, reason: why). */
+    std::optional<std::vector<juce::File>> filesOfOtherProjects (juce::String* failed = nullptr, juce::String* reason = nullptr) const;
     juce::File panelStartDirectory() const;
     void moveProjectTo (const juce::File& newProjectFile);
     void addRecordedTakes (std::vector<RecordedTake> takes);
@@ -885,6 +927,11 @@ private:
         std::map<juce::String, std::vector<VolumeAutomationPoint>> automation;
         std::vector<VolumeAutomationPoint> masterAutomation;
         std::optional<std::vector<ChordEvent>> chords;   // nullopt when there was no chord track
+        TempoMap tempoMap;
+        /** Set when the step changed the tempo map: only then does undoing it
+            bring the old one back (a tempo typed in the transport bar is not
+            undone by undoing an edit from before it). */
+        bool restoresTempoMap = false;
     };
     std::map<juce::String, std::set<juce::String>> clipSelection;
     std::optional<TimeSelection> timeRange;
@@ -906,6 +953,31 @@ private:
     void restoreSnapshot (const EditSnapshot& snapshot);
     static bool sameContent (const EditSnapshot& a, const EditSnapshot& b);
     void recordClipEdit();                 // pushes the current state as one undo step
+
+    void keepOnBeats (const TempoMap& old, const TempoMap& newMap);
+    /** The playhead and the left edge of the screen stay at their bar and beat. */
+    void keepView (const TempoMap& old, const TempoMap& newMap);
+    /** A clip that has seen no tempo change yet was recorded at the song's tempos, where it is. */
+    static ClipTempo recordedTempo (const ClipDocument& clip, const TempoMap& map);
+    /** In a song whose tempo changes, a clip's place says what tempo it was
+        recorded at: noted before an edit can move it. */
+    void noteRecordedTempos();
+    struct StretchResult
+    {
+        bool ok = true, cancelled = false;
+        bool changed = false;   // a clip plays another file now
+        juce::String error;
+    };
+    /** Gives every following clip the copy for the song's tempo where it now is.
+        Its start stays where it is; its end and fades keep their place in the
+        recording. When it fails, no clip is changed. */
+    StretchResult refreshStretchedClips();
+    double recordingSampleRate (const juce::File& file);
+    std::map<juce::String, double> recordingSampleRates;
+    /** Makes copies that are gone again (a deleted Stretched folder), as they were. */
+    void restoreMissingStretchedFiles();
+    /** Deletes stretched copies no project here plays: they are made again when needed. */
+    void deleteUnusedStretchedFiles (const std::vector<juce::File>& others);
     void resetHistory();
     /** After a command changed clips: engine and views follow. */
     void clipsChanged();

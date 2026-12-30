@@ -231,38 +231,110 @@ void registerTransportCommands (CommandRegistry& registry)
                     } });
 }
 
+namespace
+{
+void stopped (ProjectState& state)
+{
+    if (! state.canEditTempoMap())
+        throw ControlError (ControlError::Reason::engineRunning, "Only possible while the transport is stopped.", {}, "Stop first (transport.stop).");
+}
+} // namespace
+
 void registerSettingsCommands (CommandRegistry& registry)
 {
+    registry.add ({ "project.get_tempo_map",
+                    "Every tempo and time signature of the song, in order. A gradual tempo moves evenly over the beats to the next one (rit., accel.).",
+                    {}, {}, Attribute::needsProject | Attribute::core, {},
+                    [] (Context& c) -> juce::var { return StateSerializer::tempoMap (c.state); } });
+
     registry.add ({ "project.set_tempo",
-                    "Sets the tempo (BPM in quarter notes, 20-400). MIDI clips and notes keep their bars; audio clips keep their time in seconds (as when the tempo is changed in MyDAW).",
-                    Schema::properties ({ { "bpm", Schema::number ("Beats per minute, 20-400 (decimals allowed).") } }),
+                    "Sets the tempo (BPM in quarter notes, 20-400): the song's first one, or from 'at' on, adding a tempo change there or changing the one already there. MIDI, chords and the song range keep their bars; audio clips move with them, too, and are stretched to the tempo at the same pitch, except those taken out with clip.set_follow_tempo. For a rit. or accel. set gradual on the tempo where it begins, and a second tempo where it ends.",
+                    Schema::properties ({ { "bpm", Schema::number ("Beats per minute, 20-400 (decimals allowed).") },
+                                          { "at", Schema::position() },
+                                          { "gradual", Schema::boolean ("Move evenly from here to the next tempo change.") } }),
                     { "bpm" }, Attribute::needsProject | Attribute::mutating | Attribute::core, {},
                     [] (Context& c) -> juce::var
                     {
+                        auto& state = c.state;
                         const auto bpm = c.params.number ("bpm");
                         if (! bpm || *bpm < 20 || *bpm > 400)
                             throw ControlError::invalid ("bpm", "from 20 to 400");
-                        notRecording (c.state);
-                        c.state.setBPM (rounded (*bpm, 2));
-                        return obj ({ { "bpm", c.state.document().bpm } });
+                        notRecording (state);
+                        const auto gradual = c.params.boolean ("gradual");
+                        const auto tick = tickParam (c.params, "at", state).value_or (0);
+                        const double value = rounded (*bpm, 2);
+                        if (tick == 0 && ! gradual.value_or (false) && state.tempoMap().hasOneTempo() && ! state.hasTimedContent())
+                            state.setBPM (value);
+                        else
+                        {
+                            stopped (state);
+                            state.setTempo (value, tick, gradual);
+                        }
+                        return StateSerializer::tempoMap (state);
+                    } });
+
+    registry.add ({ "project.delete_tempo",
+                    "Removes the tempo change at 'at' (as project.get_tempo_map gives it); the tempo before it goes on. The song's first tempo stays.",
+                    Schema::properties ({ { "at", Schema::position() } }),
+                    { "at" }, Attribute::needsProject | Attribute::mutating | Attribute::stoppedOnly, {},
+                    [] (Context& c) -> juce::var
+                    {
+                        auto& state = c.state;
+                        const auto tick = tickParam (c.params, "at", state).value_or (0);
+                        // Positions given in seconds are rounded.
+                        std::optional<juce::int64> nearest;
+                        for (const auto& point : state.tempoMap().tempos())
+                            if (point.tick > 0 && (! nearest || std::abs (point.tick - tick) < std::abs (*nearest - tick)))
+                                nearest = point.tick;
+                        if (! nearest || std::abs (*nearest - tick) > 4)
+                            throw ControlError (ControlError::Reason::notFound, "No tempo change there.", "at", "See project.get_tempo_map.");
+                        state.deleteTempo (*nearest);
+                        return StateSerializer::tempoMap (state);
                     } });
 
     registry.add ({ "project.set_meter",
-                    "Sets the time signature for the whole project: 1-16 beats over 4 or 8. Nothing moves; bars and beats fall elsewhere.",
-                    Schema::properties ({ { "beats_per_bar", Schema::integer ("1-16.") }, { "beat_unit", Schema::integer ("4 or 8.") } }),
+                    "Sets the time signature: 1-16 beats over 4 or 8, the song's first one, or from 'bar' on, adding a change there or changing the one already there. Notes and clips stay where they are; later changes stay at their bar numbers.",
+                    Schema::properties ({ { "beats_per_bar", Schema::integer ("1-16.") }, { "beat_unit", Schema::integer ("4 or 8.") },
+                                          { "bar", Schema::integer ("Bar number from 1 (default 1).") } }),
                     {}, Attribute::needsProject | Attribute::mutating, {},
                     [] (Context& c) -> juce::var
                     {
-                        const auto current = c.state.document().meter;
-                        const auto beats = c.params.integer ("beats_per_bar").value_or (current.beatsPerBar);
-                        const auto unit = c.params.integer ("beat_unit").value_or (current.beatUnit);
+                        auto& state = c.state;
+                        const auto number = c.params.integer ("bar").value_or (1);
+                        if (number < 1 || number > TempoMap::maximumBar)
+                            throw ControlError::invalid ("bar", "from 1");
+                        const auto here = state.tempoMap().bar (number - 1).meter;
+                        const auto beats = c.params.integer ("beats_per_bar").value_or (here.beatsPerBar);
+                        const auto unit = c.params.integer ("beat_unit").value_or (here.beatUnit);
                         if (beats < 1 || beats > 16)
                             throw ControlError::invalid ("beats_per_bar", "from 1 to 16");
                         if (unit != 4 && unit != 8)
                             throw ControlError::invalid ("beat_unit", "4 or 8");
-                        notRecording (c.state);
-                        c.state.setMeter ({ (int) beats, (int) unit });
-                        return obj ({ { "meter", Units::meterText (c.state.document().meter) } });
+                        notRecording (state);
+                        const MusicalMeter meter { (int) beats, (int) unit };
+                        if (number == 1 && state.tempoMap().meters().size() == 1)
+                            state.setMeter (meter);
+                        else
+                        {
+                            stopped (state);
+                            state.setMeterAtBar (meter, number - 1);
+                        }
+                        return StateSerializer::tempoMap (state);
+                    } });
+
+    registry.add ({ "project.delete_meter",
+                    "Removes the time signature change at 'bar'; the one before it goes on. The song's first one stays.",
+                    Schema::properties ({ { "bar", Schema::integer ("Bar number, as project.get_tempo_map gives it.") } }),
+                    { "bar" }, Attribute::needsProject | Attribute::mutating | Attribute::stoppedOnly, {},
+                    [] (Context& c) -> juce::var
+                    {
+                        auto& state = c.state;
+                        const auto number = c.params.integer ("bar").value_or (1);
+                        const auto& meters = state.tempoMap().meters();
+                        if (number <= 1 || std::none_of (meters.begin(), meters.end(), [&] (const MeterChange& m) { return m.bar == number - 1; }))
+                            throw ControlError (ControlError::Reason::notFound, "No time signature change there.", "bar", "See project.get_tempo_map.");
+                        state.deleteMeter (number - 1);
+                        return StateSerializer::tempoMap (state);
                     } });
 
     registry.add ({ "project.set_song_range",

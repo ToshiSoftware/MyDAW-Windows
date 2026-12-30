@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>MyDAW for Windows Operation Manual v5.6</title>
+<title>MyDAW for Windows Operation Manual v6.0</title>
 <!-- MyDAW for Windows — Copyright (C) 2026 ToshiSoftware. SPDX-License-Identifier: AGPL-3.0-only -->
 <!-- The Windows edition of the Mac version's docs/manual/OperationManual_en.html. scripts/make-manual.ps1 makes the PDF. -->
 <style>
@@ -53,7 +53,7 @@ pre { background: #f3f5f7; padding: 8px 12px; border-radius: 4px; font-size: 9.5
 <div class="cover">
   <h1>MyDAW for Windows Operation Manual</h1>
   <div class="sub">From your first recording to editing, mixing and exporting</div>
-  <div><span class="ver">Version 5.6</span></div>
+  <div><span class="ver">Version 6.0</span></div>
   <div class="box">
     MyDAW is software (a DAW) for recording sound from a microphone or audio interface and for playing back, editing and mixing many tracks together. This manual describes the Windows version. Projects are shared with the Mac version: a project made on either one opens on the other.<br>
     This manual follows the order in which you actually work, so that even first-time DAW users will not get lost. Start by reading chapters 2 to 5 in order while you record your first song.<br>
@@ -233,7 +233,7 @@ pre { background: #f3f5f7; padding: 8px 12px; border-radius: 4px; font-size: 9.5
 <tr><td class="n">9</td><td><b>TAKE</b>: turns on takes, for recording several versions on one track. It cannot be turned off again (see “Using takes” in chapter 7).</td></tr>
 <tr><td class="n">10</td><td><b>A</b>: shows the volume automation (a line that changes the volume during the song; chapter 9). The number to its right is the volume at the playhead.</td></tr>
 </table>
-<p>To add a track, click the <span class="btn">+</span> button above the track headers and choose <b>Add Audio Track</b>. The track is added below the selected track (the current track). For <b>Add Instrument Track</b> in the same menu, see chapter 12. For <b>Add Folder</b> in the same menu, see "Grouping tracks in folders" below; for <b>Add Chord Track</b>, see "Chord track" in chapter 13.</p>
+<p>To add a track, click the <span class="btn">+</span> button above the track headers and choose <b>Add Audio Track</b>. The track is added below the selected track (the current track). For <b>Add Instrument Track</b> in the same menu, see chapter 12. For <b>Add Folder</b> in the same menu, see "Grouping tracks in folders" below; for <b>Show Chord Track</b>, see "Chord track" in chapter 13.</p>
 <h3>Changing the track order</h3>
 <p>Grab a free spot on a track header (around the track name or the meter) and drag it up or down. While you drag, the track follows the mouse and a white line shows where it will land. Release the mouse to drop it there.</p>
 <p>The mixer channels follow the same order (they cannot be reordered in the mixer itself). A drag cannot start on a button, a menu or the bottom edge (height). Reordering tracks cannot be undone with <span class="key">Ctrl+Z</span>.</p>
@@ -452,13 +452,13 @@ pre { background: #f3f5f7; padding: 8px 12px; border-radius: 4px; font-size: 9.5
 <h4>Collecting the best parts on the track</h4>
 <ol class="steps">
 <li>Drag over the <b>lower half</b> (9 in Figure 7-3) of a take to select the range you want.</li>
-<li>Press <b>↑</b> (6 in Figure 7-3), or right-click the range and choose <b>Copy to Track</b>. The range becomes one clip at the same position on the track.</li>
+<li>Press <b>↑</b> (6 in Figure 7-3), or right-click the range and choose <b>Copy to Track</b>. The clips in the range are placed at the same position on the track.</li>
 <li>Do the same for the other parts, choosing the best take for each.</li>
 <li>Turn S off on every take and listen to the finished track.</li>
 </ol>
 <ul>
 <li>A copied clip is separate from the take: editing it does not change the take.</li>
-<li>If you changed the volume or fades in the take, the result is copied. Silence in the range is copied too, and the new clip lies on top of the clips already on the track.</li>
+<li>The copy lies on top of the clips already on the track. It is divided into clips as in the take, with the same volume and fades. If the range has silence or fades and there are older clips below, a silent clip is added so that they are not heard.</li>
 <li>You can also add and delete takes by right-clicking a take’s header.</li>
 <li>You can also drag clips up or down to another take or track. While you hold <span class="key">Shift</span>, their time does not change.</li>
 </ul>
@@ -1013,7 +1013,7 @@ pre { background: #f3f5f7; padding: 8px 12px; border-radius: 4px; font-size: 9.5
 <ul>
 <li>When the current track (or the one you drop on) is an instrument track, the file goes into it. The file's other tracks become new instrument tracks; choose their instruments afterwards.</li>
 <li>Clips are placed where they are in the file.</li>
-<li>When the file's tempo or time signature differs from the project's, you are asked whether to use it (a time signature whose lower number is not 4 or 8 is ignored without asking).</li>
+<li>When the file's tempo or time signature differs from the project's, you are asked whether to use it, changes during the song included (a time signature whose lower number is not 4 or 8 is ignored without asking).</li>
 </ul>
 
 <h3>Exporting MIDI files</h3>
@@ -1021,7 +1021,7 @@ pre { background: #f3f5f7; padding: 8px 12px; border-radius: 4px; font-size: 9.5
 <ul>
 <li>The files go into the <b>midi</b> folder inside the project folder (made if it is not there).</li>
 <li>Files are named "track number_folder name_track name.mid". The track number counts from the top, audio tracks included (takes are not counted). For a track outside any folder, the folder name is "NoFolder". Examples: <code>3_Drums_Kick.mid</code>, <code>5_NoFolder_Bass.mid</code></li>
-<li>Every file begins at the start of the song, so the parts line up when you place them at the start in another DAW. The tempo and time signature are included.</li>
+<li>Every file begins at the start of the song, so the parts line up when you place them at the start in another DAW. The tempo and time signature are included with their changes (a gradual tempo becomes steps of a 1/16 note).</li>
 <li>Muted clips and notes are left out; the tracks' M and S make no difference. A track with nothing to export gets no file.</li>
 <li>If files with the same names exist, you are asked whether to replace them.</li>
 </ul>
@@ -1136,8 +1136,8 @@ pre { background: #f3f5f7; padding: 8px 12px; border-radius: 4px; font-size: 9.5
 
 <h2 class="chapter" id="ch13">13. Tempo, time signature, click and ruler</h2>
 <ul>
-<li><b>Tempo (BPM)</b>: type a number into TEMPO (20–400, default 120). It counts quarter notes, whatever the time signature.</li>
-<li><b>Time signature</b>: in METER, to the right of TEMPO, choose the upper number (1–16) and the lower number (4 or 8); the default is 4/4. A project has one time signature, with no changes during the song. Changing it does not move clips or notes: only the bar lines fall elsewhere.</li>
+<li><b>Tempo (BPM)</b>: type a number into TEMPO (20–400, default 120). It counts quarter notes, whatever the time signature. In a song whose tempo changes, it shows the tempo at the playhead, and typing changes the tempo of that section.</li>
+<li><b>Time signature</b>: in METER, to the right of TEMPO, choose the upper number (1–16) and the lower number (4 or 8); the default is 4/4. Changing it does not move clips or notes: only the bar lines fall elsewhere. In a song whose time signature changes, it shows and changes that of the section at the playhead.</li>
 <li><b>Metronome</b>: turn it on to hear a click while playing or recording; the first beat of a bar is higher. With 8 as the lower number it clicks on every eighth note. Turned on during playback or recording, it starts clicking from the next beat.</li>
 <li><b>Ruler</b>: click the time display in the transport bar (at the left of item 16 in figure 3-2) to switch between time and bars/beats. In bars/beats, the beat numbers (2, 3, 4 …) are shown above the beat lines as well as the bar numbers; at a zoom of 25 or less the beat numbers are left out.</li>
 <li><b>Tempo in plug-ins</b>: the tempo and time signature also reach the SYNC of MyDelay and MyChorusPan and other plug-ins that can follow a tempo. Some plug-ins need their own tempo setting matched by hand.</li>
@@ -1160,17 +1160,35 @@ pre { background: #f3f5f7; padding: 8px 12px; border-radius: 4px; font-size: 9.5
 </ul>
 <p>Flags are stored in beats, so they move with a tempo change.</p>
 
+<h3>Tempo track (changing the tempo or time signature during the song)</h3>
+<p>Choose <span class="btn">+</span> → <b>Show Tempo Track</b> to see the tempo line and the time signatures under the ruler. The changes stay in effect while the track is hidden.</p>
+<ul>
+<li><b>Changing the tempo</b>: put the playhead where the tempo should change, right-click the tempo track, choose <b>Add Tempo Change at Playhead…</b> and type the tempo from there on. Double-clicking an empty place adds one where you click. Drag a dot up or down for the tempo and sideways for its place (<span class="key">Alt</span> for steps of 0.1). With Snap on it keeps to the beats.</li>
+<li><b>Gradual changes (rit., accel.)</b>: put a dot where the change begins and one where it ends, then right-click the first and choose <b>Change Gradually to the Next Tempo</b>.</li>
+<li><b>Changing the time signature</b>: put the playhead in the bar, right-click the tempo track and choose <b>Add Time Signature Change at Playhead…</b>. It goes in at the start of that bar. For a single different bar, put the old time signature back at the next bar.</li>
+<li><b>Editing and deleting</b>: double-click a dot or a time signature to type another value; the right-click menu deletes it.</li>
+</ul>
+<p>When the tempo changes, MIDI clips, chords, the click, the punch range, the flags and volume automation stay at their bars. Audio clips stay at their bars, too, and are stretched to the new tempo. Change the tempo while stopped; <span class="key">Ctrl+Z</span> undoes it.</p>
+<h3>Recordings stretch to follow the tempo</h3>
+<p>When you change the tempo after recording, audio clips are stretched from the tempo they were recorded at to the current one, at the same pitch. They follow gradual changes too. As long as the tempo is unchanged, your recording is played as it is.</p>
+<ul>
+<li>Clips that play a stretched sound show a small metronome. Clips that play the recording as it is do not.</li>
+<li><b>To keep a clip from stretching</b>: right-click it and turn off <b>Stretch to Follow the Tempo</b>. It keeps its recorded length and still starts at its bar. Choose it again to go back. Select several clips to switch them together.</li>
+<li>Your recording is not changed. The stretched sound is written to the <code>Stretched</code> folder inside <code>Recordings</code>; if you delete it, it is made again when needed.</li>
+<li>The larger the change, the more attacks and decays sound different. A few percent is hardly noticeable.</li>
+</ul>
+<div class="tip"><b>Opening in MyDAW 5.6 or earlier</b>Tempo and time signature changes during the song are not read by MyDAW 5.6 and earlier, and saving there loses them.</div>
 <h3>Chord track</h3>
 <p>A track for writing down the song's chords (C, Am7, G/B and so on). A project can have one. It makes no sound.</p>
 <ul>
-<li><b>Adding it</b>: <span class="btn">+</span> → <b>Add Chord Track</b>. It appears right under the ruler and stays in view while you scroll the tracks up and down. Its height is fixed and does not follow the track height.</li>
+<li><b>Showing it</b>: <span class="btn">+</span> → <b>Show Chord Track</b>. It appears right under the ruler and stays in view while you scroll the tracks up and down. Its height is fixed and does not follow the track height.</li>
 <li><b>Writing a chord</b>: double-click an empty place. A one-bar box appears in that bar with a field for its name. Type the chord and press <span class="key">Enter</span> (<span class="key">Esc</span> cancels). Pressing Enter with no name makes no box.</li>
 <li><b>Renaming</b>: double-click the box.</li>
 <li><b>Moving and resizing</b>: as with clips, drag the middle of a box to move it and its left or right edge to change its length. With snap on it follows the beats. A chord cannot be moved over another.</li>
 <li><b>Selecting and deleting</b>: click to select, <span class="key">Shift</span>- or <span class="key">Ctrl</span>-click to add to the selection. Delete with <span class="key">Delete</span> or <b>Delete Chord</b> in the right-click menu.</li>
-<li><b>Removing the track</b>: right-click its name or the lane and choose <b>Delete Chord Track</b>.</li>
+<li><b>Hiding it</b>: choose <b>Hide Chord Track</b> in the <span class="btn">+</span> menu, or right-click its name or the lane. The chords stay and are there again when you show the track.</li>
 </ul>
-<p>Chord edits can be undone with <span class="key">Ctrl+Z</span> (adding or removing the chord track cannot). Chords are stored in beats, so they move with a tempo change. Chord tracks written in the Mac version open as they are. You can also ask the AI chat, for example "Write C, Am, F, G from bar 1" (chapter 18).</p>
+<p>Chord edits can be undone with <span class="key">Ctrl+Z</span>. Chords are stored in beats, so they move with a tempo change. Chord tracks written in the Mac version open as they are. You can also ask the AI chat, for example "Write C, Am, F, G from bar 1" (chapter 18).</p>
 
 <h2 class="chapter" id="ch14">14. Adjusting the view</h2>
 <table>
@@ -1566,6 +1584,6 @@ gemini mcp list</pre>
 <tr><td>Claude / Claude Code</td><td>Anthropic's AI / the tool for using that AI on a computer. MyDAW's chat talks to Claude through Claude Code.</td></tr>
 <tr><td>External control</td><td>A program such as an AI operating MyDAW. Accepted only when turned on in Settings.</td></tr>
 </table>
-<p class="small">MyDAW for Windows Operation Manual v5.6 / for Windows 10 and 11 (64-bit) / <code>https://github.com/ToshiSoftware/MyDAW-Windows</code></p>
+<p class="small">MyDAW for Windows Operation Manual v6.0 / for Windows 10 and 11 (64-bit) / <code>https://github.com/ToshiSoftware/MyDAW-Windows</code></p>
 </body>
 </html>

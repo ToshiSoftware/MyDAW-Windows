@@ -188,7 +188,7 @@ void registerAnalyzeViewCommands (CommandRegistry& registry)
     // midiclip.export_smf ------------------------------------------------------------
 
     registry.add ({ "midiclip.export_smf",
-                    "Writes a MIDI clip (what it plays: notes and controller events inside the clip) to a Standard MIDI File (format 0, the project's tempo and time signature). By default the file starts at the clip's start; with keep_position it starts at the song's start.",
+                    "Writes a MIDI clip (what it plays: notes and controller events inside the clip) to a Standard MIDI File (format 0, with the project's tempos and time signatures there). By default the file starts at the clip's start; with keep_position it starts at the song's start.",
                     Schema::properties ({
                         { "clip", midiClipSchema() }, { "track", Schema::track() },
                         { "path", Schema::string ("Output .mid file (absolute).") },
@@ -212,8 +212,9 @@ void registerAnalyzeViewCommands (CommandRegistry& registry)
                                                 "Ask the user, then send again with overwrite: true.");
                         StandardMIDIFile::OutputTrack output;
                         output.name = track->name;
-                        output.add (*clip, c.params.boolean ("keep_position").value_or (false) ? (juce::int64) 0 : clip->startTick);
-                        const auto data = StandardMIDIFile::write (output, 0, Units::bpm (state), Units::meter (state));
+                        const auto origin = c.params.boolean ("keep_position").value_or (false) ? (juce::int64) 0 : clip->startTick;
+                        output.add (*clip, origin);
+                        const auto data = StandardMIDIFile::write (output, 0, state.tempoMap(), origin);
                         if (! file.getParentDirectory().createDirectory() || ! file.replaceWithData (data.getData(), data.getSize()))
                             throw ControlError (ControlError::Reason::invalidParams, "Could not write " + file.getFullPathName() + ".", "path");
                         return obj ({ { "path", file.getFullPathName() }, { "notes", output.noteCount }, { "bytes", (int) data.getSize() } });

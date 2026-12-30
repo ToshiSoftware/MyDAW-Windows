@@ -392,9 +392,17 @@ std::vector<Seam> seams (const std::vector<ClipDocument>& clips)
     return result;
 }
 
-std::vector<Seam> seamsNeedingFade (const std::vector<ClipDocument>& before, const std::vector<ClipDocument>& after)
+std::vector<Seam> seamsNeedingFade (const std::vector<ClipDocument>& before, const std::vector<ClipDocument>& after,
+                                    const std::vector<std::set<juce::String>>& wanted)
 {
-    const auto known = seams (before);
+    auto known = seams (before);
+    for (const auto& ids : wanted)
+    {
+        std::vector<ClipDocument> set;
+        std::copy_if (after.begin(), after.end(), std::back_inserter (set), [&] (const ClipDocument& c) { return ids.count (c.id) != 0; });
+        const auto kept = seams (set);
+        known.insert (known.end(), kept.begin(), kept.end());
+    }
     auto result = seams (after);
     result.erase (std::remove_if (result.begin(), result.end(), [&] (const Seam& seam)
     {

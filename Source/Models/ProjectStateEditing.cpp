@@ -669,7 +669,7 @@ void ProjectState::splitSelectionAtPlayhead()
     }
     const auto midi = selectedMIDIClips();
     if (! midi.empty())
-        splitMIDIClipsAt (midi, MIDITiming::ticks (currentTime(), doc.bpm));
+        splitMIDIClipsAt (midi, playheadTick());
     // The menu command on any selected clip acts on the whole selection.
     const auto selected = selectedAudioClips();
     if (! selected.empty())
@@ -688,9 +688,9 @@ void ProjectState::duplicateSelectedClips()
     for (const auto& [trackID, clipID] : selected)
         blockStart = std::min (blockStart, clip (trackID, clipID)->startTime);
     for (const auto& [trackID, clipID] : midi)
-        blockStart = std::min (blockStart, MIDITiming::seconds (midiClip (trackID, clipID)->startTick, doc.bpm));
+        blockStart = std::min (blockStart, doc.tempoMap.seconds (midiClip (trackID, clipID)->startTick));
     const double offset = currentTime() - blockStart;
-    const auto tickOffset = MIDITiming::ticks (currentTime(), doc.bpm) - MIDITiming::ticks (blockStart, doc.bpm);
+    const auto tickOffset = playheadTick() - doc.tempoMap.tick (blockStart);
     std::vector<std::pair<juce::String, MIDIClipDocument>> midiCopies;
     for (const auto& [trackID, clipID] : midi)
     {
@@ -801,7 +801,7 @@ void ProjectState::copySelection()
             for (const auto& [trackID, clipID] : selectedMIDIClips())
                 if (const int index = laneIndex (trackID); index >= 0)
                 {
-                    midiStart = std::min (midiStart, MIDITiming::seconds (midiClip (trackID, clipID)->startTick, doc.bpm));
+                    midiStart = std::min (midiStart, doc.tempoMap.seconds (midiClip (trackID, clipID)->startTick));
                     midiTop = std::min (midiTop, index);
                 }
             copyAutomationPointsWithClips (midiStart, midiTop);
@@ -819,7 +819,9 @@ void ProjectState::copySelection()
         ClipboardClip item;
         item.clip = c.clip;
         // The full path, so a paste after the project moved still finds the file.
-        item.clip.filePath = resolvePath (c.clip.filePath, folder).getFullPathName();
+        item.clip.changeFilePaths ([&] (const juce::String& path) { return resolvePath (path, folder).getFullPathName(); });
+        if (! item.clip.tempo)
+            item.clip.tempo = recordedTempo (c.clip, doc.tempoMap);
         if (const auto* source = track (lanes[(size_t) c.trackIndex]); Takes::isTake (*source))
             item.clip.sourceTakeNumber = Takes::number (*source);
         item.groupPlace = FolderGroup::place (doc, *track (lanes[(size_t) c.trackIndex]));
@@ -905,7 +907,9 @@ void ProjectState::paste()
             continue;
         ClipDocument c;
         c.id = ClipEdit::newID();
-        c.filePath = relativePath (juce::File (item.clip.filePath), folder);
+        c.filePath = item.clip.filePath;
+        c.tempo = item.clip.tempo;
+        c.changeFilePaths ([&] (const juce::String& path) { return relativePath (juce::File (path), folder); });
         c.originalDuration = item.clip.originalDuration;
         const double start = pasteTime + item.timeOffset;
         ClipEdit::setTrim (c, start, item.clip.sourceStartTime, item.clip.duration);
@@ -1166,6 +1170,10 @@ juce::Result ProjectState::reverseClip (const juce::String& trackID, ClipDocumen
     c.filePath = relativePath (destination, folder);
     if (auto reader = openReader (destination); reader != nullptr && reader->sampleRate > 0.0)
         c.originalDuration = (double) reader->lengthInSamples / reader->sampleRate;
+    // The new file is at the tempo it was made at.
+    const bool follows = c.followsTempo();
+    c.tempo = recordedTempo (c, doc.tempoMap);
+    c.tempo->follows = follows;
     ClipEdit::setFadeIn (c, fadeOut.first);
     c.fadeInCurve = fadeOut.second;
     ClipEdit::setFadeOut (c, fadeIn.first);
@@ -1418,7 +1426,12 @@ void ProjectState::locateClipFile (const juce::String& trackID, const juce::Stri
         for (auto& t : self->doc.tracks)
             for (auto& c : t.clips)
                 if (resolvePath (c.filePath, folder).getFileName() == originalName)
+                {
                     c.filePath = newPath;
+                    // A stretched copy's tempo says nothing about another file.
+                    if (c.isStretched())
+                        c.tempo.reset();
+                }
         self->refreshClipMetadata();
         self->clipsChanged();
     });
@@ -1620,6 +1633,7 @@ ProjectState::EditSnapshot ProjectState::makeSnapshot() const
     s.masterAutomation = doc.masterVolumeAutomation;
     if (doc.chordTrack.has_value())
         s.chords = doc.chordTrack->chords;
+    s.tempoMap = doc.tempoMap;
     return s;
 }
 
@@ -1646,6 +1660,12 @@ bool ProjectState::sameContent (const EditSnapshot& a, const EditSnapshot& b)
 
 void ProjectState::restoreSnapshot (const EditSnapshot& s)
 {
+    if (s.restoresTempoMap)
+    {
+        const auto old = doc.tempoMap;
+        doc.tempoMap = s.tempoMap;
+        keepView (old, s.tempoMap);
+    }
     // A track added after the snapshot keeps what it has (adding tracks is not undone).
     for (auto& t : doc.tracks)
     {
@@ -1672,16 +1692,24 @@ void ProjectState::restoreSnapshot (const EditSnapshot& s)
             it = ChordTrack::find (*s.chords, *it) == nullptr ? chordSelection.erase (it) : std::next (it);
     }
     timeRange.reset();
+    restoreMissingStretchedFiles();
     clipsChanged();
 }
 
 void ProjectState::beginClipEdit()
 {
-    if (! activeEdit.has_value())
-        activeEdit = makeSnapshot();
+    if (activeEdit.has_value())
+        return;
+    noteRecordedTempos();
+    activeEdit = makeSnapshot();
 }
 
 void ProjectState::endClipEdit (bool syncEngineAfter)
+{
+    endClipEdit (syncEngineAfter, {});
+}
+
+void ProjectState::endClipEdit (bool syncEngineAfter, const std::vector<std::set<juce::String>>& wantedSeams)
 {
     if (clipEditHoldDepth > 0 && activeEdit.has_value())
     {
@@ -1696,10 +1724,21 @@ void ProjectState::endClipEdit (bool syncEngineAfter)
     {
         auto snapshot = std::move (*activeEdit);
         activeEdit.reset();
+        const auto stretched = refreshStretchedClips();
+        snapshot.restoresTempoMap = ! (snapshot.tempoMap == doc.tempoMap);
+        if (! stretched.ok)
+        {
+            // Taken back as a whole: the clips would be off the beat.
+            restoreSnapshot (snapshot);
+            if (! stretched.cancelled)
+                presentError (trFormat ("The recordings could not be fitted to the tempo, so the change was taken back.\n\n%@", { stretched.error }));
+            return;
+        }
+        syncEngineAfter = syncEngineAfter || stretched.changed;
         // Clips that newly overlap get a short crossfade, in the same undo step.
-        FolderGroup::addSeamFades (snapshot.clips, doc);
+        FolderGroup::addSeamFades (snapshot.clips, doc, wantedSeams);
         // A press on a handle without moving it changes nothing: no undo step.
-        if (! sameContent (snapshot, makeSnapshot()))
+        if (snapshot.restoresTempoMap || ! sameContent (snapshot, makeSnapshot()))
         {
             undoStack.push_back (std::move (snapshot));
             redoStack.clear();
@@ -1747,6 +1786,7 @@ void ProjectState::undo()
     auto snapshot = std::move (undoStack.back());
     undoStack.pop_back();
     redoStack.push_back (makeSnapshot());
+    redoStack.back().restoresTempoMap = snapshot.restoresTempoMap;
     restoreSnapshot (snapshot);
 }
 
@@ -1757,6 +1797,7 @@ void ProjectState::redo()
     auto snapshot = std::move (redoStack.back());
     redoStack.pop_back();
     undoStack.push_back (makeSnapshot());
+    undoStack.back().restoresTempoMap = snapshot.restoresTempoMap;
     restoreSnapshot (snapshot);
 }
 } // namespace mydaw

@@ -35,6 +35,8 @@ juce::var takeSchema();
 /** A required on / off parameter (TrackCommands.cpp). */
 bool requiredBool (const Params& params, const juce::String& key);
 juce::var midiClipSchema();
+/** A position parameter as a tick of the song, if it was given (MIDICommands.cpp). */
+std::optional<juce::int64> tickParam (const Params& params, const juce::String& key, ProjectState& state);
 /** {"anyOf": [string, number, object]} with a description. */
 juce::var anyValue (const juce::String& description, const juce::StringArray& types = { "string", "number", "object" });
 

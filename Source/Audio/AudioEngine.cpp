@@ -19,8 +19,6 @@ constexpr int writerBufferSeconds = 10;
 /** How often the length goes into the header of a recording: what a crash leaves can be read up to there. */
 constexpr int writerFlushSeconds = 5;
 
-double clampedBPM (double bpm) { return juce::jlimit (20.0, 400.0, bpm); }
-
 /** What a track's plan depends on: a new plan is made only when this changes. */
 juce::String planKey (const TrackDocument& track, const juce::File& folder)
 {
@@ -109,6 +107,7 @@ AudioEngine::AudioEngine (AudioDeviceService& d, PluginCatalog& catalog) : devic
     for (auto& p : inputPeaks)
         p.store (0.0f);
     graphSwap.publish (std::make_unique<Graph>());
+    tempoSwap.publish (std::make_unique<TempoMap>());
     masterAutomation.set ({});
     writerThread.startThread();
     midiInputService.onMessage = [this] (juce::uint32 packed, double timeMs) { receiveLiveMIDI (packed, timeMs); };
@@ -289,7 +288,7 @@ void AudioEngine::syncTracks (const ProjectDocument& doc, const juce::File& proj
     for (auto& [trackID, slot] : instrumentSlots)
         slot->setEnabledOutputBuses (wantedBuses[trackID]);
 
-    syncInstrumentPlans (doc.bpm);
+    syncInstrumentPlans (doc.tempoMap);
     updateMixerLevels (doc);
     updateVolumeAutomation (doc);
     if (key != graphKey)
@@ -327,10 +326,10 @@ juce::String AudioEngine::resolvedDestination (const TrackDocument& track, const
     return destination.id;
 }
 
-void AudioEngine::syncInstrumentPlans (double tempo)
+void AudioEngine::syncInstrumentPlans (const TempoMap& tempoMap)
 {
     const double sr = rendererRate > 0.0 ? rendererRate : 48000.0;
-    planBPM = tempo;
+    planTempoMap = tempoMap;
     for (const auto& [trackID, slot] : instrumentSlots)
     {
         auto it = channels.find (trackID);
@@ -344,7 +343,13 @@ void AudioEngine::syncInstrumentPlans (double tempo)
             key ^= (juce::uint64) value;
             key *= 1099511628211ull;
         };
-        mix ((juce::int64) std::llround (tempo * 1000.0));
+        for (const auto& point : tempoMap.tempos())
+        {
+            mix (point.tick);
+            mix ((juce::int64) std::llround (point.bpm * 1.0e6));
+            mix (point.isGradual ? 1 : 0);
+        }
+        mix (-3);
         mix ((juce::int64) std::llround (sr));
         for (const auto& clip : c.midiClips)
         {
@@ -372,7 +377,7 @@ void AudioEngine::syncInstrumentPlans (double tempo)
         {
             TrackDocument source;
             source.midiClips = c.midiClips;
-            c.midiPlan = MIDIPlaybackPlan::make (source, tempo, sr);
+            c.midiPlan = MIDIPlaybackPlan::make (source, tempoMap, sr);
             c.midiPlanKey = key;
         }
         c.midiPlanSlot = slot.get();
@@ -804,11 +809,12 @@ void AudioEngine::Delay::process (float* left, float* right, int frames, int del
     }
 }
 
-void AudioEngine::setTempo (double newBPM, MusicalMeter meter)
+void AudioEngine::setTempoMap (const TempoMap& tempoMap)
 {
-    bpm.store (clampedBPM (newBPM));
-    beatsPerBar.store (std::max (1, meter.beatsPerBar));
-    beatUnit.store (std::max (1, meter.beatUnit));
+    if (tempoMap == currentTempoMap)
+        return;
+    currentTempoMap = tempoMap;
+    tempoSwap.publish (std::make_unique<TempoMap> (tempoMap));
 }
 
 void AudioEngine::setMetronome (bool enabled, double timingOffsetMs, double volume)
@@ -1486,7 +1492,7 @@ void AudioEngine::rebuildForSampleRate()
         next[id] = c;
     }
     channels = std::move (next);
-    syncInstrumentPlans (planBPM);
+    syncInstrumentPlans (TempoMap (planTempoMap));
     publishGraph();
     updateLatencies();
 }
@@ -1679,6 +1685,7 @@ void AudioEngine::audioDeviceIOCallbackWithContext (const float* const* inputs, 
     if (! offline)
         load.cycleBegin();
     auto* graph = graphSwap.acquire();
+    audioTempoMap = tempoSwap.acquire();
 
     // Transport commands from the message thread.
     const auto generation = commandGeneration.load (std::memory_order_acquire);
@@ -1808,12 +1815,11 @@ void AudioEngine::setPlayHead (juce::int64 frame) noexcept
     // Stopped, the plug-ins see the playhead standing (the Mac: not moving).
     auto& head = host.playHead();
     const double sr = rate.load (std::memory_order_relaxed);
-    head.bpm = bpm.load (std::memory_order_relaxed);
-    head.numerator = beatsPerBar.load (std::memory_order_relaxed);
-    head.denominator = beatUnit.load (std::memory_order_relaxed);
     head.sampleRate = sr;
     head.playing = audioPlaying;
     head.frame = audioPlaying ? frame : (juce::int64) std::llround (idleTime.load (std::memory_order_relaxed) * sr);
+    if (audioTempoMap != nullptr)
+        head.position = audioTempoMap->playPosition (sr > 0.0 ? (double) head.frame / sr : 0.0);
 }
 
 void AudioEngine::applyAutomation (Automation& automation, float* l, float* r, int frames, double time) noexcept
@@ -2068,25 +2074,24 @@ void AudioEngine::renderChunk (const float* const* inputs, int numInputs, int in
 void AudioEngine::addClicks (float* left, float* right, int frames) noexcept
 {
     const double sr = rate.load (std::memory_order_relaxed);
-    if (sr <= 0.0 || clickNormal.getNumSamples() == 0)
+    if (sr <= 0.0 || clickNormal.getNumSamples() == 0 || audioTempoMap == nullptr)
         return;
-    const double interval = 60.0 / clampedBPM (bpm.load()) * 4.0 / beatUnit.load();
     const double offset = metronomeOffsetMs.load() / 1000.0;
-    const int bar = beatsPerBar.load();
+    const auto& map = *audioTempoMap;
     const float gain = (float) metronomeVolume.load();
     const auto first = transportFrame;
     const auto end = transportFrame + frames;
 
-    auto k = std::max<juce::int64> (0, (juce::int64) std::floor ((first / sr - offset) / interval) - 1);
-    for (;; ++k)
+    // From a beat early: rounding must not lose the first one.
+    const auto searchFrom = map.tick ((double) first / sr - offset) - MIDITiming::ticksPerBeat;
+    for (auto beat = map.beatAtOrAfter (std::max<juce::int64> (0, searchFrom));; beat = map.beatAfter (beat))
     {
-        const auto clickFrame = (juce::int64) std::llround ((k * interval + offset) * sr);
+        const auto clickFrame = (juce::int64) std::llround ((map.seconds (beat.tick) + offset) * sr);
         if (clickFrame >= end)
             break;
         if (clickFrame < first || clickFrame < audioStartFrame)
             continue;   // none in the pre-roll
-        const bool accent = k % bar == 0;
-        const auto& buffer = accent ? clickAccent : clickNormal;
+        const auto& buffer = beat.isBarStart() ? clickAccent : clickNormal;
         for (auto& v : clickVoices)
             if (v.data == nullptr)
             {

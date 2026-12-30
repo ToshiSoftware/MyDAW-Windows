@@ -47,6 +47,6 @@ struct SustainConversion
         does nothing there. */
     static std::optional<SustainConversion> make (const std::vector<TrackDocument>& tracks,
                                                   const std::map<juce::String, std::set<juce::String>>& selection,
-                                                  juce::int64 ticksPerBar);
+                                                  const TempoMap& tempoMap);
 };
 } // namespace mydaw

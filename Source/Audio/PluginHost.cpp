@@ -211,16 +211,14 @@ bool PluginSlot::restoreState (const juce::MemoryBlock& componentState)
 juce::Optional<juce::AudioPlayHead::PositionInfo> EnginePlayHead::getPosition() const
 {
     PositionInfo info;
-    info.setBpm (bpm);
-    info.setTimeSignature (TimeSignature { numerator, denominator });
+    info.setBpm (position.bpm);
+    info.setTimeSignature (TimeSignature { position.meter.beatsPerBar, position.meter.beatUnit });
     const double seconds = sampleRate > 0.0 ? (double) frame / sampleRate : 0.0;
     info.setTimeInSamples (frame);
     info.setTimeInSeconds (seconds);
     // Quarter notes from the song's start (the Mac's beat position).
-    const double ppq = seconds * bpm / 60.0;
-    info.setPpqPosition (ppq);
-    const double barQuarters = denominator > 0 ? numerator * 4.0 / denominator : 4.0;
-    info.setPpqPositionOfLastBarStart (std::floor (ppq / barQuarters) * barQuarters);
+    info.setPpqPosition (position.beat);
+    info.setPpqPositionOfLastBarStart (position.downbeat);
     info.setIsPlaying (playing);
     return info;
 }

@@ -288,7 +288,8 @@ std::vector<Range> commonSilences (const std::vector<std::vector<Range>>& found,
     return common;
 }
 
-void addSeamFades (const std::map<juce::String, std::vector<ClipDocument>>& before, ProjectDocument& doc)
+void addSeamFades (const std::map<juce::String, std::vector<ClipDocument>>& before, ProjectDocument& doc,
+                   const std::vector<std::set<juce::String>>& wanted)
 {
     static const std::vector<ClipDocument> none;
     struct Found { ClipRef ref; ClipLayering::Seam seam; };
@@ -299,7 +300,7 @@ void addSeamFades (const std::map<juce::String, std::vector<ClipDocument>>& befo
         const auto& old = it != before.end() ? it->second : none;
         if (t.clips.size() < 2 || ClipEdit::sameClips (old, t.clips))
             continue;
-        for (const auto& seam : ClipLayering::seamsNeedingFade (old, t.clips))
+        for (const auto& seam : ClipLayering::seamsNeedingFade (old, t.clips, wanted))
             found.push_back ({ { t.id, seam.clipID }, seam });
     }
     for (const auto& f : found)

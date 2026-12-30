@@ -36,10 +36,11 @@ juce::String positionText (const ProjectState& state, double time)
     const auto& doc = state.document();
     if (doc.showsBeats)
     {
-        const int perBar = std::max (1, doc.meter.beatsPerBar);
-        const int totalTicks = juce::roundToInt (std::max (0.0, time) / state.secondsPerBeat() * 480.0);
-        const int beats = totalTicks / 480;
-        return juce::String::formatted ("%03d:%02d:%03d", beats / perBar + 1, beats % perBar + 1, totalTicks % 480);
+        const auto& map = state.tempoMap();
+        const auto tick = map.tick (std::max (0.0, time));
+        const auto position = map.position (tick);
+        const auto ticksPerBeat = MIDITiming::ticksPerMeterBeat (map.meterAtTick (tick));
+        return juce::String::formatted ("%03d:%02d:%03d", (int) position.bar + 1, (int) position.beat + 1, (int) (position.tick * 480 / ticksPerBeat));
     }
     const int totalMs = juce::roundToInt (std::max (0.0, time) * 1000.0);
     const int seconds = totalMs / 1000;
@@ -70,25 +71,24 @@ public:
         g.fillRect (0.0f, height - 1.0f, width, 1.0f);
 
         // Ticks: every beat (bars marked) or every 1 / 5 / 10 s.
-        const int perBar = std::max (1, doc.meter.beatsPerBar);
-        const double beat = state.secondsPerBeat();
-        const double interval = doc.showsBeats ? beat : (pps > 120 ? 1.0 : (pps > 40 ? 5.0 : 10.0));
+        const auto& map = state.tempoMap();
+        const double interval = pps > 120 ? 1.0 : (pps > 40 ? 5.0 : 10.0);
         const double firstTime = scroll / pps;
-        int marker = std::max (0, (int) std::floor (firstTime / interval) - (doc.showsBeats ? perBar : 1));
-        if (doc.showsBeats)
-            marker -= marker % perBar;
+        int marker = std::max (0, (int) std::floor (firstTime / interval) - 1);
+        // From the bar before the first one in view, whose number may reach in.
+        auto beat = map.beatAtOrAfter (map.bar (std::max<juce::int64> (0, map.barAtTick (map.tick (firstTime)).index - 1)).startTick);
         float barLabelMaxX = -1.0e9f;
-        for (;; ++marker)
+        for (;; ++marker, beat = map.beatAfter (beat))
         {
-            const double time = marker * interval;
+            const double time = doc.showsBeats ? map.seconds (beat.tick) : marker * interval;
             const float x = (float) (time * pps - scroll);
             if (x >= width + 40.0f)
                 break;
-            const bool isBarStart = doc.showsBeats && marker % perBar == 0;
+            const bool isBarStart = doc.showsBeats && beat.isBarStart();
             if (isBarStart)
             {
-                const float barWidth = (float) (beat * perBar * pps);
-                g.setColour (orange.withAlpha ((marker / perBar) % 2 == 0 ? 0.055f : 0.025f));
+                const float barWidth = (float) (map.seconds (beat.tick + MIDITiming::ticksPerBar (beat.meter)) * pps - scroll) - x;
+                g.setColour (orange.withAlpha (beat.bar % 2 == 0 ? 0.055f : 0.025f));
                 g.fillRect (x, 0.0f, barWidth, height);
             }
             g.setColour (isBarStart ? orange.withAlpha (0.95f) : white (0.35));
@@ -97,7 +97,7 @@ public:
 
             juce::String label;
             if (doc.showsBeats)
-                label = juce::String (isBarStart ? marker / perBar + 1 : marker % perBar + 1);
+                label = isBarStart ? juce::String (beat.bar + 1) : juce::String (beat.beat + 1);
             else
                 label = juce::String::formatted ("%02d:%02d", (int) time / 60, (int) time % 60);
             g.setColour (isBarStart ? orange : white (0.6));
@@ -135,9 +135,8 @@ public:
             drawFlag (g, false, *end);
 
         // Punch range: blinks while standing by, lit while recording inside.
-        const double quarter = state.beatDuration();
-        const float startX = (float) (doc.punchRange.startBeat * quarter * pps - scroll);
-        const float endX = (float) (doc.punchRange.endBeat * quarter * pps - scroll);
+        const float startX = (float) (map.secondsAtBeat (doc.punchRange.startBeat) * pps - scroll);
+        const float endX = (float) (map.secondsAtBeat (doc.punchRange.endBeat) * pps - scroll);
         auto& engine = state.engine();
         const bool enabled = doc.punchRange.enabled;
         const bool lit = ! (enabled && engine.isRecordPass() && ! engine.isPunchRecording()) || blinkLit();
@@ -161,7 +160,9 @@ public:
         float lift = 0.0f;
         if (engine.isPlaying())
         {
-            const double phase = std::fmod (std::max (0.0, now) / beat, 1.0);
+            const double ticks = map.ticks (std::max (0.0, now));
+            const auto bar = map.barAtTick ((juce::int64) std::floor (ticks));
+            const double phase = std::fmod ((ticks - (double) bar.startTick) / (double) MIDITiming::ticksPerMeterBeat (bar.meter), 1.0);
             lift = 16.0f * (float) std::sin (juce::MathConstants<double>::pi * phase);
         }
         g.setColour (owner.playheadColour());
@@ -197,9 +198,9 @@ public:
         const auto p = e.position;
         // The punch handles win where they overlap a flag; Alt lets the drag through to the flag.
         if (! e.mods.isAltDown() && std::abs (p.x - punchHandleX (true)) <= 12.0f && p.y <= 22.0f)
-            beginDrag (Drag::punchStart, state.document().punchRange.startBeat * state.beatDuration());
+            beginDrag (Drag::punchStart, state.tempoMap().secondsAtBeat (state.document().punchRange.startBeat));
         else if (! e.mods.isAltDown() && std::abs (p.x - punchHandleX (false)) <= 12.0f && p.y <= 22.0f)
-            beginDrag (Drag::punchEnd, state.document().punchRange.endBeat * state.beatDuration());
+            beginDrag (Drag::punchEnd, state.tempoMap().secondsAtBeat (state.document().punchRange.endBeat));
         else if (auto start = state.songStartTime(); start && pennantHit (true, *start, p))
             beginDrag (Drag::songStart, *start);
         else if (auto end = state.songEndTime(); end && pennantHit (false, *end, p))
@@ -225,14 +226,14 @@ public:
                 break;
             case Drag::punchStart:
             {
-                const double beat = state.snappedTimelineTime (std::max (0.0, raw)) / state.beatDuration();
+                const double beat = state.tempoMap().beat (state.snappedTimelineTime (std::max (0.0, raw)));
                 const auto& r = state.document().punchRange;
                 state.setPunchRange (std::min (beat, r.endBeat - 1.0), r.endBeat);
                 break;
             }
             case Drag::punchEnd:
             {
-                const double beat = state.snappedTimelineTime (std::max (0.0, raw)) / state.beatDuration();
+                const double beat = state.tempoMap().beat (state.snappedTimelineTime (std::max (0.0, raw)));
                 const auto& r = state.document().punchRange;
                 state.setPunchRange (r.startBeat, std::max (beat, r.startBeat + 1.0));
                 break;
@@ -286,7 +287,7 @@ private:
     {
         const auto& state = owner.projectState;
         const auto& r = state.document().punchRange;
-        const double t = (start ? r.startBeat : r.endBeat) * state.beatDuration();
+        const double t = state.tempoMap().secondsAtBeat (start ? r.startBeat : r.endBeat);
         // Kept inside the ruler at the timeline's left end.
         const double timelineX = std::max (12.0, t * owner.pixelsPerSecond());
         return (float) (timelineX - owner.scrollX());
@@ -1246,7 +1247,7 @@ private:
         auto& state = owner.projectState;
         const double pps = owner.pixelsPerSecond();
         return { (float) (state.secondsOfTick (c.startTick) * pps - owner.scrollX()), laneTop + 2.0f,
-                 std::max (2.0f, (float) (state.secondsOfTick (c.lengthTicks) * pps)), std::max (1.0f, laneHeight - 4.0f) };
+                 std::max (2.0f, (float) ((state.secondsOfTick (c.startTick + c.lengthTicks) - state.secondsOfTick (c.startTick)) * pps)), std::max (1.0f, laneHeight - 4.0f) };
     }
 
     /** Mouse-down: a press on an unselected clip selects it (Shift adds). A
@@ -1369,7 +1370,7 @@ private:
     /** A MIDI clip drawn as its notes, the pitch range filling its height up to a
         note thickness that still reads as a note (MIDIClipPreview). */
     static void paintMIDIClip (juce::Graphics& g, const MIDIClipDocument& c, juce::Rectangle<float> box,
-                               juce::Colour trackColour, bool selected)
+                               juce::Colour trackColour, const TempoMap& map, bool selected)
     {
         constexpr float maximumNoteHeight = 10.0f;
         g.saveState();
@@ -1394,15 +1395,19 @@ private:
             const float rowHeight = std::max (1.0f, std::min (maximumNoteHeight, available / rows));
             // A narrow pitch range sits in the middle of the clip.
             const float top = box.getY() + 3.0f + std::max (0.0f, (available - rows * rowHeight) / 2.0f);
-            const float scale = box.getWidth() / (float) c.lengthTicks;
+            // Notes lie where they sound: closer together where it is faster.
+            const double clipStart = map.seconds (c.startTick);
+            const double scale = box.getWidth() / std::max (1.0e-9, map.seconds (c.startTick + c.lengthTicks) - clipStart);
+            const auto place = [&] (juce::int64 contentTick)
+            { return box.getX() + (float) ((map.seconds (c.startTick + contentTick - c.contentOffsetTicks) - clipStart) * scale); };
             const auto clip = g.getClipBounds().toFloat();
             juce::RectangleList<float> bars;
             for (const auto& n : c.notes)
             {
                 if (n.isMuted || n.startTick < c.contentOffsetTicks || n.startTick >= visibleEnd)
                     continue;
-                const float x = box.getX() + (float) (n.startTick - c.contentOffsetTicks) * scale;
-                const float w = std::max (1.0f, (float) n.lengthTicks * scale);
+                const float x = place (n.startTick);
+                const float w = std::max (1.0f, place (n.startTick + n.lengthTicks) - x);
                 if (x > clip.getRight() || x + w < clip.getX())
                     continue;
                 const float y = top + (float) (high - n.pitch) * rowHeight;
@@ -1435,9 +1440,10 @@ private:
 
     /** At a clip's top left: its place in the track's layer order (1 = bottom),
         then in a box of its own the take it was copied from, unless that would
-        reach past the clip (ClipLayerBadge, ClipTakeBadge). */
+        reach past the clip (ClipLayerBadge, ClipTakeBadge). A metronome shows
+        that a copy stretched to the tempo is played. */
     static void paintBadges (juce::Graphics& g, juce::Rectangle<float> clipBox, float offsetY, const std::map<juce::String, int>& numbers,
-                             const juce::String& clipID, std::optional<int> sourceTake = {})
+                             const juce::String& clipID, std::optional<int> sourceTake = {}, bool isStretched = false)
     {
         constexpr float margin = 4.0f, spacing = 3.0f;
         float x = clipBox.getX() + margin;
@@ -1449,11 +1455,24 @@ private:
                 paintBadge (g, number, x, y);
             x += badgeWidth (number) + spacing;
         }
-        if (! sourceTake.has_value())
-            return;
-        const auto text = "TAKE " + juce::String (*sourceTake).paddedLeft ('0', 2);
-        if (x + badgeWidth (text) + margin <= clipBox.getRight())
-            paintBadge (g, text, x, y);
+        if (sourceTake.has_value())
+        {
+            const auto text = "TAKE " + juce::String (*sourceTake).paddedLeft ('0', 2);
+            if (x + badgeWidth (text) + margin <= clipBox.getRight())
+            {
+                paintBadge (g, text, x, y);
+                x += badgeWidth (text) + spacing;
+            }
+        }
+        if (isStretched && clipBox.getWidth() >= 70.0f && x + 13.0f <= clipBox.getRight())
+        {
+            const juce::Rectangle<float> box (x, y, 13.0f, 11.0f);
+            g.setColour (juce::Colour::greyLevel (0.12f));
+            g.fillRoundedRectangle (box, 2.5f);
+            g.setColour (white (0.45));
+            g.drawRoundedRectangle (box, 2.5f, 0.5f);
+            metronomeSymbol (g, box, juce::Colours::white, 8.0f);
+        }
     }
 
     void paintMIDIClips (juce::Graphics& g, const TrackDocument& track, juce::Rectangle<float> lane)
@@ -1471,7 +1490,7 @@ private:
             const auto box = midiBox (c, lane.getY(), lane.getHeight());
             if (box.getX() > width || box.getRight() < 0.0f)
                 continue;
-            paintMIDIClip (g, c, box, trackColour, selected);
+            paintMIDIClip (g, c, box, trackColour, state.tempoMap(), selected);
             paintBadges (g, box, 3.0f, numbers, c.id);
         }
     }
@@ -1495,7 +1514,7 @@ private:
                     continue;
                 const auto box = midiBox (c, (float) rowLocalTop (row) + midiDragOffset, (float) row.height);
                 g.beginTransparencyLayer (c.isMuted ? 0.35f : 0.85f);
-                paintMIDIClip (g, c, box, trackColour, true);
+                paintMIDIClip (g, c, box, trackColour, state.tempoMap(), true);
                 g.endTransparencyLayer();
                 juce::Path outline, dashed;
                 outline.addRoundedRectangle (box.reduced (1.0f), 3.0f);
@@ -1587,7 +1606,7 @@ private:
                              white (0.9), font (11.0f, true));
                 centredText (g, file.getFileName(), text.withHeight (14.0f).withCentre ({ box.getCentreX(), box.getCentreY() + 16.0f }),
                              white (0.7), monoFont (10.0f));
-                paintBadges (g, box, 8.0f, numbers, c.id, c.sourceTakeNumber);
+                paintBadges (g, box, 8.0f, numbers, c.id, c.sourceTakeNumber, c.isStretched());
                 continue;
             }
 
@@ -1618,7 +1637,7 @@ private:
             g.setColour (selected ? juce::Colours::white : trackColour.withAlpha (0.9f));
             g.drawRoundedRectangle (box.reduced (selected ? 1.0f : 0.5f), 3.0f, selected ? 2.0f : 1.0f);
             // Under the handles, so all of them stay visible.
-            paintBadges (g, box, 8.0f, numbers, c.id, c.sourceTakeNumber);
+            paintBadges (g, box, 8.0f, numbers, c.id, c.sourceTakeNumber, c.isStretched());
             paintHandles (g, geo, Takes::isTake (track));
             if (c.isMuted)
                 g.endTransparencyLayer();
@@ -2115,7 +2134,7 @@ private:
             for (auto it = track->midiClips.rbegin(); it != track->midiClips.rend() && clickedMIDI == nullptr; ++it)
             {
                 const double start = state.secondsOfTick (it->startTick) * pps;
-                if (content.x >= start && content.x <= start + std::max (4.0, state.secondsOfTick (it->lengthTicks) * pps))
+                if (content.x >= start && content.x <= std::max (start + 4.0, state.secondsOfTick (it->startTick + it->lengthTicks) * pps))
                     clickedMIDI = &*it;
             }
         }
@@ -2266,7 +2285,11 @@ private:
         else if (missing)
             menu.addItem (item (number + file.getFileName(), false, nullptr));
         else
-            menu.addItem (item (number + fileDescription (file), true, [file] { file.revealToUser(); }));
+        {
+            // The recording itself, also while a stretched copy is played.
+            const auto recording = ProjectState::resolvePath (c->recordingPath(), state.projectFolder());
+            menu.addItem (item (number + fileDescription (recording), true, [recording] { recording.revealToUser(); }));
+        }
 
         if (! isMissingOnly)
         {
@@ -2279,6 +2302,11 @@ private:
                                 [s, trackID, clipID] { s->reverseClips (trackID, clipID); }));
             menu.addItem (item (isMulti ? trFormat ("Strip Silence\xe2\x80\xa6 (%lld)", { n }) : tr ("Strip Silence\xe2\x80\xa6"), ! isRecording,
                                 [s, trackID, clipID] { s->stripSilenceClips (trackID, clipID); }));
+            const auto following = std::count_if (targets.begin(), targets.end(),
+                                                  [s] (const auto& t) { return s->clip (t.first, t.second)->followsTempo(); });
+            menu.addItem (item (isMulti ? trFormat ("Stretch to Follow the Tempo (%lld)", { n }) : tr ("Stretch to Follow the Tempo"),
+                                state.canEditTempoMap(), [s, trackID, clipID] { s->toggleFollowTempo (trackID, clipID); })
+                              .setTicked (following == count));
         }
 
         menu.addSeparator();
@@ -2619,7 +2647,10 @@ ArrangerView::ArrangerView (ProjectState& state) : projectState (state)
     addChildComponent (*masterLane);
     chordLane = std::make_unique<ChordLane> (*this);
     addChildComponent (*chordLane);
-    chordLaneShown = projectState.chordTrack().has_value();
+    chordLaneShown = projectState.document().visibleChordTrack() != nullptr;
+    tempoLane = std::make_unique<TempoLane> (*this);
+    addChildComponent (*tempoLane);
+    tempoLaneShown = projectState.document().showsTempoTrack;
     addAndMakeVisible (*ruler);
     addAndMakeVisible (*lanes);
     addAndMakeVisible (*headerColumn);
@@ -2716,7 +2747,15 @@ void ArrangerView::showAddMenu()
     menu.addItem (tr ("Add Folder"), [this] { projectState.addFolder(); });
     menu.addSeparator();
     // One per project.
-    menu.addItem (tr ("Add Chord Track"), ! projectState.chordTrack().has_value(), false, [this] { projectState.addChordTrack(); });
+    const bool showsChords = projectState.document().showsChordTrack, showsTempo = projectState.document().showsTempoTrack;
+    menu.addItem (tr (showsChords ? "Hide Chord Track" : "Show Chord Track"), [this, showsChords]
+    {
+        if (showsChords)
+            projectState.hideChordTrack();
+        else
+            projectState.showChordTrack();
+    });
+    menu.addItem (tr (showsTempo ? "Hide Tempo Track" : "Show Tempo Track"), [this, showsTempo] { projectState.setShowsTempoTrack (! showsTempo); });
     menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&addButton));
 }
 
@@ -3087,12 +3126,15 @@ void ArrangerView::changeListenerCallback (juce::ChangeBroadcaster*)
     }
     masterLane->refreshReadout();
     masterLane->repaint();
-    if (projectState.chordTrack().has_value() != chordLaneShown)
+    const bool showsChords = projectState.document().visibleChordTrack() != nullptr, showsTempo = projectState.document().showsTempoTrack;
+    if (showsChords != chordLaneShown || showsTempo != tempoLaneShown)
     {
-        chordLaneShown = projectState.chordTrack().has_value();
+        chordLaneShown = showsChords;
+        tempoLaneShown = showsTempo;
         resized();
     }
     chordLane->projectChanged();
+    tempoLane->repaint();
     rebuildRows();
     lanes->projectChanged();
     ruler->repaint();
@@ -3224,6 +3266,14 @@ void ArrangerView::timerCallback()
             chordLane->projectChanged();   // follows the timeline's scroll and zoom; the name field too
         }
     }
+    if (tempoLane->isVisible()
+        && (std::abs (x + (float) headerColumnWidth - tempoLane->lastPlayheadX) >= 0.5f || tempoLane->lastScroll != scrollX()
+            || tempoLane->lastPixelsPerSecond != pps))
+    {
+        tempoLane->lastScroll = scrollX();
+        tempoLane->lastPixelsPerSecond = pps;
+        tempoLane->repaint();
+    }
     if (engine.isPlaying() || std::abs (x - (float) ruler->lastBallX) >= 0.5f)
     {
         ruler->repaint (juce::Rectangle<float> ((float) ruler->lastBallX - 8.0f, 0.0f, 16.0f, (float) rulerHeight).getSmallestIntegerContainer());
@@ -3266,8 +3316,8 @@ void ArrangerView::mouseWheelMove (const juce::MouseEvent& e, const juce::MouseW
     }
     if (mods.isAltDown())
     {
-        // Track height around the pointer (the tracks start below the ruler).
-        const double anchorY = std::max (0.0, (double) local.y - rulerHeight);
+        // Track height around the pointer (the tracks start below the ruler and the lanes under it).
+        const double anchorY = std::max (0.0, (double) local.y - lanes->getY());
         zoomTrackHeight (projectState.document().trackHeightScale + notches * 0.1, anchorY);
         return;
     }
@@ -3327,7 +3377,11 @@ void ArrangerView::resized()
     ruler->setBounds (top.withTrimmedLeft (headerColumnWidth));
 
     // Under the ruler, outside the vertical scroll: always in view.
-    const bool chordShown = projectState.chordTrack().has_value();
+    const bool tempoShown = projectState.document().showsTempoTrack;
+    tempoLane->setVisible (tempoShown);
+    if (tempoShown)
+        tempoLane->setBounds (area.removeFromTop (TempoLane::height));
+    const bool chordShown = projectState.document().visibleChordTrack() != nullptr;
     chordLane->setVisible (chordShown);
     if (chordShown)
         chordLane->setBounds (area.removeFromTop (ChordTrack::laneHeight));

@@ -189,7 +189,8 @@ public:
     /** The master plug-ins' latency in seconds (heard later than played). */
     double masterPluginLatency() const;
 
-    void setTempo (double bpm, MusicalMeter meter);
+    /** The clicks and the plug-ins' bars and beats; the MIDI clips follow at syncTracks. */
+    void setTempoMap (const TempoMap& tempoMap);
     void setMetronome (bool enabled, double timingOffsetMs, double volume);
     void setMasterVolume (float volume);
     void setManualRecordingCompensationMs (double ms);
@@ -525,7 +526,7 @@ private:
     std::atomic<double> clockTimeMs { 0.0 };
     std::atomic<juce::int64> clockFrame { 0 };
     void syncPlugins (const ProjectDocument& doc);
-    void syncInstrumentPlans (double bpm);
+    void syncInstrumentPlans (const TempoMap& tempoMap);
     /** Where a track's output goes: a valid destination's ID, empty for MASTER. */
     static juce::String resolvedDestination (const TrackDocument& track, const std::map<juce::String, const TrackDocument*>& byID);
     /** Sets every channel's latency compensation; true when D or a read-ahead changed. */
@@ -534,7 +535,7 @@ private:
     int preRollFrames() const { return preRoll; }
     int preRoll = 0;
     std::atomic<int> compensation { 0 };   // D, frames
-    double planBPM = 120.0;
+    TempoMap planTempoMap, currentTempoMap;
     juce::TimeSliceThread writerThread { "MyDAW.RecordingWriter" };
 
     // Message thread state.
@@ -571,6 +572,7 @@ private:
 
     // Shared with the audio thread.
     RealtimeSwap<Graph> graphSwap;
+    RealtimeSwap<TempoMap> tempoSwap;
     AudioLoadMonitor load;
     std::atomic<double> idleTime { 0.0 };   // the playhead while stopped (automation holds there)
     std::atomic<double> rate { 0.0 };
@@ -583,8 +585,7 @@ private:
     std::atomic<RecordSession*> commandSession { nullptr };   // whoever exchanges it for null has the session
     std::atomic<juce::int64> renderedFrame { 0 };
     std::atomic<bool> metronomeOn { false };
-    std::atomic<double> bpm { 120.0 }, metronomeOffsetMs { 0.0 }, metronomeVolume { 1.0 };
-    std::atomic<int> beatsPerBar { 4 }, beatUnit { 4 };
+    std::atomic<double> metronomeOffsetMs { 0.0 }, metronomeVolume { 1.0 };
     std::atomic<float> masterVolume { 1.0f };
     std::atomic<float> masterPeakLeft { 0.0f }, masterPeakRight { 0.0f };
     std::array<std::atomic<float>, 256> inputPeaks;   // as many as AudioDeviceService opens
@@ -597,6 +598,7 @@ private:
     ChannelMeterCapture meterInput, meterOutput;
 
     // Audio thread state.
+    const TempoMap* audioTempoMap = nullptr;   // for one callback
     bool audioPlaying = false;
     juce::int64 transportFrame = 0;
     juce::int64 audioStartFrame = 0;   // the start position; before it is the pre-roll

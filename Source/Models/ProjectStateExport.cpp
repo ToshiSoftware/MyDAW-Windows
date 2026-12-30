@@ -129,7 +129,7 @@ double ProjectState::audioContentEndTime() const
         for (const auto& c : Takes::playedTrack (doc, t).clips)
             end = std::max (end, c.startTime + c.duration);
         for (const auto& c : t.midiClips)
-            end = std::max (end, MIDITiming::seconds (c.startTick + c.lengthTicks, doc.bpm));
+            end = std::max (end, doc.tempoMap.seconds (c.startTick + c.lengthTicks));
     }
     return end;
 }
@@ -137,7 +137,7 @@ double ProjectState::audioContentEndTime() const
 std::pair<double, double> ProjectState::masterExportDefaultRange() const
 {
     if (doc.punchRange.enabled)
-        return { doc.punchRange.startBeat * beatDuration(), doc.punchRange.endBeat * beatDuration() };
+        return { doc.tempoMap.secondsAtBeat (doc.punchRange.startBeat), doc.tempoMap.secondsAtBeat (doc.punchRange.endBeat) };
     return { songStartTime().value_or (0.0), songEndTime().value_or (audioContentEndTime()) };
 }
 

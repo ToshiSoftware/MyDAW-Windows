@@ -89,7 +89,7 @@ int keyOf (const MIDINote& note) { return note.channel << 7 | note.pitch; }
 
 std::optional<SustainConversion> SustainConversion::make (const std::vector<TrackDocument>& tracks,
                                                           const std::map<juce::String, std::set<juce::String>>& selection,
-                                                          juce::int64 ticksPerBar)
+                                                          const TempoMap& tempoMap)
 {
     SustainConversion result;
     bool hasPedal = false;
@@ -119,13 +119,14 @@ std::optional<SustainConversion> SustainConversion::make (const std::vector<Trac
                 std::sort (ticks.begin(), ticks.end());
 
             const auto clipEnd = endTick (clip);
+            const auto twoBars = 2 * MIDITiming::ticksPerBar (tempoMap.meterAtTick (clipEnd));
             const auto visibleStart = clip.contentOffsetTicks, visibleEnd = clip.contentOffsetTicks + clip.lengthTicks;
             auto isVisible = [&] (juce::int64 tick) { return tick >= visibleStart && tick < visibleEnd; };
             // A press the track does not end soon after the clip: a release
             // hidden behind the clip's end (a trim or split) ends it.
             for (auto& press : presses)
             {
-                if (press.startTick >= clipEnd || (press.endTick.has_value() && *press.endTick - clipEnd <= 2 * ticksPerBar))
+                if (press.startTick >= clipEnd || (press.endTick.has_value() && *press.endTick - clipEnd <= twoBars))
                     continue;
                 std::optional<juce::int64> hidden;
                 for (const auto& e : clip.events)
@@ -134,7 +135,7 @@ std::optional<SustainConversion> SustainConversion::make (const std::vector<Trac
                 if (! hidden.has_value())
                     continue;
                 const auto release = timelineTick (clip, *hidden);
-                if (! press.endTick.has_value() || release - clipEnd <= 2 * ticksPerBar)
+                if (! press.endTick.has_value() || release - clipEnd <= twoBars)
                     press.endTick = release;
             }
 
@@ -166,7 +167,7 @@ std::optional<SustainConversion> SustainConversion::make (const std::vector<Trac
                 ends[i] = end;
                 held.insert (i);
                 lastEnd = std::max (lastEnd, end);
-                if (! found->endTick.has_value() || *found->endTick - clipEnd > 2 * ticksPerBar)
+                if (! found->endTick.has_value() || *found->endTick - clipEnd > twoBars)
                     longPresses[(int) (found - presses.begin())] = { track.name, found->startTick, clipEnd, found->endTick };
             }
             std::vector<LongPress> shown;

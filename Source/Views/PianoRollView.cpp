@@ -673,8 +673,8 @@ public:
         if (clip == nullptr)
             return;
         const auto grid = gridRect();
-        const auto meter = projectState.document().meter;
-        drawnMeter = meter;
+        const auto& map = projectState.tempoMap();
+        drawnTempoMap = map;
 
         {
             juce::Graphics::ScopedSaveState save (g);
@@ -705,7 +705,7 @@ public:
             g.fillRect (grid.getX(), grid.getY(), std::max (0.0f, clipLeft - grid.getX()), grid.getHeight());
             g.fillRect (clipRight, grid.getY(), std::max (0.0f, grid.getRight() - clipRight), grid.getHeight());
             drawEmptyRanges (g, grid);
-            drawTimeLines (g, grid, meter);
+            drawTimeLines (g, grid, map);
 
             const float fontSize = juce::jlimit (7.0f, 10.0f, rowHeight() - 3.0f);
             drawOtherClips (g, grid, fontSize);
@@ -722,12 +722,12 @@ public:
                 drawSelectionFrame (g);
         }
 
-        drawRuler (g, meter, *clip);
+        drawRuler (g, map, *clip);
         if (drumLayout != nullptr)
             drawDrumKeys (g, *drumLayout, grid);
         else
             drawKeyboard (g, grid);
-        drawLane (g, *clip, meter);
+        drawLane (g, *clip, map);
         drawPlayhead (g);
         drawNoteTip (g, *clip);
     }
@@ -1248,7 +1248,7 @@ public:
         {
             // One grid step, with Shift a bar, with Alt a fine step.
             const auto step = mods.isAltDown() ? PianoRollController::fineMoveTicks
-                            : mods.isShiftDown() ? controller.ticksPerBar() : controller.gridTicks();
+                            : mods.isShiftDown() ? barStep (code == juce::KeyPress::rightKey ? 1 : -1) : controller.gridTicks();
             controller.moveSelection (code == juce::KeyPress::rightKey ? step : -step);
             repaint();
             return true;
@@ -1264,6 +1264,23 @@ public:
 private:
     ProjectState& projectState;
     PianoRollController& controller;
+
+    /** One bar of the meter where the selection starts. */
+    juce::int64 barStep (int direction) const
+    {
+        const auto* clip = controller.clip();
+        if (clip == nullptr)
+            return MIDITiming::ticksPerBar ({});
+        std::optional<juce::int64> first;
+        for (const int index : controller.selection)
+            if (index >= 0 && index < (int) clip->notes.size())
+            {
+                const auto start = NoteEditing::timelineTick (*clip, clip->notes[(size_t) index].startTick);
+                first = std::min (first.value_or (start), start);
+            }
+        const auto tick = first.value_or (clip->startTick);
+        return controller.ticksPerBar (direction < 0 ? tick - 1 : tick);
+    }
 
     struct OutsideClicks : juce::MouseListener
     {
@@ -1291,7 +1308,7 @@ private:
     std::optional<int> hoveredNote;
     juce::Point<float> hoverPoint;
     std::unique_ptr<DrumRollLayout> drumLayout;
-    std::optional<MusicalMeter> drawnMeter;
+    std::optional<TempoMap> drawnTempoMap;
     /** The track's other clips as last drawn (otherClipsState). */
     std::vector<juce::int64> drawnOtherClips;
     std::optional<int> velocityAuditionPitch;
@@ -1565,20 +1582,19 @@ private:
     }
 
     /** Bar, beat and grid lines across r. */
-    void drawTimeLines (juce::Graphics& g, juce::Rectangle<float> r, const MusicalMeter& meter) const
+    void drawTimeLines (juce::Graphics& g, juce::Rectangle<float> r, const TempoMap& map) const
     {
         const auto firstTick = std::max<juce::int64> (0, tickAtX (r.getX()));
         const auto lastTick = tickAtX (r.getRight()) + 1;
         const auto step = std::max<juce::int64> (1, controller.gridTicks());
         const bool showsGrid = (float) step * ppt() >= 6.0f;
-        const auto bar = std::max<juce::int64> (1, MIDITiming::ticksPerBar (meter));
-        const auto beat = std::max<juce::int64> (1, MIDITiming::ticksPerMeterBeat (meter));
-        for (auto lineTick = firstTick / step * step; lineTick <= lastTick; lineTick += step)
+        for (auto lineTick = map.gridLineAtOrBefore (firstTick, step); lineTick <= lastTick; lineTick = map.gridLineAfter (lineTick, step))
         {
+            const auto position = map.position (lineTick);
             float shade;
-            if (lineTick % bar == 0)
+            if (position.beat == 0 && position.tick == 0)
                 shade = 0.42f;
-            else if (lineTick % beat == 0)
+            else if (position.tick == 0)
                 shade = 0.27f;
             else if (showsGrid)
                 shade = 0.19f;
@@ -1589,7 +1605,7 @@ private:
         }
     }
 
-    void drawRuler (juce::Graphics& g, const MusicalMeter& meter, const MIDIClipDocument& clip) const
+    void drawRuler (juce::Graphics& g, const TempoMap& map, const MIDIClipDocument& clip) const
     {
         const juce::Rectangle<float> ruler { keyWidth(), 0.0f, (float) getWidth() - keyWidth(), rulerHeight };
         g.setColour (rgb (0.15, 0.16, 0.18));
@@ -1600,19 +1616,21 @@ private:
             // The clip's span.
             g.setColour (white (0.1));
             g.fillRect (xOfTick (clip.startTick), rulerHeight - 5.0f, (float) clip.lengthTicks * ppt(), 5.0f);
-            const auto ticksPerBeat = std::max<juce::int64> (1, MIDITiming::ticksPerMeterBeat (meter));
-            const auto ticksPerBar = std::max<juce::int64> (1, MIDITiming::ticksPerBar (meter));
-            const float pixelsPerBeat = (float) ticksPerBeat * ppt();
-            const bool labelsBeats = pixelsPerBeat >= 40.0f;
-            const auto firstBeat = std::max<juce::int64> (0, tickAtX (ruler.getX()) / ticksPerBeat);
-            const auto lastBeat = tickAtX (ruler.getRight()) / ticksPerBeat + 1;
-            for (auto b = firstBeat; b <= std::max (firstBeat, lastBeat); ++b)
+            const auto firstTick = std::max<juce::int64> (0, tickAtX (ruler.getX()));
+            const auto lastTick = tickAtX (ruler.getRight());
+            // From the bar the view starts in, so its beats are all there.
+            for (auto next = map.beatAtOrAfter (map.barStart (firstTick)); next.tick <= lastTick;)
             {
-                const auto beatTick = b * ticksPerBeat;
-                const float lineX = xOfTick (beatTick);
-                const auto barIndex = beatTick / ticksPerBar;
-                const auto beatInBar = (beatTick % ticksPerBar) / ticksPerBeat;
-                const bool isBar = beatInBar == 0;
+                const auto position = next;
+                next = map.beatAfter (position);
+                if (next.tick < firstTick)
+                    continue;
+                const float pixelsPerBeat = (float) MIDITiming::ticksPerMeterBeat (position.meter) * ppt();
+                const bool labelsBeats = pixelsPerBeat >= 40.0f;
+                const float lineX = xOfTick (position.tick);
+                const auto barIndex = position.bar;
+                const int beatInBar = position.beat;
+                const bool isBar = position.isBarStart();
                 if (! isBar && pixelsPerBeat < 8.0f)
                     continue;
                 g.setColour (juce::Colour::greyLevel (isBar ? 0.6f : 0.35f));
@@ -1905,7 +1923,7 @@ private:
         }
     }
 
-    void drawLane (juce::Graphics& g, const MIDIClipDocument& clip, const MusicalMeter& meter) const
+    void drawLane (juce::Graphics& g, const MIDIClipDocument& clip, const TempoMap& map) const
     {
         const auto lane = velocityRect();
         g.setColour (rgb (0.11, 0.12, 0.13));
@@ -1915,7 +1933,7 @@ private:
         g.fillRect (lane);
         if (controller.lane != Lane::velocity)
         {
-            drawControllerLane (g, clip, meter);
+            drawControllerLane (g, clip, map);
             return;
         }
         const std::pair<int, const char*> marks[] = { { 127, "127" }, { 64, "64" }, { 0, "0" } };
@@ -1930,7 +1948,7 @@ private:
         }
         juce::Graphics::ScopedSaveState save (g);
         g.reduceClipRegion (lane.toNearestInt());
-        drawTimeLines (g, lane, meter);
+        drawTimeLines (g, lane, map);
         for (const int index : shownNotes (clip))
         {
             const auto& note = clip.notes[(size_t) index];
@@ -2008,7 +2026,7 @@ private:
     /** A dot at each event joined by lines (by steps on a pedal's or switch's
         lane, which is on or off); after the last, a fainter line holds its
         value to the clip's end. */
-    void drawControllerLane (juce::Graphics& g, const MIDIClipDocument& clip, const MusicalMeter& meter) const
+    void drawControllerLane (juce::Graphics& g, const MIDIClipDocument& clip, const TempoMap& map) const
     {
         const auto lane = velocityRect();
         const auto kind = controller.lane;
@@ -2030,7 +2048,7 @@ private:
         }
         juce::Graphics::ScopedSaveState save (g);
         g.reduceClipRegion (lane.toNearestInt());
-        drawTimeLines (g, lane, meter);
+        drawTimeLines (g, lane, map);
         // The track's other clips first, grey and under the open clip's graph
         // (only to see: clicks and frames do not take their dots).
         for (const auto* other : controller.otherClips())
@@ -2273,7 +2291,7 @@ private:
 
     juce::int64 playheadTickValue() const
     {
-        return MIDITiming::ticks (projectState.currentTime(), projectState.document().bpm);
+        return projectState.tempoMap().tick (projectState.currentTime());
     }
 
     void drawPlayhead (juce::Graphics& g)
@@ -2294,9 +2312,8 @@ private:
     {
         if (! isShowing() || controller.clip() == nullptr)
             return;
-        const auto& meter = projectState.document().meter;
-        const bool meterChanged = ! drawnMeter.has_value() || drawnMeter->beatsPerBar != meter.beatsPerBar || drawnMeter->beatUnit != meter.beatUnit;
-        if (followArranger() || meterChanged || drawnOtherClips != otherClipsState() || std::abs (xOfTick (playheadTickValue()) - lastPlayheadX) >= 0.5f)
+        const bool mapChanged = drawnTempoMap != projectState.tempoMap();
+        if (followArranger() || mapChanged || drawnOtherClips != otherClipsState() || std::abs (xOfTick (playheadTickValue()) - lastPlayheadX) >= 0.5f)
             repaint();
     }
 
@@ -2307,11 +2324,12 @@ private:
             return false;
         const auto& doc = projectState.document();
         const double visibleSeconds = projectState.timelineViewportWidth / std::max (0.001, doc.pixelsPerSecond);
-        const double ticks = (double) std::max<juce::int64> (1, MIDITiming::ticks (visibleSeconds, doc.bpm));
+        // The beats at both edges are the arranger's.
+        const auto& map = projectState.tempoMap();
+        const double newScroll = map.ticks (doc.timelineScrollTime);
+        const double ticks = std::max (1.0, map.ticks (doc.timelineScrollTime + visibleSeconds) - newScroll);
         const double newPPT = juce::jlimit (PianoRollController::minimumZoom, PianoRollController::maximumZoom,
                                             (double) gridRect().getWidth() / ticks);
-        const double secondsPerTick = MIDITiming::seconds (1, doc.bpm);
-        const double newScroll = secondsPerTick > 0.0 ? doc.timelineScrollTime / secondsPerTick : 0.0;
         if (std::abs (newPPT - controller.pixelsPerTick) <= 1e-9 && std::abs (newScroll - scrollTick) < 0.5)
             return false;
         controller.pixelsPerTick = newPPT;
@@ -2325,7 +2343,7 @@ private:
     {
         if (projectState.engine().isRecording())
             return;
-        projectState.seek (MIDITiming::seconds (std::max<juce::int64> (0, tickAtX (x)), projectState.document().bpm));
+        projectState.seek (projectState.tempoMap().seconds (std::max<juce::int64> (0, tickAtX (x))));
         repaint();
     }
 

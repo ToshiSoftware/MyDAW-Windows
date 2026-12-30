@@ -39,9 +39,9 @@ void timing()
 {
     using namespace mydaw;
     std::cout << "MIDITiming" << std::endl;
-    check (MIDITiming::seconds (960, 120.0) == 0.5, "a beat at 120 BPM is 0.5 s");
-    check (MIDITiming::ticks (0.5, 120.0) == 960, "0.5 s at 120 BPM is 960 ticks");
-    check (MIDITiming::ticks (1.0e300, 120.0) == MIDITiming::maximumTicks, "huge times are clamped");
+    check (TempoMap().seconds ((juce::int64) 960) == 0.5, "a beat at 120 BPM is 0.5 s");
+    check (TempoMap().tick (0.5) == 960, "0.5 s at 120 BPM is 960 ticks");
+    check (TempoMap().tick (1.0e300) == MIDITiming::maximumTicks, "huge times are clamped");
     MusicalMeter sixEight;
     sixEight.beatsPerBar = 6;
     sixEight.beatUnit = 8;
@@ -86,7 +86,7 @@ void plan()
     clip.events = { cc };
     track.midiClips = { clip };
 
-    const auto p = MIDIPlaybackPlan::make (track, 120.0, 48000.0);
+    const auto p = MIDIPlaybackPlan::make (track, TempoMap(), 48000.0);
     // a on, cc, a off / b on (off first), b off, long on, long off.
     check (p.messages.size() == 7, "seven messages, got " + juce::String ((int) p.messages.size()));
     if (p.messages.size() == 7)
@@ -103,7 +103,7 @@ void plan()
 
     auto mutedClip = track;
     mutedClip.midiClips[0].isMuted = true;
-    check (MIDIPlaybackPlan::make (mutedClip, 120.0, 48000.0).messages.empty(), "a muted clip plays nothing");
+    check (MIDIPlaybackPlan::make (mutedClip, TempoMap(), 48000.0).messages.empty(), "a muted clip plays nothing");
 }
 
 void chase()
@@ -189,7 +189,7 @@ void recording()
 {
     using namespace mydaw;
     std::cout << "MIDIRecordingTake" << std::endl;
-    const double bpm = 120.0;   // a beat is 0.5 s, a 4/4 bar 2 s
+    const TempoMap map;   // a beat is 0.5 s, a 4/4 bar 2 s
     TrackDocument track;
     MIDIClipDocument old;
     old.id = "old";
@@ -205,25 +205,25 @@ void recording()
     take.lengthTicks = 4 * 960;
     track.midiClips = { old, take };
 
-    MIDIRecordingTake recording ("track", "take", 4 * 960);
+    MIDIRecordingTake recording ("track", "take", map);
     auto& clip = track.midiClips[1];
-    recording.receive (clip, 0x90 | 62u << 8 | 100u << 16, 1.0, 2.0, 100.0, bpm);   // before the range: ignored
-    recording.receive (clip, 0x90 | 60u << 8 | 100u << 16, 2.5, 2.0, 100.0, bpm);   // beat 2 of bar 2
+    recording.receive (clip, 0x90 | 62u << 8 | 100u << 16, 1.0, 2.0, 100.0);   // before the range: ignored
+    recording.receive (clip, 0x90 | 60u << 8 | 100u << 16, 2.5, 2.0, 100.0);   // beat 2 of bar 2
     check (clip.notes.size() == 1 && clip.notes[0].startTick == 960, "a key is a note from its position in the clip");
-    recording.grow (clip, 6.5, bpm);
+    recording.grow (clip, 6.5);
     check (clip.notes[0].lengthTicks == 8 * 960, "a held note grows to the playhead");
     check (clip.lengthTicks == 3 * 4 * 960, "the clip stays a bar past the playhead");
-    recording.receive (clip, 0x80 | 60u << 8, 3.0, 2.0, 100.0, bpm);
+    recording.receive (clip, 0x80 | 60u << 8, 3.0, 2.0, 100.0);
     check (clip.notes[0].lengthTicks == 960, "the release ends the note");
-    check (MIDIRecordingTake::finish (track, "take", 4 * 960, MIDIRecordMode::replace, 2.0, 4.0, bpm),
+    check (MIDIRecordingTake::finish (track, "take", map, MIDIRecordMode::replace, 2.0, 4.0),
            "a take with notes is kept");
     check (track.midiClips[1].lengthTicks == 4 * 960, "the clip ends on the bar after its last note");
     check (track.midiClips[0].notes.size() == 1 && track.midiClips[0].notes[0].startTick == 0,
            "replace removes older notes in the recorded range only");
 
-    MIDIRecordingTake empty ("track", "take", 4 * 960);
+    MIDIRecordingTake empty ("track", "take", map);
     track.midiClips[1].notes.clear();
-    check (! MIDIRecordingTake::finish (track, "take", 4 * 960, MIDIRecordMode::overdub, 2.0, 4.0, bpm)
+    check (! MIDIRecordingTake::finish (track, "take", map, MIDIRecordMode::overdub, 2.0, 4.0)
                && track.midiClips.size() == 1,
            "an empty take is removed");
 }
@@ -248,8 +248,8 @@ void standardMIDIFile()
     check (file.has_value(), "a small format 1 file reads: " + error);
     if (! file.has_value())
         return;
-    check (file->tempo.has_value() && std::abs (*file->tempo - 120.0) < 1.0e-9, "the tempo is read");
-    check (file->meter.has_value() && file->meter->beatsPerBar == 3 && file->meter->beatUnit == 4, "the meter is read");
+    check (file->tempo().has_value() && std::abs (*file->tempo() - 120.0) < 1.0e-9, "the tempo is read");
+    check (file->meter().has_value() && file->meter()->beatsPerBar == 3 && file->meter()->beatUnit == 4, "the meter is read");
     const StandardMIDIFile::Track* bass = nullptr;
     for (const auto& t : file->tracks)
         if (t.name.value_or ("") == "Bass")
@@ -281,7 +281,7 @@ void noteEditing()
 
     check (gridTicks (16, false) == 240 && gridTicks (4, false) == 960 && gridTicks (8, true) == 320,
            "grid steps: a sixteenth is 240 ticks, an eighth triplet 320");
-    check (nearestStep (130, 240) == 240 && nearestStep (110, 240) == 0 && stepAtOrBefore (470, 240) == 240,
+    check (TempoMap().nearestGridLine (130, 240) == 240 && TempoMap().nearestGridLine (110, 240) == 0 && TempoMap().gridLineAtOrBefore (470, 240) == 240,
            "steps round to the nearest and floor to the previous");
 
     // Same pitch: the first overlaps the second (cut), two start together (shorter removed).
@@ -299,12 +299,12 @@ void noteEditing()
     clip.lengthTicks = 3840;
     clip.contentOffsetTicks = 0;
     clip.notes = { note (130, 200), note (500, 100), note (230, 20) };
-    quantize (clip, { 0 }, 240, true, false, false);
+    quantize (clip, { 0 }, 240, TempoMap(), true, false, false);
     check (clip.notes[0].startTick == 240 - 960 + 960 && clip.notes[0].lengthTicks == 90,
            "a start moves to the grid, its end stays");
-    quantize (clip, { 1 }, 240, false, false, true);
+    quantize (clip, { 1 }, 240, TempoMap(), false, false, true);
     check (clip.notes[1].startTick == 480 && clip.notes[1].lengthTicks == 100, "keeping the length moves the whole note");
-    quantize (clip, { 2 }, 240, true, true, false);
+    quantize (clip, { 2 }, 240, TempoMap(), true, true, false);
     check (clip.notes[2].startTick == 240 && clip.notes[2].lengthTicks == 240, "a note squeezed to nothing keeps one step");
 
     const std::vector<MIDINote> before { note (0, 10), note (0, 10), note (20, 10) };
@@ -316,13 +316,13 @@ void noteEditing()
     fit.startTick = 3840;
     fit.lengthTicks = 3840;
     fit.contentOffsetTicks = 0;
-    fitClip (fit, { note (-100, 50), note (3700, 100) }, 3840);
+    fitClip (fit, { note (-100, 50), note (3700, 100) }, TempoMap());
     check (fit.startTick == 0 && fit.contentOffsetTicks == -3840 && fit.lengthTicks == 7680,
            "the clip widens to the bar before a note before it");
     MIDIClipDocument longer;
     longer.startTick = 0;
     longer.lengthTicks = 3840;
-    fitClip (longer, { note (3800, 100) }, 3840);
+    fitClip (longer, { note (3800, 100) }, TempoMap());
     check (longer.startTick == 0 && longer.lengthTicks == 7680, "and to the bar after a note past its end");
 
     const auto bend = laneEvent (Lane::pitchBend, 10, 16383, 2);
@@ -373,9 +373,9 @@ void noteTools()
 
     auto clip = midiClip (0, 3840);
     clip.notes = { note (100, 200), note (100, 200) };
-    quantize (clip, { 0 }, 240, true, false, false, 50);
+    quantize (clip, { 0 }, 240, TempoMap(), true, false, false, 50);
     check (clip.notes[0].startTick == 50 && clip.notes[0].lengthTicks == 250, "half strength goes half way, the end stays");
-    quantize (clip, { 1 }, 240, false, false, true, 25);
+    quantize (clip, { 1 }, 240, TempoMap(), false, false, true, 25);
     check (clip.notes[1].startTick == 75 && clip.notes[1].lengthTicks == 200, "a quarter of the way keeping the length");
 
     clip.notes = { note (0, 100, 60), note (30, 100, 64), note (960, 2000, 62), note (1920, 300, 65) };
@@ -388,10 +388,10 @@ void noteTools()
     check (clip.notes[0].lengthTicks == 960 && clip.notes[1].lengthTicks == 930 && clip.notes[2].lengthTicks == 100,
            "one selected chord goes to the clip's next note");
 
-    check (duplicateOffset (0, 3500, 3840, 960, 240) == 3840 && duplicateOffset (0, 7000, 3840, 960, 240) == 7680,
+    check (duplicateOffset (0, 3500, TempoMap(), 240) == 3840 && duplicateOffset (0, 7000, TempoMap(), 240) == 7680,
            "a pattern whose last note ends early repeats by beats or bars");
-    check (duplicateOffset (960, 1900, 3840, 960, 240) == 960 && duplicateOffset (0, 200, 3840, 960, 240) == 240
-               && duplicateOffset (950, 1930, 3840, 960, 240) == 960,
+    check (duplicateOffset (960, 1900, TempoMap(), 240) == 960 && duplicateOffset (0, 200, TempoMap(), 240) == 240
+               && duplicateOffset (950, 1930, TempoMap(), 240) == 960,
            "short ones by the grid, with a little play around the lines");
 
     const auto louder = scaledVelocities ({ { 0, 100 }, { 1, 50 }, { 2, 10 } }, 1, 25);
@@ -483,13 +483,13 @@ void writtenMIDIFile()
         track.name = juce::String::fromUTF8 ("\xe3\x83\x99\xe3\x83\xbc\xe3\x82\xb9");
         track.add (clip, 0);
         juce::String error;
-        const auto file = StandardMIDIFile::read (StandardMIDIFile::write (track, format, 93.5, { 6, 8 }), error);
+        const auto file = StandardMIDIFile::read (StandardMIDIFile::write (track, format, TempoMap (93.5, { 6, 8 })), error);
         check (file.has_value() && file->tracks.size() == 1 && file->format == format, "a written file reads again: " + error);
         if (! file.has_value() || file->tracks.empty())
             continue;
         const auto& t = file->tracks[0];
         check (t.name == std::optional<juce::String> (track.name), "with the track's name");
-        check (std::abs (file->tempo.value_or (0) - 93.5) < 0.001 && file->meter.has_value() && file->meter->beatsPerBar == 6 && file->meter->beatUnit == 8,
+        check (std::abs (file->tempo().value_or (0) - 93.5) < 0.001 && file->meter().has_value() && file->meter()->beatsPerBar == 6 && file->meter()->beatUnit == 8,
                "the tempo and the meter");
         check (track.noteCount == 2 && t.notes.size() == 2 && t.notes[0].startTick == 3840 && t.notes[0].lengthTicks == 240
                    && t.notes[1].startTick == 3840 + 1520 && t.notes[1].lengthTicks == 400,
@@ -578,8 +578,8 @@ void sustainToNotes()
         track.midiClips = std::move (clips);
         return track;
     };
-    auto convert = [bar] (const TrackDocument& track, const std::set<juce::String>& ids)
-    { return SustainConversion::make ({ track }, { { track.id, ids } }, bar); };
+    auto convert = [] (const TrackDocument& track, const std::set<juce::String>& ids)
+    { return SustainConversion::make ({ track }, { { track.id, ids } }, TempoMap()); };
 
     auto clip = midiClip (0, bar);
     clip.notes = { note (0, 480), note (960, 100), note (100, 100, 64) };

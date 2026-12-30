@@ -30,11 +30,6 @@ std::optional<double> ProjectFileLimits::sampleRate (std::optional<double> value
     return std::nullopt;
 }
 
-bool MusicalMeter::isSelectable() const
-{
-    return beatsPerBar >= 1 && beatsPerBar <= 16 && (beatUnit == 4 || beatUnit == 8);
-}
-
 void ExportSettings::normalize()
 {
     const std::vector<double> rates = format == "mp3" ? std::vector<double> { 44100.0, 48000.0 }
@@ -199,6 +194,82 @@ FadeCurve readFadeCurve (const juce::var& v)
     return curve;
 }
 
+/** The list of tempos under "tempos". */
+std::vector<TempoPoint> readTempos (const Reader& r, const juce::var& v)
+{
+    std::vector<TempoPoint> points;
+    const auto items = r.requireArray (v, "tempos");
+    for (const auto& item : items)
+        points.push_back (TempoPoint (r.requireInt (item, "tick"), r.requireDouble (item, "bpm"),
+                                      r.optionalBool (item, "isGradual").value_or (false)));
+    return points;
+}
+
+std::optional<MusicalMeter> readMeter (const Reader& r, const juce::var& v)
+{
+    MusicalMeter m;
+    m.beatsPerBar = (int) juce::jlimit<juce::int64> (0, 1000, r.requireInt (v, "beatsPerBar"));
+    m.beatUnit = (int) juce::jlimit<juce::int64> (0, 1000, r.requireInt (v, "beatUnit"));
+    // An edited file can hold a time signature MyDAW cannot select.
+    return m.isSelectable() ? std::optional<MusicalMeter> (m) : std::nullopt;
+}
+
+/** try?: damaged changes do not keep the project from opening. */
+std::optional<TempoMap> readTempoMap (const juce::var& v)
+{
+    if (v.getDynamicObject() == nullptr)
+        return std::nullopt;
+    juce::StringArray errors;
+    const Reader r (errors);
+    auto tempos = readTempos (r, v);
+    std::vector<MeterChange> meters;
+    const auto items = r.requireArray (v, "meters");
+    for (const auto& item : items)
+        if (const auto meter = readMeter (r, r.requireObject (item, "meter")))
+            meters.push_back (MeterChange (r.requireInt (item, "bar"), *meter));
+    if (r.hasFailed())
+        return std::nullopt;
+    return TempoMap (std::move (tempos), std::move (meters));
+}
+
+/** Nothing when it is damaged or an edited file makes no sense. */
+std::optional<ClipTempo> readClipTempo (const juce::var& v)
+{
+    if (v.getDynamicObject() == nullptr)
+        return std::nullopt;
+    juce::StringArray errors;
+    const Reader r (errors);
+    ClipTempo t;
+    t.tempos = readTempos (r, v);
+    t.origin = r.requireDouble (v, "origin");
+    t.follows = r.optionalBool (v, "follows").value_or (true);
+    if (const auto rendered = r.optionalObject (v, "rendered"))
+    {
+        ClipTempo::Rendered c;
+        c.original = r.requireString (*rendered, "original");
+        if (const auto together = r.optionalArray (*rendered, "together"))
+        {
+            for (const auto& path : *together)
+            {
+                if (! path.isString())
+                    return std::nullopt;
+                c.together.push_back (path.toString());
+            }
+        }
+        else
+            c.together = { c.original };
+        c.duration = r.requireDouble (*rendered, "duration");
+        c.tempos = readTempos (r, *rendered);
+        c.offset = r.requireDouble (*rendered, "offset");
+        if (c.tempos.empty() || c.together.empty() || ! std::isfinite (c.offset) || ! (c.duration > 0.0 && c.duration < 1e7))
+            return std::nullopt;
+        t.rendered = std::move (c);
+    }
+    if (r.hasFailed() || t.tempos.empty() || ! std::isfinite (t.origin) || std::abs (t.origin) >= 1e7)
+        return std::nullopt;
+    return t;
+}
+
 ClipDocument readClip (const Reader& r, const juce::var& v)
 {
     ClipDocument c;
@@ -215,6 +286,7 @@ ClipDocument readClip (const Reader& r, const juce::var& v)
     c.fadeOutCurve = readFadeCurve (Reader::get (v, "fadeOutCurve"));
     if (const auto take = Reader::get (v, "sourceTakeNumber"); take.isInt() || take.isInt64())   // try?
         c.sourceTakeNumber = (int) take;
+    c.tempo = readClipTempo (Reader::get (v, "tempo"));
     c.filePath = r.requireString (v, "filePath");
     return c;
 }
@@ -442,17 +514,15 @@ std::optional<ProjectDocument> ProjectDocument::fromJSON (const juce::String& te
     d.currentTime = ProjectFileLimits::seconds (r.optionalDouble (root, "currentTime").value_or (0.0));
     d.timelineScrollTime = ProjectFileLimits::seconds (r.optionalDouble (root, "timelineScrollTime").value_or (0.0));
     d.showsBeats = r.optionalBool (root, "showsBeats").value_or (true);
-    d.bpm = r.optionalDouble (root, "bpm").value_or (120.0);
-    // Projects from before V4.1 have none: they were all in 4/4.
-    if (auto meter = r.optionalObject (root, "meter"))
     {
-        const auto mr = r.child ("meter");
-        MusicalMeter m;
-        m.beatsPerBar = (int) mr.requireInt (*meter, "beatsPerBar");
-        m.beatUnit = (int) mr.requireInt (*meter, "beatUnit");
-        if (m.isSelectable())
-            d.meter = m;
+        const double bpm = r.optionalDouble (root, "bpm").value_or (120.0);
+        // Projects from before V4.1 have none: they were all in 4/4.
+        MusicalMeter meter;
+        if (auto m = r.optionalObject (root, "meter"))
+            meter = readMeter (r.child ("meter"), *m).value_or (MusicalMeter());
+        d.tempoMap = readTempoMap (Reader::get (root, "tempoMap")).value_or (TempoMap (bpm, meter));
     }
+    d.showsTempoTrack = r.optionalBool (root, "showsTempoTrack").value_or (! d.tempoMap.isConstant());
     d.metronomeEnabled = r.optionalBool (root, "metronomeEnabled").value_or (false);
     d.metronomeTimingOffsetMs = r.optionalDouble (root, "metronomeTimingOffsetMs").value_or (0.0);
     d.metronomeVolume = r.optionalDouble (root, "metronomeVolume").value_or (1.0);
@@ -506,6 +576,7 @@ std::optional<ProjectDocument> ProjectDocument::fromJSON (const juce::String& te
         track.chords = ChordTrack::normalized (track.chords);
         d.chordTrack = track;
     }
+    d.showsChordTrack = d.chordTrack && r.optionalBool (root, "showsChordTrack").value_or (true);
     d.masterExportFileName = r.optionalString (root, "masterExportFileName");
     if (auto settings = r.optionalObject (root, "masterExportSettings"))
         d.masterExportSettings = readExportSettings (r.child ("masterExportSettings"), *settings);
@@ -601,6 +672,53 @@ juce::var fadeCurveVar (const FadeCurve& c)
     return o;
 }
 
+juce::var temposVar (const std::vector<TempoPoint>& points)
+{
+    juce::Array<juce::var> items;
+    for (const auto& p : points)
+    {
+        auto o = json::object();
+        set (o, "tick", json::integer (p.tick));
+        set (o, "bpm", p.bpm);
+        set (o, "isGradual", p.isGradual);
+        items.add (o);
+    }
+    return items;
+}
+
+juce::var meterVar (const MusicalMeter& meter)
+{
+    auto o = json::object();
+    set (o, "beatsPerBar", json::integer (meter.beatsPerBar));
+    set (o, "beatUnit", json::integer (meter.beatUnit));
+    return o;
+}
+
+juce::var clipTempoVar (const ClipTempo& t)
+{
+    auto o = json::object();
+    set (o, "tempos", temposVar (t.tempos));
+    set (o, "origin", t.origin);
+    if (! t.follows) set (o, "follows", false);
+    if (t.rendered)
+    {
+        auto c = json::object();
+        set (c, "original", t.rendered->original);
+        if (t.rendered->together.size() > 1)
+        {
+            juce::Array<juce::var> paths;
+            for (const auto& path : t.rendered->together)
+                paths.add (path);
+            set (c, "together", paths);
+        }
+        set (c, "duration", t.rendered->duration);
+        set (c, "tempos", temposVar (t.rendered->tempos));
+        set (c, "offset", t.rendered->offset);
+        set (o, "rendered", c);
+    }
+    return o;
+}
+
 juce::var clipVar (const ClipDocument& c)
 {
     auto o = json::object();
@@ -617,6 +735,7 @@ juce::var clipVar (const ClipDocument& c)
     set (o, "fadeInCurve", fadeCurveVar (c.fadeInCurve));
     set (o, "fadeOutCurve", fadeCurveVar (c.fadeOutCurve));
     if (c.sourceTakeNumber) set (o, "sourceTakeNumber", json::integer (*c.sourceTakeNumber));
+    if (c.tempo) set (o, "tempo", clipTempoVar (*c.tempo));
     set (o, "filePath", c.filePath);
     return o;
 }
@@ -706,22 +825,66 @@ juce::var trackVar (const TrackDocument& t)
 }
 } // namespace
 
+std::vector<juce::String> ClipDocument::filePaths() const
+{
+    std::vector<juce::String> paths { filePath };
+    if (isStretched())
+    {
+        paths.push_back (tempo->rendered->original);
+        paths.insert (paths.end(), tempo->rendered->together.begin(), tempo->rendered->together.end());
+    }
+    return paths;
+}
+
+void ClipDocument::changeFilePaths (const std::function<juce::String (const juce::String&)>& change)
+{
+    filePath = change (filePath);
+    if (! isStretched())
+        return;
+    tempo->rendered->original = change (tempo->rendered->original);
+    for (auto& path : tempo->rendered->together)
+        path = change (path);
+}
+
+int ProjectDocument::versionToWrite() const
+{
+    if (! tempoMap.isConstant())
+        return currentVersion;
+    for (const auto& track : tracks)
+        for (const auto& clip : track.clips)
+            if (clip.isStretched() || ! clip.followsTempo())
+                return currentVersion;
+    return 8;
+}
+
 juce::var ProjectDocument::toVar() const
 {
     auto o = json::object();
-    set (o, "version", json::integer (currentVersion));
+    set (o, "version", json::integer (versionToWrite()));
     set (o, "pixelsPerSecond", pixelsPerSecond);
     if (selectedTrackId) set (o, "selectedTrackId", *selectedTrackId);
     set (o, "currentTime", currentTime);
     set (o, "timelineScrollTime", timelineScrollTime);
     set (o, "showsBeats", showsBeats);
-    set (o, "bpm", bpm);
+    set (o, "bpm", tempoMap.startBPM());
+    set (o, "meter", meterVar (tempoMap.startMeter()));
+    if (! tempoMap.isConstant())
     {
-        auto m = json::object();
-        set (m, "beatsPerBar", json::integer (meter.beatsPerBar));
-        set (m, "beatUnit", json::integer (meter.beatUnit));
-        set (o, "meter", m);
+        juce::Array<juce::var> meters;
+        for (const auto& change : tempoMap.meters())
+        {
+            auto item = json::object();
+            set (item, "bar", json::integer (change.bar));
+            set (item, "meter", meterVar (change.meter));
+            meters.add (item);
+        }
+        auto map = json::object();
+        set (map, "tempos", temposVar (tempoMap.tempos()));
+        set (map, "meters", meters);
+        set (o, "tempoMap", map);
     }
+    if (showsTempoTrack || ! tempoMap.isConstant())
+        set (o, "showsTempoTrack", showsTempoTrack);
     set (o, "metronomeEnabled", metronomeEnabled);
     set (o, "metronomeTimingOffsetMs", metronomeTimingOffsetMs);
     set (o, "metronomeVolume", metronomeVolume);
@@ -809,6 +972,8 @@ juce::var ProjectDocument::toVar() const
         auto ct = json::object();
         set (ct, "chords", chordItems);
         set (o, "chordTrack", ct);
+        if (! showsChordTrack)
+            set (o, "showsChordTrack", false);
     }
     if (masterExportFileName) set (o, "masterExportFileName", *masterExportFileName);
     if (masterExportSettings) set (o, "masterExportSettings", exportSettingsVar (*masterExportSettings));

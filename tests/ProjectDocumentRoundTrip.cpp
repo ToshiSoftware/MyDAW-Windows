@@ -28,6 +28,7 @@ int runLayeringTests();
 int runTakeTests();
 int runFolderGroupTests();
 int runChannelMeterTests();
+int runTempoMapTests();
 int runRecoveryTests();
 
 namespace
@@ -195,6 +196,7 @@ int main (int argc, char* argv[])
     failures += runFolderGroupTests();
     failures += runChannelMeterTests();
     failures += runRecoveryTests();
+    failures += runTempoMapTests();
     std::cout << (failures == 0 ? "OK" : juce::String (failures) + " failure(s)") << " - " << files.size() << " file(s)" << std::endl;
     return failures == 0 ? 0 : 1;
 }

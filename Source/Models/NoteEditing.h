@@ -30,10 +30,6 @@ bool sameNote (const MIDINote& a, const MIDINote& b);
 
 /** Ticks of one grid step: division 4 = quarter, 16 = sixteenth; a triplet is 2/3 of it. */
 juce::int64 gridTicks (int division, bool triplet);
-/** tick on the nearest step (not below 0). */
-juce::int64 nearestStep (juce::int64 tick, juce::int64 step);
-/** The step at or before tick (not below 0). */
-juce::int64 stepAtOrBefore (juce::int64 tick, juce::int64 step);
 
 /** For notes of the same channel and pitch: a note overlapping the next one
     ends where that one starts; of two starting together the shorter is removed
@@ -48,7 +44,7 @@ OverlapFixes overlapFixes (const std::vector<MIDINote>& notes);
 /** Moves the notes at indices to the nearest grid lines, or strength percent
     of the way there: starts, ends, or the start keeping the length. A note
     whose end would reach its start keeps one step. */
-void quantize (MIDIClipDocument& clip, const std::vector<size_t>& indices, juce::int64 step,
+void quantize (MIDIClipDocument& clip, const std::vector<size_t>& indices, juce::int64 step, const TempoMap& tempoMap,
                bool starts, bool ends, bool keepLength, int strength = 100);
 
 /** Notes starting closer together than this (a 32nd note) are a chord for
@@ -63,7 +59,7 @@ void legato (MIDIClipDocument& clip, const std::vector<int>& indices);
     go. The block runs over whole bars when it is longer than a bar, whole
     beats when longer than a beat, else whole grid steps: a pattern whose last
     note ends early still repeats in time. */
-juce::int64 duplicateOffset (juce::int64 first, juce::int64 last, juce::int64 ticksPerBar, juce::int64 ticksPerBeat, juce::int64 gridTicks);
+juce::int64 duplicateOffset (juce::int64 first, juce::int64 last, const TempoMap& tempoMap, juce::int64 gridTicks);
 
 /** The velocities at a press (by note index) after the one of index anchor
     changed by change: all by the same ratio, each within 1-127. */
@@ -73,7 +69,7 @@ std::map<int, int> scaledVelocities (const std::map<int, int>& originals, int an
 std::vector<MIDINote> changedNotes (const std::vector<MIDINote>& before, const std::vector<MIDINote>& after);
 
 /** Widens the clip (to the bar) so the notes lie inside it, keeping them where they are. */
-void fitClip (MIDIClipDocument& clip, const std::vector<MIDINote>& notes, juce::int64 ticksPerBar);
+void fitClip (MIDIClipDocument& clip, const std::vector<MIDINote>& notes, const TempoMap& tempoMap);
 
 /** What the lane under the notes shows and edits (its tabs): the velocity,
     pitch bend, aftertouch, or a control change, whose value is its number

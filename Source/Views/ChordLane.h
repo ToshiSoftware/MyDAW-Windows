@@ -10,7 +10,7 @@
 // around it, on the meter's beat while snapping). Double-click on empty space
 // adds a chord (named in a field; nothing typed, nothing added), on a chord
 // edits its name: Enter / Tab confirm, Esc cancels. Right-click: Edit Chord
-// Name, Delete Chord, Add Chord, Delete Chord Track. A click anywhere else
+// Name, Delete Chord, Add Chord, Hide Chord Track. A click anywhere else
 // drops the chord selection (so Delete acts on clips again).
 
 #pragma once

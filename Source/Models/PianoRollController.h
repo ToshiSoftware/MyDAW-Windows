@@ -107,7 +107,7 @@ public:
     juce::int64 snapped (juce::int64 tick) const;
     juce::int64 snappedDown (juce::int64 tick) const;
     bool snapsToGrid() const;
-    juce::int64 ticksPerBar() const;
+    juce::int64 ticksPerBar (juce::int64 tick) const;
 
     // Selection (indices into the clip's notes) -----------------------------------------
     std::set<int> selection;

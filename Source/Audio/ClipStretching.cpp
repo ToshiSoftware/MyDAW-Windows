@@ -1,0 +1,182 @@
+// MyDAW for Windows — Copyright (C) 2026 ToshiSoftware
+// SPDX-License-Identifier: AGPL-3.0-only
+
+#include "ClipStretching.h"
+#include "../Models/Localization.h"
+
+#include <juce_gui_basics/juce_gui_basics.h>
+
+#include <atomic>
+#include <condition_variable>
+#include <mutex>
+#include <thread>
+
+#if JUCE_WINDOWS
+// As JUCE's own file chooser does: the message loop goes on without
+// JUCE_MODAL_LOOPS_PERMITTED, which would also change the plug-ins' menus.
+namespace juce::detail { bool dispatchNextMessageOnSystemQueue (bool returnIfNoPendingMessages); }
+#endif
+
+namespace mydaw::ClipStretcher
+{
+namespace
+{
+bool running = false;   // message thread only
+
+class Work
+{
+public:
+    explicit Work (const std::vector<StretchJob>& jobsToDo) : jobs (jobsToDo)
+    {
+        for (const auto& job : jobs)
+            totalSeconds += job.duration;
+        // Some cores are left for the rest of the computer.
+        const auto count = std::min ((size_t) juce::jlimit (1, 6, juce::SystemStats::getNumCpus() - 2), jobs.size());
+        active = count;
+        for (size_t i = 0; i < count; ++i)
+            threads.emplace_back ([this] { work(); });
+    }
+
+    ~Work()
+    {
+        for (auto& thread : threads)
+            thread.join();
+    }
+
+    /** Whether everything was done (or given up) within the time. */
+    bool wait (int milliseconds)
+    {
+        std::unique_lock<std::mutex> guard (lock);
+        return finished.wait_for (guard, std::chrono::milliseconds (milliseconds), [this] { return active == 0; });
+    }
+
+    /** Set to stop. Shared: the progress window's callback can come when this is gone. */
+    const std::shared_ptr<std::atomic<bool>> cancelled = std::make_shared<std::atomic<bool>> (false);
+
+    double progress()
+    {
+        const std::lock_guard<std::mutex> guard (lock);
+        return totalSeconds > 0.0 ? std::min (1.0, doneSeconds / totalSeconds) : 1.0;
+    }
+
+    Outcome outcome()
+    {
+        const std::lock_guard<std::mutex> guard (lock);
+        Outcome o;
+        o.ok = ! failed && madeCount == jobs.size();
+        o.cancelled = *cancelled && ! failed;
+        o.error = error;
+        return o;
+    }
+
+private:
+    const std::vector<StretchJob>& jobs;
+    std::vector<std::thread> threads;
+    std::atomic<size_t> next { 0 };
+    std::atomic<bool> stopped { false };
+    std::mutex lock;
+    std::condition_variable finished;
+    size_t active = 0, madeCount = 0;
+    double totalSeconds = 0.0, doneSeconds = 0.0;
+    bool failed = false;
+    juce::String error;
+
+    void work()
+    {
+        while (! *cancelled && ! stopped)
+        {
+            const auto index = next++;
+            if (index >= jobs.size())
+                break;
+            auto result = juce::Result::fail ("An unknown exception.");
+            try
+            {
+                result = renderStretched (jobs[index], [this] (double seconds)
+                {
+                    const std::lock_guard<std::mutex> guard (lock);
+                    doneSeconds += seconds;
+                    return ! *cancelled && ! stopped;
+                });
+            }
+            catch (...)
+            {
+            }
+            const std::lock_guard<std::mutex> guard (lock);
+            if (result.wasOk())
+                ++madeCount;
+            else if (! *cancelled && ! stopped)
+            {
+                failed = true;
+                error = result.getErrorMessage();
+                stopped = true;
+            }
+        }
+        const std::lock_guard<std::mutex> guard (lock);
+        --active;
+        finished.notify_all();
+    }
+};
+
+class ProgressWindow final : public juce::AlertWindow, private juce::Timer
+{
+public:
+    explicit ProgressWindow (Work& w)
+        : juce::AlertWindow (tr ("Stretch to Follow the Tempo"), tr ("Fitting recordings to the tempo…"), juce::MessageBoxIconType::NoIcon),
+          stretching (w)
+    {
+        addProgressBarComponent (fraction);
+        addButton (tr ("Cancel"), 0, juce::KeyPress (juce::KeyPress::escapeKey));
+        startTimerHz (20);
+    }
+
+private:
+    Work& stretching;
+    double fraction = 0.0;
+
+    void timerCallback() override { fraction = stretching.progress(); }
+};
+
+/** Lets windows and timers go on for a moment. False when MyDAW is quitting. */
+bool dispatchMessages()
+{
+   #if JUCE_WINDOWS
+    for (int i = 0; i < 100 && juce::detail::dispatchNextMessageOnSystemQueue (true); ++i) {}
+    return ! juce::MessageManager::getInstance()->hasStopMessageBeenSent();
+   #elif JUCE_MODAL_LOOPS_PERMITTED
+    return juce::MessageManager::getInstance()->runDispatchLoopUntil (5);
+   #else
+    return true;
+   #endif
+}
+} // namespace
+
+bool isRunning() { return running; }
+
+Outcome run (const std::vector<StretchJob>& jobs)
+{
+    if (jobs.empty())
+        return {};
+    jassert (! running);
+    running = true;
+    Outcome outcome;
+    {
+        Work work (jobs);
+        if (! work.wait (500))
+        {
+            auto window = std::make_unique<ProgressWindow> (work);
+            window->enterModalState (true, juce::ModalCallbackFunction::create ([cancelled = work.cancelled] (int) { *cancelled = true; }), false);
+            while (! work.wait (15))
+                if (! dispatchMessages())
+                    *work.cancelled = true;
+            // Read first: closing the window sets it as cancelled.
+            outcome = work.outcome();
+            window->exitModalState (0);
+            window.reset();
+        }
+        else
+            outcome = work.outcome();
+    }
+    running = false;
+    return outcome;
+}
+} // namespace mydaw::ClipStretcher

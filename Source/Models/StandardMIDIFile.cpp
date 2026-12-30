@@ -69,8 +69,66 @@ struct ByteReader
     }
 };
 
+/** The tempos and time signatures met while reading, at MyDAW's ticks. */
+struct Conductor
+{
+    std::vector<std::pair<juce::int64, double>> tempos;
+    std::vector<std::pair<juce::int64, MusicalMeter>> meters;
+
+    /** In time order; equal ticks keep the file's order (the later one counts). */
+    template <typename Items>
+    static Items sorted (Items items)
+    {
+        std::stable_sort (items.begin(), items.end(), [] (const auto& a, const auto& b) { return a.first < b.first; });
+        return items;
+    }
+
+    /** A file is at 120 BPM and 4/4 until it says otherwise. */
+    std::vector<TempoPoint> orderedTempos() const
+    {
+        std::vector<TempoPoint> points;
+        for (const auto& [tick, bpm] : sorted (tempos))
+        {
+            if (points.empty() && tick > 0)
+                points.push_back (TempoPoint (0, 120.0));
+            if (! points.empty() && points.back().tick == tick)
+                points.pop_back();
+            const TempoPoint point (tick, bpm);
+            if (points.empty() || points.back().bpm != point.bpm)
+                points.push_back (point);
+        }
+        return points;
+    }
+
+    std::vector<MeterChange> orderedMeters() const
+    {
+        std::vector<MeterChange> changes;
+        // The last time signature met, also when it only repeats the one before.
+        juce::int64 start = 0, bar = 0;
+        for (const auto& [tick, meter] : sorted (meters))
+        {
+            if (changes.empty() && tick > 0)
+                changes.push_back (MeterChange (0, {}));
+            if (changes.empty())
+            {
+                changes.push_back (MeterChange (0, meter));
+                continue;
+            }
+            const auto length = std::max<juce::int64> (1, MIDITiming::ticksPerBar (changes.back().meter));
+            const auto bars = (std::max<juce::int64> (0, tick - start) + length / 2) / length;
+            if (bars == 0)
+                changes.pop_back();
+            start += bars * length;
+            bar += bars;
+            if (changes.empty() || ! (changes.back().meter == meter))
+                changes.push_back (MeterChange (bar, meter));
+        }
+        return changes;
+    }
+};
+
 StandardMIDIFile::Track readTrack (ByteReader reader, const std::function<juce::int64 (juce::int64)>& scale,
-                                   std::optional<double>& tempo, std::optional<MusicalMeter>& meter)
+                                   Conductor& conductor)
 {
     StandardMIDIFile::Track track;
     juce::int64 tick = 0;
@@ -109,20 +167,26 @@ StandardMIDIFile::Track readTrack (ByteReader reader, const std::function<juce::
                 if (name.isNotEmpty())
                     track.name = name;
             }
-            else if (type == 0x51 && ! tempo.has_value() && data.count() >= 3)
+            else if (type == 0x51 && data.count() >= 3)
             {
                 const auto* b = data.bytes + data.position;
                 const int microseconds = b[0] << 16 | b[1] << 8 | b[2];
                 if (microseconds > 0)
-                    tempo = 60000000.0 / microseconds;
+                {
+                    // 120.5 BPM is written as 497925 µs: read it back as it was.
+                    const double exact = 60000000.0 / microseconds;
+                    const double rounded = std::round (exact * 100.0) / 100.0;
+                    const bool isSame = rounded > 0.0 && std::round (60000000.0 / rounded) == (double) microseconds;
+                    conductor.tempos.emplace_back (scale (tick), isSame ? rounded : exact);
+                }
             }
-            else if (type == 0x58 && ! meter.has_value() && data.count() >= 2)
+            else if (type == 0x58 && data.count() >= 2 && data.bytes[data.position] != 0)
             {
                 const auto* b = data.bytes + data.position;
                 MusicalMeter m;
-                m.beatsPerBar = std::max (1, (int) b[0]);
+                m.beatsPerBar = (int) b[0];
                 m.beatUnit = 1 << std::min (6, (int) b[1]);
-                meter = m;
+                conductor.meters.emplace_back (scale (tick), m);
             }
             continue;
         }
@@ -191,6 +255,12 @@ std::optional<juce::int64> StandardMIDIFile::Track::lastTick() const
     return last;
 }
 
+std::vector<MeterChange> StandardMIDIFile::selectableMeters() const
+{
+    const auto end = std::find_if (meters.begin(), meters.end(), [] (const MeterChange& c) { return ! c.meter.isSelectable(); });
+    return { meters.begin(), end };
+}
+
 std::optional<StandardMIDIFile> StandardMIDIFile::read (const juce::MemoryBlock& data, juce::String& error)
 {
     StandardMIDIFile file;
@@ -214,6 +284,7 @@ std::optional<StandardMIDIFile> StandardMIDIFile::read (const juce::MemoryBlock&
             return (juce::int64) std::llround ((double) tick * (double) MIDITiming::ticksPerBeat / (double) division);
         };
         std::vector<Track> parsed;
+        Conductor conductor;
         for (int i = 0; i < trackCount; ++i)
         {
             // Chunks other than MTrk are skipped, as the format requires.
@@ -226,8 +297,10 @@ std::optional<StandardMIDIFile> StandardMIDIFile::read (const juce::MemoryBlock&
                 reader.skip (length);
                 continue;
             }
-            parsed.push_back (readTrack (reader.slice (length), scale, file.tempo, file.meter));
+            parsed.push_back (readTrack (reader.slice (length), scale, conductor));
         }
+        file.tempos = conductor.orderedTempos();
+        file.meters = conductor.orderedMeters();
 
         if (file.format == 0 && ! parsed.empty())
         {
@@ -321,9 +394,62 @@ juce::String shortened (juce::String text, size_t maximumBytes)
         text = text.dropLastCharacters (1);
     return text;
 }
+
+/** A 1/16 note: a MIDI file has no gradual tempo, so one is written as steps
+    this long. */
+constexpr juce::int64 rampStep = MIDITiming::ticksPerBeat / 4;
+
+std::vector<juce::uint8> tempoEvent (double bpm)
+{
+    const int tempo = (int) std::lround (60000000.0 / TempoMap::clampedBPM (bpm));
+    return { 0xFF, 0x51, 0x03, (juce::uint8) (tempo >> 16 & 0xFF), (juce::uint8) (tempo >> 8 & 0xFF), (juce::uint8) (tempo & 0xFF) };
+}
+
+/** The beat as a power of two, MIDI clocks per beat (24 to a quarter note),
+    32nd notes per quarter note. */
+std::vector<juce::uint8> meterEvent (const MusicalMeter& meter)
+{
+    const int beatUnit = std::max (1, meter.beatUnit);
+    int power = 0;
+    while (1 << (power + 1) <= beatUnit)
+        ++power;
+    return { 0xFF, 0x58, 0x04, (juce::uint8) juce::jlimit (1, 255, meter.beatsPerBar), (juce::uint8) power, (juce::uint8) (96 / beatUnit), 8 };
+}
+
+std::vector<StandardMIDIFile::OutputTrack::Message> conductorEvents (const TempoMap& map, juce::int64 origin, juce::int64 length)
+{
+    const auto end = origin + std::max<juce::int64> (1, length);
+    std::vector<StandardMIDIFile::OutputTrack::Message> events;
+    const auto& tempos = map.tempos();
+    for (size_t i = 0; i < tempos.size(); ++i)
+    {
+        const auto next = i + 1 < tempos.size() ? tempos[i + 1].tick : std::numeric_limits<juce::int64>::max();
+        if (next <= origin || tempos[i].tick >= end)
+            continue;
+        const auto start = std::max (origin, tempos[i].tick);
+        if (map.slope (i) == 0.0)
+        {
+            events.push_back ({ start - origin, -1, tempoEvent (tempos[i].bpm) });
+            continue;
+        }
+        for (auto tick = start; tick < std::min (next, end);)
+        {
+            const auto stepEnd = std::min (next, tick + rampStep);
+            // The step's average, so every step ends when it does in MyDAW.
+            const double seconds = map.seconds (stepEnd) - map.seconds (tick);
+            events.push_back ({ tick - origin, -1, tempoEvent ((double) (stepEnd - tick) / (double) MIDITiming::ticksPerBeat * 60.0 / seconds) });
+            tick = stepEnd;
+        }
+    }
+    events.push_back ({ 0, -1, meterEvent (map.meterAtTick (origin)) });
+    for (const auto& change : map.meters())
+        if (const auto tick = map.bar (change.bar).startTick; tick > origin && tick < end)
+            events.push_back ({ tick - origin, -1, meterEvent (change.meter) });
+    return events;
+}
 } // namespace
 
-juce::MemoryBlock StandardMIDIFile::write (const OutputTrack& track, int format, double bpm, const MusicalMeter& meter)
+juce::MemoryBlock StandardMIDIFile::write (const OutputTrack& track, int format, const TempoMap& tempoMap, juce::int64 origin)
 {
     juce::MemoryOutputStream chunk;
     auto put = [&chunk] (std::initializer_list<int> bytes)
@@ -335,19 +461,14 @@ juce::MemoryBlock StandardMIDIFile::write (const OutputTrack& track, int format,
     put ({ 0x00, 0xFF, 0x03 });
     writeVariableLength (chunk, (juce::int64) name.getNumBytesAsUTF8());
     chunk.write (name.toRawUTF8(), name.getNumBytesAsUTF8());
-    const int tempo = (int) std::lround (60000000.0 / juce::jlimit (20.0, 400.0, bpm));
-    put ({ 0x00, 0xFF, 0x51, 0x03, tempo >> 16 & 0xFF, tempo >> 8 & 0xFF, tempo & 0xFF });
-    // The beat as a power of two, MIDI clocks per beat (24 to a quarter
-    // note), 32nd notes per quarter note.
-    const int beatUnit = (int) std::max<juce::int64> (1, meter.beatUnit);
-    int power = 0;
-    while (1 << (power + 1) <= beatUnit)
-        ++power;
-    put ({ 0x00, 0xFF, 0x58, 0x04, (int) juce::jlimit<juce::int64> (1, 255, meter.beatsPerBar), power, 96 / beatUnit, 8 });
 
-    // Messages at one tick and order keep the order they were added in (bank
+    // Tempos and time signatures come first at their tick, then the messages;
+    // at one tick and order they keep the order they were added in (bank
     // select before its program change).
+    const auto conductor = conductorEvents (tempoMap, origin, track.endTick);
     std::vector<const OutputTrack::Message*> sorted;
+    for (const auto& event : conductor)
+        sorted.push_back (&event);
     for (const auto& message : track.messages)
         sorted.push_back (&message);
     std::stable_sort (sorted.begin(), sorted.end(), [] (const auto* a, const auto* b)

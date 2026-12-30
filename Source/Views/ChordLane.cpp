@@ -41,13 +41,12 @@ juce::Rectangle<float> ChordLane::laneArea() const
 float ChordLane::xOfBeat (double beat) const
 {
     return (float) ArrangerView::headerColumnWidth
-         + (float) (beat * projectState.secondsPerQuarterBeat() * owner.pixelsPerSecond() - owner.scrollX());
+         + (float) (projectState.tempoMap().secondsAtBeat (beat) * owner.pixelsPerSecond() - owner.scrollX());
 }
 
 double ChordLane::beatAtX (float x) const
 {
-    return ((x - (float) ArrangerView::headerColumnWidth + owner.scrollX()) / owner.pixelsPerSecond())
-         / projectState.secondsPerQuarterBeat();
+    return projectState.tempoMap().beat ((x - (float) ArrangerView::headerColumnWidth + owner.scrollX()) / owner.pixelsPerSecond());
 }
 
 juce::Rectangle<float> ChordLane::rectOf (const ChordEvent& chord) const
@@ -104,13 +103,13 @@ void ChordLane::paint (juce::Graphics& g)
 
     // Bar lines.
     const double pps = owner.pixelsPerSecond();
-    const double barSeconds = projectState.chordBarBeats() * projectState.secondsPerQuarterBeat();
-    if (barSeconds > 0.0 && pps > 0.0)
+    if (pps > 0.0)
     {
         g.setColour (white (0.08));
-        for (double bar = std::floor (owner.scrollX() / pps / barSeconds);; bar += 1.0)
+        const auto& map = projectState.tempoMap();
+        for (auto bar = map.barAtTick (map.tick (owner.scrollX() / pps));; bar = map.bar (bar.index + 1))
         {
-            const float x = (float) ArrangerView::headerColumnWidth + (float) (bar * barSeconds * pps - owner.scrollX());
+            const float x = (float) ArrangerView::headerColumnWidth + (float) (map.seconds (bar.startTick) * pps - owner.scrollX());
             if (x > lane.getRight())
                 break;
             if (x >= lane.getX())
@@ -195,7 +194,7 @@ void ChordLane::mouseDown (const juce::MouseEvent& e)
         if (e.mods.isPopupMenu())
         {
             juce::PopupMenu menu;
-            menu.addItem (tr ("Delete Chord Track"), [s = &projectState] { s->confirmRemoveChordTrack(); });
+            menu.addItem (tr ("Hide Chord Track"), [s = &projectState] { s->hideChordTrack(); });
             menu.showMenuAsync ({});
         }
         return;
@@ -242,24 +241,25 @@ void ChordLane::mouseDrag (const juce::MouseEvent& e)
         drag->changed = true;
         projectState.beginClipEdit();
     }
-    const double delta = dx / owner.pixelsPerSecond() / projectState.secondsPerQuarterBeat();
     const auto& original = drag->original;
+    // The dragged edge follows the pointer, whatever the tempo there.
+    const auto movedBeat = [&] (double beat) { return projectState.snappedChordBeat (beatAtX (xOfBeat (beat) + dx)); };
     const auto [gapStart, gapEnd] = ChordTrack::gap (projectState.chordTrack()->chords,
                                                      original.startBeat + original.lengthBeats / 2.0, original.id);
-    const double minimum = std::min (projectState.chordMinimumLength(), original.lengthBeats);
+    const double minimum = std::min (projectState.chordMinimumLength (original.startBeat), original.lengthBeats);
     auto chord = original;
     switch (drag->mode)
     {
         case DragMode::move:
         {
-            double start = projectState.snappedChordBeat (original.startBeat + delta);
+            double start = movedBeat (original.startBeat);
             start = std::min (std::max (start, gapStart), gapEnd - original.lengthBeats);
             chord.startBeat = std::max (0.0, start);
             break;
         }
         case DragMode::resizeStart:
         {
-            double start = projectState.snappedChordBeat (original.startBeat + delta);
+            double start = movedBeat (original.startBeat);
             start = std::min (std::max (start, gapStart), original.endBeat() - minimum);
             chord.startBeat = std::max (0.0, start);
             chord.lengthBeats = original.endBeat() - chord.startBeat;
@@ -267,7 +267,7 @@ void ChordLane::mouseDrag (const juce::MouseEvent& e)
         }
         case DragMode::resizeEnd:
         {
-            double end = projectState.snappedChordBeat (original.endBeat() + delta);
+            double end = movedBeat (original.endBeat());
             end = std::max (std::min (end, gapEnd), original.startBeat + minimum);
             chord.lengthBeats = end - original.startBeat;
             break;
@@ -329,7 +329,7 @@ void ChordLane::showMenu (juce::Point<float> p)
                       [safe, beat] { if (safe != nullptr) safe->startNewChord (beat); });
     }
     menu.addSeparator();
-    menu.addItem (tr ("Delete Chord Track"), [s] { s->confirmRemoveChordTrack(); });
+    menu.addItem (tr ("Hide Chord Track"), [s] { s->hideChordTrack(); });
     menu.showMenuAsync ({});
 }
 

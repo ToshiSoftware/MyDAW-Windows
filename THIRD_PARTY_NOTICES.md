@@ -55,6 +55,16 @@ GitHub (the release tag, and a full source archive attached to the release).
   ships as `LAME-COPYING.txt`. You may replace the library with your own build
   of LAME (a 64-bit DLL exporting LAME's usual API).
 
+## Signalsmith Stretch and Signalsmith Linear
+
+- Source: https://github.com/Signalsmith-Audio/signalsmith-stretch
+  (commit 88061fd) and https://github.com/Signalsmith-Audio/linear
+  (commit 7bb1c8f); the headers used are in `ThirdParty/signalsmith/`
+- License: MIT License, Copyright (c) Geraint Luff / Signalsmith Audio Ltd.
+  (the license texts are next to the headers)
+- Used for: stretching audio clips that follow the tempo (linked into
+  MyDAW.exe)
+
 ## MyPlugIn (built-in effects)
 
 - Source: https://github.com/ToshiSoftware/MyPlugIn

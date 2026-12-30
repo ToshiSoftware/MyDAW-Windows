@@ -12,6 +12,8 @@ CMakeUserPresets.json
 # redistribution grant, samples, and the PDFs.
 /ThirdParty/*
 !/ThirdParty/.gitkeep
+# Signalsmith Stretch and Linear (MIT, headers only)
+!/ThirdParty/signalsmith/
 !/ThirdParty/ASIOSDK/
 /ThirdParty/ASIOSDK/*
 !/ThirdParty/ASIOSDK/LICENSE.txt

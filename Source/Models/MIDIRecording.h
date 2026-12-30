@@ -10,6 +10,7 @@
 #pragma once
 
 #include "ProjectDocument.h"
+#include "TempoMap.h"
 
 #include <map>
 
@@ -22,26 +23,27 @@ class MIDIRecordingTake
 {
 public:
     /** clip: the new clip, already in the track (a bar long at the start's bar). */
-    MIDIRecordingTake (juce::String trackID, juce::String clipID, juce::int64 ticksPerBar);
+    MIDIRecordingTake (juce::String trackID, juce::String clipID, TempoMap tempoMap);
 
     const juce::String trackID, clipID;
 
     /** Adds a keyboard message played at timeline seconds. Notes start and
         other messages count only inside [rangeStart, rangeEnd); a held
         note's release is always taken. */
-    void receive (MIDIClipDocument& clip, juce::uint32 message, double seconds, double rangeStart, double rangeEnd, double bpm);
+    void receive (MIDIClipDocument& clip, juce::uint32 message, double seconds, double rangeStart, double rangeEnd);
     /** Draws held notes up to seconds and keeps the clip a bar past them. */
-    void grow (MIDIClipDocument& clip, double seconds, double bpm);
-    void closeHeldNotes (MIDIClipDocument& clip, double seconds, double bpm);
+    void grow (MIDIClipDocument& clip, double seconds);
+    void closeHeldNotes (MIDIClipDocument& clip, double seconds);
 
     /** Ends the take: false when it holds nothing (the clip is to be removed);
         otherwise the clip ends on the bar after its last note and, with
         replace, the track's other clips lose their notes in [from, to) seconds. */
-    static bool finish (TrackDocument& track, const juce::String& clipID, juce::int64 ticksPerBar, MIDIRecordMode mode,
-                        double from, double to, double bpm);
+    static bool finish (TrackDocument& track, const juce::String& clipID, const TempoMap& tempoMap, MIDIRecordMode mode,
+                        double from, double to);
 
 private:
-    const juce::int64 ticksPerBar;
+    const TempoMap tempoMap;
+    juce::int64 tickIn (const MIDIClipDocument& clip, double seconds) const;
     std::map<int, size_t> held;   // channel << 7 | pitch → index in the clip's notes
     void release (MIDIClipDocument& clip, int key, juce::int64 tick);
 };

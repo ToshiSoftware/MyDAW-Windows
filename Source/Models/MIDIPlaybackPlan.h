@@ -25,7 +25,7 @@ struct MIDIPlaybackPlan
     /** The unmuted notes and events of the unmuted clips. A note is cut at its
         clip's end; at one frame note-offs go first and note-ons last, so a
         repeated note is released before it sounds again. */
-    static MIDIPlaybackPlan make (const TrackDocument& track, double bpm, double sampleRate);
+    static MIDIPlaybackPlan make (const TrackDocument& track, const TempoMap& tempoMap, double sampleRate);
 
     /** The state the events before frame leave each channel in (program,
         controllers, pitch bend, pressure), to send before playing from there.

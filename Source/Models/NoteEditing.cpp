@@ -27,18 +27,6 @@ juce::int64 gridTicks (int division, bool triplet)
     return triplet ? straight * 2 / 3 : straight;
 }
 
-juce::int64 nearestStep (juce::int64 tick, juce::int64 step)
-{
-    step = std::max<juce::int64> (1, step);
-    return std::max<juce::int64> (0, (juce::int64) std::llround ((double) tick / (double) step) * step);
-}
-
-juce::int64 stepAtOrBefore (juce::int64 tick, juce::int64 step)
-{
-    step = std::max<juce::int64> (1, step);
-    return std::max<juce::int64> (0, (juce::int64) std::floor ((double) tick / (double) step) * step);
-}
-
 OverlapFixes overlapFixes (const std::vector<MIDINote>& notes)
 {
     OverlapFixes fixes;
@@ -80,13 +68,13 @@ OverlapFixes overlapFixes (const std::vector<MIDINote>& notes)
     return fixes;
 }
 
-void quantize (MIDIClipDocument& clip, const std::vector<size_t>& indices, juce::int64 step,
+void quantize (MIDIClipDocument& clip, const std::vector<size_t>& indices, juce::int64 step, const TempoMap& tempoMap,
                bool starts, bool ends, bool keepLength, int strength)
 {
     const double share = juce::jlimit (1, 100, strength) / 100.0;
-    auto nearest = [step, share] (juce::int64 tick)
+    auto nearest = [&tempoMap, step, share] (juce::int64 tick)
     {
-        return tick + (juce::int64) std::llround ((double) (nearestStep (tick, step) - tick) * share);
+        return tick + (juce::int64) std::llround ((double) (tempoMap.nearestGridLine (tick, step) - tick) * share);
     };
     for (auto index : indices)
     {
@@ -141,15 +129,19 @@ void legato (MIDIClipDocument& clip, const std::vector<int>& indices)
     }
 }
 
-juce::int64 duplicateOffset (juce::int64 first, juce::int64 last, juce::int64 ticksPerBar, juce::int64 ticksPerBeat, juce::int64 gridTicks)
+juce::int64 duplicateOffset (juce::int64 first, juce::int64 last, const TempoMap& tempoMap, juce::int64 gridTicks)
 {
+    const auto meter = tempoMap.meterAtTick (first);
+    const auto ticksPerBar = MIDITiming::ticksPerBar (meter), ticksPerBeat = MIDITiming::ticksPerMeterBeat (meter);
     // A played note may start or end a little past its line.
     const juce::int64 slack = 60;
     const auto span = last - first - slack;
     const auto unit = std::max<juce::int64> (1, span > ticksPerBar ? ticksPerBar : span > ticksPerBeat ? ticksPerBeat : gridTicks);
     const auto play = std::min (slack, unit / 4);
-    const auto blockStart = (first + play) / unit * unit;
-    const auto blockEnd = (last - play + unit - 1) / unit * unit;
+    // Counted from where the time signature begins.
+    const auto origin = tempoMap.bar (tempoMap.meterChange (first + play).bar).startTick;
+    const auto blockStart = (first + play - origin) / unit * unit;
+    const auto blockEnd = (last - play - origin + unit - 1) / unit * unit;
     return std::max (unit, blockEnd - blockStart);
 }
 
@@ -186,11 +178,10 @@ std::vector<MIDINote> changedNotes (const std::vector<MIDINote>& before, const s
     return result;
 }
 
-void fitClip (MIDIClipDocument& clip, const std::vector<MIDINote>& notes, juce::int64 ticksPerBar)
+void fitClip (MIDIClipDocument& clip, const std::vector<MIDINote>& notes, const TempoMap& tempoMap)
 {
     if (notes.empty())
         return;
-    ticksPerBar = std::max<juce::int64> (1, ticksPerBar);
     auto first = timelineTick (clip, notes.front().startTick);
     auto last = timelineTick (clip, notes.front().startTick + notes.front().lengthTicks);
     for (const auto& n : notes)
@@ -200,14 +191,14 @@ void fitClip (MIDIClipDocument& clip, const std::vector<MIDINote>& notes, juce::
     }
     if (first < clip.startTick)
     {
-        const auto start = std::max<juce::int64> (0, first / ticksPerBar * ticksPerBar);
+        const auto start = tempoMap.barStart (first);
         const auto delta = clip.startTick - start;
         clip.startTick = start;
         clip.contentOffsetTicks -= delta;
         clip.lengthTicks += delta;
     }
     if (last > endTick (clip))
-        clip.lengthTicks = (last + ticksPerBar - 1) / ticksPerBar * ticksPerBar - clip.startTick;
+        clip.lengthTicks = tempoMap.barEnd (last) - clip.startTick;
 }
 
 std::optional<int> controlNumber (Lane lane)

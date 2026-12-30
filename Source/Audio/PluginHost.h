@@ -94,8 +94,7 @@ private:
 class EnginePlayHead : public juce::AudioPlayHead
 {
 public:
-    double bpm = 120.0;
-    int numerator = 4, denominator = 4;
+    TempoMap::PlayPosition position;   // tempo, meter, beat and bar at `frame`
     double sampleRate = 48000.0;
     juce::int64 frame = 0;   // the timeline position of the sound entering the chain
     bool playing = false;

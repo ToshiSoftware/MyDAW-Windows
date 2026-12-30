@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.22)
 
-project(MyDAW VERSION 5.6 LANGUAGES C CXX)
+project(MyDAW VERSION 6.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -131,6 +131,10 @@ set(MYDAW_MODEL_SOURCES
     Source/Models/BinaryPlist.cpp
     Source/Models/BinaryPlist.h
     Source/Models/MIDITiming.h
+    Source/Models/TempoMap.cpp
+    Source/Models/TempoMap.h
+    Source/Models/ClipTempo.cpp
+    Source/Models/ClipTempo.h
     Source/Models/MIDIPlaybackPlan.cpp
     Source/Models/MIDIPlaybackPlan.h
     Source/Models/MIDIRecording.cpp
@@ -256,6 +260,10 @@ target_sources(MyDAW PRIVATE
     Source/Audio/PluginHost.h
     Source/Audio/RealtimeSwap.h
     Source/Audio/SoundLoading.h
+    Source/Audio/ClipStretching.cpp
+    Source/Audio/ClipStretching.h
+    Source/Audio/TimeStretch.cpp
+    Source/Audio/TimeStretch.h
     Source/Audio/TrackRenderer.cpp
     Source/Audio/TrackRenderer.h
     Source/Models/AppSettings.cpp
@@ -278,7 +286,9 @@ target_sources(MyDAW PRIVATE
     Source/Models/ProjectStateRecovery.cpp
     Source/Models/ProjectStateRouting.cpp
     Source/Models/ProjectStateRows.cpp
+    Source/Models/ProjectStateFollowTempo.cpp
     Source/Models/ProjectStateTakes.cpp
+    Source/Models/ProjectStateTempoMap.cpp
     Source/Models/PianoRollController.cpp
     Source/Models/PianoRollController.h
     Source/Models/RecentProjects.cpp
@@ -299,6 +309,8 @@ target_sources(MyDAW PRIVATE
     Source/Views/ChannelMeterWindow.h
     Source/Views/ChordLane.cpp
     Source/Views/ChordLane.h
+    Source/Views/TempoLane.cpp
+    Source/Views/TempoLane.h
     Source/Views/MIDIInputIndicator.h
     Source/Views/MIDIMonitorWindow.cpp
     Source/Views/MIDIMonitorWindow.h
@@ -356,6 +368,8 @@ add_custom_target(MyDAWBuildStamp
 add_dependencies(MyDAW MyDAWBuildStamp)
 target_sources(MyDAW PRIVATE "${_mydaw_build_stamp}")
 target_include_directories(MyDAW PRIVATE Source)
+# Signalsmith Stretch (MIT, headers only), included in the repository.
+target_include_directories(MyDAW SYSTEM PRIVATE ThirdParty/signalsmith)
 
 target_compile_definitions(MyDAW PRIVATE
     JUCE_APPLICATION_NAME_STRING="$<TARGET_PROPERTY:MyDAW,JUCE_PRODUCT_NAME>"
@@ -412,6 +426,7 @@ target_link_libraries(MyDAW
     PRIVATE
         MyDAWData
         juce::juce_audio_utils
+        juce::juce_cryptography
         juce::juce_data_structures
         juce::juce_audio_processors
         juce::juce_audio_devices
@@ -430,7 +445,9 @@ target_link_libraries(MyDAW
 juce_add_console_app(MyDAWTests PRODUCT_NAME "MyDAWTests")
 target_sources(MyDAWTests PRIVATE ${MYDAW_MODEL_SOURCES} ${MYDAW_DSP_SOURCES}
     tests/ProjectDocumentRoundTrip.cpp tests/MixingTests.cpp tests/PluginTests.cpp tests/BuiltInTests.cpp tests/MIDITests.cpp tests/ExportTests.cpp tests/LayeringTests.cpp tests/TakeTests.cpp tests/FolderGroupTests.cpp tests/RecoveryTests.cpp Source/Platform/ProcessUtils.cpp
-    tests/ChannelMeterTests.cpp Source/Audio/ChannelMeterAnalyzer.cpp)
+    tests/ChannelMeterTests.cpp Source/Audio/ChannelMeterAnalyzer.cpp
+    tests/TempoMapTests.cpp Source/Audio/TimeStretch.cpp)
+target_include_directories(MyDAWTests SYSTEM PRIVATE ThirdParty/signalsmith)
 target_compile_definitions(MyDAWTests PRIVATE
     JUCE_WEB_BROWSER=0
     JUCE_USE_CURL=0
@@ -441,6 +458,7 @@ endif()
 target_link_libraries(MyDAWTests
     PRIVATE
         juce::juce_core
+        juce::juce_cryptography
         juce::juce_audio_formats
         juce::juce_dsp
     PUBLIC

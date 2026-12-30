@@ -139,7 +139,8 @@ namespace ClipLayering
 
     /** The seams of after that before did not have and whose edge has no fade. A
         seam that was there keeps its hard cut: it may be wanted. */
-    std::vector<Seam> seamsNeedingFade (const std::vector<ClipDocument>& before, const std::vector<ClipDocument>& after);
+    std::vector<Seam> seamsNeedingFade (const std::vector<ClipDocument>& before, const std::vector<ClipDocument>& after,
+                                        const std::vector<std::set<juce::String>>& wanted = {});
 
     /** Gives the edges that came to lie inside another clip a short crossfade,
         unless they have a fade: a hard cut can click. */

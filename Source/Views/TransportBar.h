@@ -83,6 +83,10 @@ private:
     void timerCallback() override;
     void refresh();
     void commitBPMText();
+    /** The tempo and the time signature at the playhead. */
+    juce::String shownBPMText() const;
+    MusicalMeter playheadMeter() const;
+    MusicalMeter shownMeter;   // as last drawn
     void showClickVolume();
     void showMeterMenu (bool beatsPerBar);
     juce::String timeText() const;

@@ -31,9 +31,16 @@ struct StandardMIDIFile
         left out). A format-0 file using several channels is split into one
         track per channel. */
     std::vector<Track> tracks;
-    /** The first tempo in the file (BPM). */
-    std::optional<double> tempo;
-    std::optional<MusicalMeter> meter;
+    /** Every tempo in the file, in order, one per tick. */
+    std::vector<TempoPoint> tempos;
+    /** Every time signature in the file, each at the nearest bar line. */
+    std::vector<MeterChange> meters;
+    /** The first tempo in the file (BPM), if any. */
+    std::optional<double> tempo() const { return tempos.empty() ? std::nullopt : std::optional<double> (tempos.front().bpm); }
+    std::optional<MusicalMeter> meter() const { return meters.empty() ? std::nullopt : std::optional<MusicalMeter> (meters.front().meter); }
+    /** The time signatures for a project: up to the first that MyDAW cannot
+        select, as the bars after it would be wrong. */
+    std::vector<MeterChange> selectableMeters() const;
 
     /** nullopt with error set (English: the key to translate) when it cannot be read. */
     static std::optional<StandardMIDIFile> read (const juce::MemoryBlock& data, juce::String& error);
@@ -61,9 +68,10 @@ struct StandardMIDIFile
         void add (const MIDIClipDocument& clip, juce::int64 origin);
     };
 
-    /** A file of the one track, with the tempo and meter in it. Format 1 keeps
+    /** A file of the one track, with the tempos and time signatures up to its
+        end in it. The file starts at the song's tick `origin`. Format 1 keeps
         a track using several channels in one piece when read again. */
-    static juce::MemoryBlock write (const OutputTrack& track, int format, double bpm, const MusicalMeter& meter);
+    static juce::MemoryBlock write (const OutputTrack& track, int format, const TempoMap& tempoMap, juce::int64 origin = 0);
 
     /** "3_Drums_Kick.mid": the track's number, its folder's name (NoFolder
         outside any folder) and its own name. */

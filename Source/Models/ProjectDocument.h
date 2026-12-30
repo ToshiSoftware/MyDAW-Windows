@@ -1,7 +1,7 @@
 // MyDAW for Windows — Copyright (C) 2026 ToshiSoftware
 // SPDX-License-Identifier: AGPL-3.0-only
 //
-// The .mydaw file (JSON, version 8). Mirrors ../MyDAW/Sources/Models/
+// The .mydaw file (JSON, version 8, or 9 when only a newer MyDAW can read all of it). Mirrors ../MyDAW/Sources/Models/
 // ProjectDocument.swift and the Codable types it contains: the same keys,
 // the same defaults for absent keys, the same clamping on reading, and the
 // same rules for what makes a file unreadable. A project saved here opens in
@@ -17,9 +17,11 @@
 #pragma once
 
 #include "ChordTrack.h"
+#include "ClipTempo.h"
 
 #include <juce_core/juce_core.h>
 
+#include <functional>
 #include <optional>
 #include <vector>
 
@@ -39,13 +41,6 @@ namespace ProjectFileLimits
 struct ColorDocument
 {
     double red = 1.0, green = 1.0, blue = 1.0, opacity = 1.0;
-};
-
-struct MusicalMeter
-{
-    int beatsPerBar = 4;
-    int beatUnit = 4;
-    bool isSelectable() const;
 };
 
 struct VolumeAutomationPoint
@@ -114,7 +109,20 @@ struct ClipDocument
     /** The number of the take a clip on a track was copied or moved from, shown on
         the clip. Absent for clips in takes and all others (V5.2). */
     std::optional<int> sourceTakeNumber;
+    /** The tempo it was recorded at; absent until the song's tempo changes or
+        the clip is taken out of following it (V6.0). */
+    std::optional<ClipTempo> tempo;
     juce::String filePath;           // relative to the project folder, "/" separators
+
+    /** Every clip does, unless the user took it out. */
+    bool followsTempo() const { return ! tempo || tempo->follows; }
+    bool isStretched() const { return tempo && tempo->rendered; }
+    /** The recording, also when a stretched copy of it is played. */
+    const juce::String& recordingPath() const { return isStretched() ? tempo->rendered->original : filePath; }
+    /** Every file the clip needs: the one it plays and, for a stretched copy, what it is made from. */
+    std::vector<juce::String> filePaths() const;
+    /** Writes every one of them another way (another base folder). */
+    void changeFilePaths (const std::function<juce::String (const juce::String&)>& change);
 };
 
 struct MIDINote
@@ -252,16 +260,23 @@ struct SongRangeDocument
 
 struct ProjectDocument
 {
-    static constexpr int currentVersion = 8;
+    /** The newest format this version writes and reads. */
+    static constexpr int currentVersion = 9;
 
-    int version = currentVersion;    // as read; always written as currentVersion
+    int version = 8;                 // as read; written by versionToWrite()
+    /** Only what older versions cannot read makes it a newer file: tempo or
+        time signature changes, stretched clips, clips that do not follow. */
+    int versionToWrite() const;
     double pixelsPerSecond = 80.0;
     std::optional<juce::String> selectedTrackId;
     double currentTime = 0.0;
     double timelineScrollTime = 0.0;
     bool showsBeats = true;
-    double bpm = 120.0;
-    MusicalMeter meter;
+    /** Saved as "bpm" and "meter" (its start) and, when anything changes in
+        the song, "tempoMap". */
+    TempoMap tempoMap;
+    /** The tempo track's row under the ruler. */
+    bool showsTempoTrack = false;
     bool metronomeEnabled = false;
     double metronomeTimingOffsetMs = 0.0;
     double metronomeVolume = 1.0;
@@ -278,8 +293,12 @@ struct ProjectDocument
     std::vector<PluginStateDocument> pluginStates;
     PunchRangeDocument punchRange;
     SongRangeDocument songRange;
-    /** Absent when the project has no chord track (and before V5.0). */
+    /** Absent until it is first shown (and before V5.0). */
     std::optional<ChordTrackDocument> chordTrack;
+    /** Hiding the row keeps its chords. */
+    bool showsChordTrack = false;
+    /** The chord track while its row is shown. */
+    const ChordTrackDocument* visibleChordTrack() const { return showsChordTrack && chordTrack ? &*chordTrack : nullptr; }
     std::optional<juce::String> masterExportFileName;
     std::optional<ExportSettings> masterExportSettings;
     std::optional<juce::String> masterExportFolderPath;

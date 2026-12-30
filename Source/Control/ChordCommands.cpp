@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 //
 // The chord track (one per project, under the ruler) and its chords
-// (ChordCommands.swift). Chord edits are Undo steps; adding or removing the
-// track is not undone, as with tracks.
+// (ChordCommands.swift). Chord edits are Undo steps; showing or hiding the
+// track is not.
 
 #include "CommandHelpers.h"
 
@@ -25,7 +25,7 @@ juce::var lengthSchema()
 
 ControlError noTrack()
 {
-    return ControlError (ControlError::Reason::notFound, "The project has no chord track.", {}, "Add one with chordtrack.add or chord.add.");
+    return ControlError (ControlError::Reason::notFound, "The project has no chord track.", {}, "Make one with chordtrack.show or chord.add.");
 }
 
 /** A position as quarter-note beats. */
@@ -105,7 +105,7 @@ const ChordEvent& findChord (const juce::var& value, const std::vector<ChordEven
 
 juce::var list (ProjectState& state)
 {
-    return obj ({ { "chordTrack", state.chordTrack().has_value() }, { "chords", StateSerializer::chordsJSON (state) } });
+    return obj ({ { "chordTrack", state.chordTrack().has_value() }, { "shown", state.document().showsChordTrack }, { "chords", StateSerializer::chordsJSON (state) } });
 }
 
 /** One Undo step for everything body changes (placeChord takes its own steps otherwise). */
@@ -141,27 +141,16 @@ juce::var StateSerializer::chordsJSON (ProjectState& state)
 
 void registerChordCommands (CommandRegistry& registry)
 {
-    registry.add ({ "chordtrack.add", "Adds the chord track under the ruler (one per project; nothing happens when there is one).",
-                    {}, {}, Attribute::needsProject | Attribute::mutating, {},
+    registry.add ({ "chordtrack.show", "Shows or hides the chord track under the ruler. Hiding keeps its chords (chord.delete deletes chords).",
+                    Schema::properties ({ { "value", Schema::boolean ("true: show (default), false: hide.") } }),
+                    {}, Attribute::needsProject | Attribute::mutating, {},
                     [] (Context& c) -> juce::var
                     {
-                        c.state.addChordTrack();
+                        if (c.params.boolean ("value").value_or (true))
+                            c.state.showChordTrack();
+                        else
+                            c.state.hideChordTrack();
                         return list (c.state);
-                    } });
-
-    registry.add ({ "chordtrack.remove", "Removes the chord track and all its chords.",
-                    {}, {}, Attribute::needsProject | Attribute::mutating | Attribute::destructive,
-                    [] (Context& c) -> std::optional<juce::String>
-                    {
-                        const auto count = c.state.chordTrack() ? (int) c.state.chordTrack()->chords.size() : 0;
-                        return "Removing the chord track deletes its " + juce::String (count) + " chord(s). This cannot be undone.";
-                    },
-                    [] (Context& c) -> juce::var
-                    {
-                        if (! c.state.chordTrack())
-                            throw noTrack();
-                        c.state.removeChordTrack();
-                        return obj ({ { "removed", true } });
                     } });
 
     registry.add ({ "chord.list", "Lists the chords in time order: number, ID, name, start, length in quarter-note beats and end.",
@@ -211,12 +200,13 @@ void registerChordCommands (CommandRegistry& registry)
                             if (name.isEmpty())
                                 throw ControlError::missing (field + "name");
                             const double length = params.has ("length") ? lengthBeatsOf (params.raw ("length"), field + "length")
-                                                                        : state.chordBarBeats();
+                                                                        : (double) MIDITiming::ticksPerBar (state.tempoMap().meterAtTick (
+                                                                                (juce::int64) (start * (double) MIDITiming::ticksPerBeat))) / (double) MIDITiming::ticksPerBeat;
                             if (! (length > 0))
                                 throw ControlError::invalid (field + "length", "longer than 0");
                             parsed.push_back ({ start, length, name });
                         }
-                        state.addChordTrack();
+                        state.showChordTrack();
                         edit (state, [&]
                         {
                             for (const auto& p : parsed)

@@ -96,7 +96,8 @@ namespace FolderGroup
     /** Gives the clip edges that came to lie inside another clip a short
         crossfade (ClipLayering::addSeamFades), alike on clips that go together.
         before: each track's clips before the edit. */
-    void addSeamFades (const std::map<juce::String, std::vector<ClipDocument>>& before, ProjectDocument& doc);
+    void addSeamFades (const std::map<juce::String, std::vector<ClipDocument>>& before, ProjectDocument& doc,
+                       const std::vector<std::set<juce::String>>& wanted = {});
 
     /** Where a copied clip was in a group folder. */
     struct ClipboardPlace

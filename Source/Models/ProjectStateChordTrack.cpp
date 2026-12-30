@@ -1,9 +1,9 @@
 // MyDAW for Windows — Copyright (C) 2026 ToshiSoftware
 // SPDX-License-Identifier: AGPL-3.0-only
 //
-// The chord track (ProjectState+ChordTrack.swift, V5.0): adding and removing
+// The chord track (ProjectState+ChordTrack.swift, V5.0): showing and hiding
 // it, and editing its chords. Chord edits are undo steps like clip edits;
-// adding or removing the track itself is not undone, as with tracks.
+// showing or hiding the track itself is not.
 
 #include "ProjectState.h"
 #include "ClipEditing.h"
@@ -15,73 +15,43 @@ namespace mydaw
 {
 // Units ---------------------------------------------------------------------------
 
-double ProjectState::secondsPerQuarterBeat() const
+namespace
 {
-    return 60.0 / std::max (20.0, std::min (400.0, doc.bpm));
-}
+constexpr double ticksPerQuarter = (double) MIDITiming::ticksPerBeat;
 
-double ProjectState::chordGridBeats() const
+/** Chord positions are quarter-note beats. */
+juce::int64 chordTick (double beat)
 {
-    return 4.0 / (double) std::max (1, doc.meter.beatUnit);
+    return (juce::int64) juce::jlimit (0.0, (double) MIDITiming::maximumTicks, std::floor (std::max (0.0, beat) * ticksPerQuarter));
 }
+} // namespace
 
-double ProjectState::chordBarBeats() const
+double ProjectState::chordMinimumLength (double beat) const
 {
-    return (double) std::max (1, doc.meter.beatsPerBar) * chordGridBeats();
-}
-
-double ProjectState::chordMinimumLength() const
-{
-    return snapToGrid() ? chordGridBeats() : ChordTrack::minimumLengthBeats;
+    return snapToGrid() ? 4.0 / (double) std::max (1, doc.tempoMap.meterAtTick (chordTick (beat)).beatUnit) : ChordTrack::minimumLengthBeats;
 }
 
 double ProjectState::snappedChordBeat (double beat) const
 {
     beat = std::max (0.0, beat);
-    if (! snapToGrid())
-        return beat;
-    const double grid = chordGridBeats();
-    return std::round (beat / grid) * grid;
+    return snapToGrid() ? (double) doc.tempoMap.nearestBeat (beat * ticksPerQuarter) / ticksPerQuarter : beat;
 }
 
 // Track ---------------------------------------------------------------------------
 
-void ProjectState::addChordTrack()
+void ProjectState::showChordTrack()
 {
-    if (doc.chordTrack.has_value())
-        return;
-    doc.chordTrack = ChordTrackDocument {};
+    if (! doc.chordTrack.has_value())
+        doc.chordTrack = ChordTrackDocument {};
+    doc.showsChordTrack = true;
     sendChangeMessage();
 }
 
-void ProjectState::removeChordTrack()
+void ProjectState::hideChordTrack()
 {
-    if (! doc.chordTrack.has_value())
-        return;
-    doc.chordTrack.reset();
     chordSelection.clear();
+    doc.showsChordTrack = false;
     sendChangeMessage();
-}
-
-void ProjectState::confirmRemoveChordTrack()
-{
-    if (! doc.chordTrack.has_value())
-        return;
-    if (doc.chordTrack->chords.empty())
-    {
-        removeChordTrack();
-        return;
-    }
-    auto* window = new juce::AlertWindow (tr ("Delete the chord track?"), tr ("Its chords are deleted too. This cannot be undone."),
-                                          juce::MessageBoxIconType::WarningIcon);
-    window->addButton (tr ("Delete"), 1);
-    // Return and Escape both cancel, so a stray key press never deletes.
-    window->addButton (tr ("Cancel"), 0, juce::KeyPress (juce::KeyPress::returnKey), juce::KeyPress (juce::KeyPress::escapeKey));
-    window->enterModalState (true, juce::ModalCallbackFunction::create ([weak = juce::WeakReference<ProjectState> (this)] (int result)
-    {
-        if (auto* self = weak.get(); self != nullptr && result == 1)
-            self->removeChordTrack();
-    }), true);
 }
 
 // Chords --------------------------------------------------------------------------
@@ -90,8 +60,9 @@ std::optional<std::pair<double, double>> ProjectState::chordSlot (double beat) c
 {
     if (! doc.chordTrack.has_value() || ChordTrack::at (doc.chordTrack->chords, beat) != nullptr)
         return std::nullopt;
-    const double bar = chordBarBeats();
-    double start = snapToGrid() ? std::floor (std::max (0.0, beat) / bar) * bar : std::max (0.0, beat);
+    const auto barHere = doc.tempoMap.barAtTick (chordTick (beat));
+    const double bar = (double) MIDITiming::ticksPerBar (barHere.meter) / ticksPerQuarter;
+    double start = snapToGrid() ? (double) barHere.startTick / ticksPerQuarter : std::max (0.0, beat);
     const auto [gapStart, gapEnd] = ChordTrack::gap (doc.chordTrack->chords, beat);
     start = std::max (start, gapStart);
     const double end = std::min (start + bar, gapEnd);

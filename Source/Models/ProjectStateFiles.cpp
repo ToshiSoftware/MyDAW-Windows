@@ -297,6 +297,31 @@ void ProjectState::moveUnusedRecordings()
     });
 }
 
+std::optional<std::vector<juce::File>> ProjectState::filesOfOtherProjects (juce::String* failed, juce::String* reason) const
+{
+    const auto folder = projectFolder();
+    std::vector<juce::File> files;
+    for (const auto& other : otherProjectFiles (folder, currentProjectFile))
+    {
+        juce::StringArray errors;
+        const auto text = other.loadFileAsString();
+        const auto document = text.isEmpty() ? std::nullopt : ProjectDocument::fromJSON (text, errors);
+        if (! document.has_value())
+        {
+            if (failed != nullptr)
+                *failed = other.getFileName();
+            if (reason != nullptr)
+                *reason = errors.isEmpty() ? other.getFullPathName() : errors.joinIntoString ("\n");
+            return std::nullopt;
+        }
+        for (const auto& t : document->tracks)
+            for (const auto& c : t.clips)
+                for (const auto& path : c.filePaths())
+                    files.push_back (resolvePath (path, folder));
+    }
+    return files;
+}
+
 void ProjectState::finishMoveUnusedRecordings()
 {
     const auto folder = projectFolder();
@@ -306,33 +331,30 @@ void ProjectState::finishMoveUnusedRecordings()
     std::set<juce::String> used;
     for (const auto& t : doc.tracks)
         for (const auto& c : t.clips)
-            used.insert (fileKey (resolvePath (c.filePath, folder)));
+            for (const auto& path : c.filePaths())
+                used.insert (fileKey (resolvePath (path, folder)));
     for (const auto& entry : clipboard)
-        used.insert (fileKey (resolvePath (entry.clip.filePath, folder)));
+        for (const auto& path : entry.clip.filePaths())
+            used.insert (fileKey (resolvePath (path, folder)));
 
     const auto others = otherProjectFiles (folder, currentProjectFile);
-    for (const auto& other : others)
+    juce::String failed, reason;
+    const auto otherFiles = filesOfOtherProjects (&failed, &reason);
+    if (! otherFiles.has_value())
     {
-        juce::StringArray errors;
-        const auto text = other.loadFileAsString();
-        const auto document = text.isEmpty() ? std::nullopt : ProjectDocument::fromJSON (text, errors);
-        if (! document.has_value())
-        {
-            presentError (trFormat ("Could not read the project %@ in the same folder, so no files were moved.\n\n%@",
-                                    { other.getFileName(), errors.isEmpty() ? other.getFullPathName() : errors.joinIntoString ("\n") }));
-            return;
-        }
-        for (const auto& t : document->tracks)
-            for (const auto& c : t.clips)
-                used.insert (fileKey (resolvePath (c.filePath, folder)));
+        presentError (trFormat ("Could not read the project %@ in the same folder, so no files were moved.\n\n%@", { failed, reason }));
+        return;
     }
+    for (const auto& file : *otherFiles)
+        used.insert (fileKey (file));
 
     std::set<juce::String> history;
     for (const auto* stack : { &undoStack, &redoStack })
         for (const auto& snapshot : *stack)
             for (const auto& [trackID, clips] : snapshot.clips)
                 for (const auto& c : clips)
-                    history.insert (fileKey (resolvePath (c.filePath, folder)));
+                    for (const auto& path : c.filePaths())
+                        history.insert (fileKey (resolvePath (path, folder)));
 
     if (! recordings.isDirectory())
     {
@@ -442,9 +464,13 @@ void ProjectState::startOptimizingRecordings (bool reducesSampleRate, bool reduc
     {
         for (const auto& c : t.clips)
         {
+            for (const auto& path : c.filePaths())
+                usedBefore.insert (fileKey (resolvePath (path, folder)));
+            // A stretched copy and the recording it is made from stay as they are.
+            if (c.isStretched())
+                continue;
             const auto file = resolvePath (c.filePath, folder);
             const auto key = fileKey (file);
-            usedBefore.insert (key);
             auto found = infos.find (key);
             if (found == infos.end())
                 found = infos.emplace (key, RecordingOptimizer::fileInfo (file)).first;
@@ -547,6 +573,9 @@ void ProjectState::finishOptimizingRecordings (bool ok, const juce::String& erro
             continue;
         const auto& destination = run->destinations[rewrite.extract];
         const double fadeIn = c->fadeInDuration, fadeOut = c->fadeOutDuration;
+        // The new file begins later in the recording.
+        if (c->tempo)
+            c->tempo->origin += c->sourceStartTime - rewrite.sourceStartTime;
         // Trimmed first: the new file's length then limits the duration to
         // what follows the source start (AudioClip.replaceFile).
         ClipEdit::setTrim (*c, c->startTime, rewrite.sourceStartTime, c->duration);
@@ -573,7 +602,8 @@ void ProjectState::finishOptimizingRecordings (bool ok, const juce::String& erro
     std::set<juce::String> usedAfter;
     for (const auto& t : doc.tracks)
         for (const auto& c : t.clips)
-            usedAfter.insert (fileKey (resolvePath (c.filePath, folder)));
+            for (const auto& path : c.filePaths())
+                usedAfter.insert (fileKey (resolvePath (path, folder)));
     const auto recordings = takesFolder();
     std::set<juce::String> seen;
     juce::Array<juce::File> replaced;

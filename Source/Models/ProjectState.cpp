@@ -118,7 +118,7 @@ juce::String ProjectState::relativePath (const juce::File& file, const juce::Fil
 
 juce::File ProjectState::resolvePath (const juce::String& path, const juce::File& folder)
 {
-    const auto native = path.replaceCharacter ('/', '\\');
+    const auto native = path.replaceCharacter ('/', juce::File::getSeparatorChar());
     if (juce::File::isAbsolutePath (native))
         return juce::File (native);
     return folder.getChildFile (native);
@@ -198,7 +198,7 @@ void ProjectState::moveProjectTo (const juce::File& newProjectFile)
     {
         for (auto& track : doc.tracks)
             for (auto& clip : track.clips)
-                clip.filePath = relativePath (resolvePath (clip.filePath, oldFolder), newFolder);
+                clip.changeFilePaths ([&] (const juce::String& path) { return relativePath (resolvePath (path, oldFolder), newFolder); });
     }
     currentProjectFile = newProjectFile;
 }
@@ -269,6 +269,11 @@ void ProjectState::openProjectFile (const juce::File& file, const std::optional<
 
 bool ProjectState::loadProject (const juce::File& file, const std::optional<juce::File>& autosaveFile)
 {
+    return loadProject (file, autosaveFile, false);
+}
+
+bool ProjectState::loadProject (const juce::File& file, const std::optional<juce::File>& autosaveFile, bool acceptsNewerVersion)
+{
     if (! canOpenProject())
         return false;
     const auto folder = file.getParentDirectory();
@@ -293,6 +298,22 @@ bool ProjectState::loadProject (const juce::File& file, const std::optional<juce
     if (! loaded)
     {
         presentError (trFormat ("Could not open project: %@", { errors.joinIntoString ("\n") }));
+        return false;
+    }
+    if (loaded->version > ProjectDocument::currentVersion && ! acceptsNewerVersion)
+    {
+        // What this version does not know is not loaded, and would be gone once saved.
+        auto* window = new juce::AlertWindow (trFormat ("“%@” was saved by a newer version of MyDAW.", { file.getFileName() }),
+                                              tr ("This version leaves out what it does not know. Saving the project here would lose it. Update MyDAW to open the project completely."),
+                                              juce::MessageBoxIconType::WarningIcon);
+        window->addButton (tr ("Cancel"), 0, juce::KeyPress (juce::KeyPress::returnKey), juce::KeyPress (juce::KeyPress::escapeKey));
+        window->addButton (tr ("Open Anyway"), 1);
+        window->enterModalState (true, juce::ModalCallbackFunction::create (
+            [weak = juce::WeakReference<ProjectState> (this), file, autosaveFile] (int result)
+            {
+                if (auto* self = weak.get(); self != nullptr && result == 1)
+                    self->loadProject (file, autosaveFile, true);
+            }), true);
         return false;
     }
 
@@ -325,11 +346,15 @@ bool ProjectState::loadProject (const juce::File& file, const std::optional<juce
     resetHistory();
     loadSelectionFromDocument();
     pianoRollController->open ({}, {});   // the other project's clip is gone
+    restoreMissingStretchedFiles();
     refreshClipMetadata();
     audioEngine->setCurrentTime (doc.currentTime);
     audioEngine->releasePlugins();   // loaded anew with the project's saved settings
     syncEngine();
     recentProjects.noteOpened (file);
+    if (! autosaveFile.has_value())
+        if (const auto others = filesOfOtherProjects(); others.has_value())
+            deleteUnusedStretchedFiles (*others);
     autosave->projectSaved (makeProjectDocument(), true);
     sendChangeMessage();
     return true;
@@ -534,7 +559,7 @@ void ProjectState::setRecordRollbackEnabled (bool enabled)
 void ProjectState::syncEngine()
 {
     auto& e = *audioEngine;
-    e.setTempo (doc.bpm, doc.meter);
+    e.setTempoMap (doc.tempoMap);
     e.setMetronome (doc.metronomeEnabled, doc.metronomeTimingOffsetMs, doc.metronomeVolume);
     e.setMasterVolume (doc.masterVolume);
     e.setManualRecordingCompensationMs (doc.manualRecordingCompensationMs);
@@ -547,22 +572,17 @@ void ProjectState::syncMixer()
     audioEngine->updateMixerLevels (doc);
 }
 
-double ProjectState::beatDuration() const
-{
-    return 60.0 / juce::jlimit (20.0, 400.0, doc.bpm);
-}
-
 std::optional<double> ProjectState::songStartTime() const
 {
     if (doc.songRange.startBeat.has_value())
-        return *doc.songRange.startBeat * beatDuration();
+        return doc.tempoMap.secondsAtBeat (*doc.songRange.startBeat);
     return std::nullopt;
 }
 
 std::optional<double> ProjectState::songEndTime() const
 {
     if (doc.songRange.endBeat.has_value())
-        return *doc.songRange.endBeat * beatDuration();
+        return doc.tempoMap.secondsAtBeat (*doc.songRange.endBeat);
     return std::nullopt;
 }
 
@@ -603,16 +623,18 @@ void ProjectState::toggleTransport (bool recordArmedTracks, juce::String& error)
 
     AudioEngine::StartOptions options;
     options.recordArmedTracks = recordArmedTracks;
-    const double beat = beatDuration();
     if (doc.punchRange.enabled)
     {
-        options.punchIn = doc.punchRange.startBeat * beat;
-        options.punchOut = doc.punchRange.endBeat * beat;
+        options.punchIn = doc.tempoMap.secondsAtBeat (doc.punchRange.startBeat);
+        options.punchOut = doc.tempoMap.secondsAtBeat (doc.punchRange.endBeat);
     }
     options.songEndTime = songEndTime();
-    // Bars of the project's meter, as on the ruler.
-    const double secondsPerBar = doc.meter.beatsPerBar * beat * 4.0 / std::max (1, doc.meter.beatUnit);
-    options.rollbackDuration = recordRollbackEnabled() ? recordRollbackBars() * secondsPerBar : 0.0;
+    // Bars as on the ruler before the playhead.
+    if (recordRollbackEnabled())
+    {
+        const double time = currentTime();
+        options.rollbackDuration = time - doc.tempoMap.seconds (doc.tempoMap.movedByBars (doc.tempoMap.ticks (time), -recordRollbackBars()));
+    }
     options.recordingsFolder = takesFolder();
     // The keyboard is recorded into the armed instrument tracks that have an instrument.
     if (recordArmedTracks)
@@ -1000,15 +1022,15 @@ void ProjectState::setTrackColor (const juce::String& id, ColorDocument color)
 //==============================================================================
 void ProjectState::setBPM (double bpm)
 {
-    doc.bpm = juce::jlimit (20.0, 400.0, bpm);
+    doc.tempoMap = doc.tempoMap.withStartBPM (bpm);
     syncEngine();   // the tempo and the MIDI clips' timing
     sendChangeMessage();
 }
 
 void ProjectState::setMeter (MusicalMeter meter)
 {
-    doc.meter = meter;
-    audioEngine->setTempo (doc.bpm, doc.meter);
+    doc.tempoMap = doc.tempoMap.withStartMeter (meter);
+    audioEngine->setTempoMap (doc.tempoMap);
     sendChangeMessage();
 }
 
@@ -1045,20 +1067,20 @@ bool ProjectState::canPlaceSongStart (double time) const
 {
     if (! doc.songRange.endBeat.has_value())
         return true;
-    return time / beatDuration() <= *doc.songRange.endBeat - minimumSongLengthBeats;
+    return doc.tempoMap.beat (time) <= *doc.songRange.endBeat - minimumSongLengthBeats;
 }
 
 bool ProjectState::canPlaceSongEnd (double time) const
 {
     const double startBeat = doc.songRange.startBeat.value_or (0.0);
-    return time / beatDuration() >= startBeat + minimumSongLengthBeats;
+    return doc.tempoMap.beat (time) >= startBeat + minimumSongLengthBeats;
 }
 
 void ProjectState::setSongStart (std::optional<double> time)
 {
     if (time.has_value())
     {
-        double beat = std::max (0.0, *time / beatDuration());
+        double beat = std::max (0.0, doc.tempoMap.beat (*time));
         if (doc.songRange.endBeat.has_value())
             beat = std::max (0.0, std::min (beat, *doc.songRange.endBeat - minimumSongLengthBeats));
         doc.songRange.startBeat = beat;
@@ -1073,7 +1095,7 @@ void ProjectState::setSongEnd (std::optional<double> time)
     if (time.has_value())
     {
         const double lowest = doc.songRange.startBeat.value_or (0.0) + minimumSongLengthBeats;
-        doc.songRange.endBeat = std::max (lowest, *time / beatDuration());
+        doc.songRange.endBeat = std::max (lowest, doc.tempoMap.beat (*time));
     }
     else
         doc.songRange.endBeat.reset();
@@ -1172,20 +1194,12 @@ void ProjectState::setAutoScrollEnabled (bool enabled)
     sendChangeMessage();
 }
 
-double ProjectState::secondsPerBeat() const
-{
-    return beatDuration() * 4.0 / std::max (1, doc.meter.beatUnit);
-}
-
 double ProjectState::snappedTimelineTime (double time) const
 {
     const double clamped = std::max (0.0, time);
     if (! snapToGrid())
         return clamped;
-    const double beat = secondsPerBeat();
-    if (! std::isfinite (beat) || beat <= 0.0)
-        return clamped;
-    return std::max (0.0, std::round (clamped / beat) * beat);
+    return doc.tempoMap.seconds (doc.tempoMap.nearestBeat (doc.tempoMap.ticks (clamped)));
 }
 
 double ProjectState::songLength() const
@@ -1196,7 +1210,7 @@ double ProjectState::songLength() const
             clipEnd = std::max (clipEnd, c.startTime + c.duration);
     for (const auto& t : doc.tracks)
         for (const auto& c : t.midiClips)
-            clipEnd = std::max (clipEnd, MIDITiming::seconds (c.startTick + c.lengthTicks, doc.bpm));
+            clipEnd = std::max (clipEnd, doc.tempoMap.seconds (c.startTick + c.lengthTicks));
     return std::max ({ 60.0, clipEnd + 5.0, songEndTime().value_or (0.0) + 5.0 });
 }
 } // namespace mydaw

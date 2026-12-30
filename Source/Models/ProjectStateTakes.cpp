@@ -241,10 +241,14 @@ juce::Result ProjectState::makeClip (const TrackDocument& source, double start, 
     const auto plan = TrackPlaybackPlan::make (source, folder);
     juce::File file;
     double sourceStart = 0.0;
+    std::optional<ClipTempo> tempo;
     if (const auto* untouched = plan.untouchedClip (start, end, 0.5 / rate))
     {
         file = untouched->file;
         sourceStart = untouched->sourceStartTime + (start - untouched->startTime);
+        for (const auto& played : source.clips)
+            if (! played.isMuted && juce::exactlyEqual (played.startTime, untouched->startTime) && resolvePath (played.filePath, folder) == file)
+                tempo = played.tempo;
     }
     else
     {
@@ -274,6 +278,7 @@ juce::Result ProjectState::makeClip (const TrackDocument& source, double start, 
     c.filePath = relativePath (file, folder);
     c.originalDuration = (double) reader->lengthInSamples / reader->sampleRate;
     ClipEdit::setTrim (c, start, sourceStart, end - start);
+    c.tempo = tempo;
     return juce::Result::ok();
 }
 

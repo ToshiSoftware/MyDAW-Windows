@@ -17,6 +17,14 @@
 
 namespace mydaw::control
 {
+std::optional<juce::int64> tickParam (const Params& params, const juce::String& key, ProjectState& state)
+{
+    const auto value = params.raw (key);
+    if (value.isVoid())
+        return std::nullopt;
+    return (juce::int64) std::round (Units::ticksOfSeconds (Units::secondsFrom (value, state, key), state));
+}
+
 namespace
 {
 constexpr juce::int64 minimumMIDIClipTicks = MIDITiming::ticksPerBeat / 4;   // ProjectState.minimumMIDIClipTicks
@@ -50,14 +58,6 @@ juce::int64 tickOf (const juce::var& value, ProjectState& state, const juce::Str
 {
     const double seconds = Units::secondsFrom (value, state, field);
     return (juce::int64) std::round (Units::ticksOfSeconds (seconds, state));
-}
-
-std::optional<juce::int64> tickParam (const Params& params, const juce::String& key, ProjectState& state)
-{
-    const auto value = params.raw (key);
-    if (value.isVoid())
-        return std::nullopt;
-    return tickOf (value, state, key);
 }
 
 /** "1/8" → 480 ticks, "1/8t" → 320, "1/4." → 1440. */
@@ -265,11 +265,10 @@ juce::var clipResult (ProjectState& state, const std::pair<juce::String, juce::S
 }
 
 /** As the piano roll: widens the clip to whole bars around notes. */
-void fit (MIDIClipDocument& clip, const std::vector<MIDINote>& notes, const MusicalMeter& meter)
+void fit (MIDIClipDocument& clip, const std::vector<MIDINote>& notes, const TempoMap& map)
 {
     if (notes.empty())
         return;
-    const auto ticksPerBar = MIDITiming::ticksPerBar (meter);
     juce::int64 first = std::numeric_limits<juce::int64>::max(), last = std::numeric_limits<juce::int64>::min();
     for (const auto& note : notes)
     {
@@ -278,14 +277,14 @@ void fit (MIDIClipDocument& clip, const std::vector<MIDINote>& notes, const Musi
     }
     if (first < clip.startTick)
     {
-        const auto start = std::max<juce::int64> (0, first / ticksPerBar * ticksPerBar);
+        const auto start = map.barStart (first);
         const auto delta = clip.startTick - start;
         clip.startTick = start;
         clip.contentOffsetTicks -= delta;
         clip.lengthTicks += delta;
     }
     if (last > endTick (clip))
-        clip.lengthTicks = (last + ticksPerBar - 1) / ticksPerBar * ticksPerBar - clip.startTick;
+        clip.lengthTicks = map.barEnd (last) - clip.startTick;
 }
 
 /** One Undo step changing a clip's notes: the clip grows (to whole bars) to
@@ -302,7 +301,7 @@ void editNotes (ProjectState& state, const std::pair<juce::String, juce::String>
         auto& clip = clipOf (state, ref);
         countChanged = notes.size() != clip.notes.size();
         clip.notes = std::move (notes);
-        fit (clip, touched, state.document().meter);
+        fit (clip, touched, state.tempoMap());
     }
     auto& roll = state.pianoRoll();
     if (roll.clipID() == ref.second)
@@ -524,13 +523,13 @@ void registerMIDICommands (CommandRegistry& registry)
                         const auto start = tickParam (params, "at", state);
                         if (! start)
                             throw ControlError::missing ("at");
-                        const auto ticksPerBar = MIDITiming::ticksPerBar (state.document().meter);
-                        juce::int64 lengthTicks = ticksPerBar;
+                        juce::int64 lengthTicks = MIDITiming::ticksPerBar (state.tempoMap().meterAtTick (*start));
                         if (auto bars = params.integer ("bars"))
                         {
                             if (*bars < 1 || *bars > 10000)
                                 throw ControlError::invalid ("bars", "from 1");
-                            lengthTicks = *bars * ticksPerBar;
+                            // The same place that many bars on.
+                            lengthTicks = (juce::int64) state.tempoMap().movedByBars ((double) *start, *bars) - *start;
                         }
                         else if (params.has ("length"))
                         {
@@ -545,7 +544,7 @@ void registerMIDICommands (CommandRegistry& registry)
                         {
                             for (const auto& spec : specs)
                                 clip.notes.push_back (makeNote (spec, clip));
-                            fit (clip, clip.notes, state.document().meter);
+                            fit (clip, clip.notes, state.tempoMap());
                         }
                         {
                             EditStep step (state);
@@ -734,8 +733,8 @@ void registerMIDICommands (CommandRegistry& registry)
                                           { "track", Schema::track() },
                                           { "at", Schema::position() },
                                           { "file_track", Schema::integer ("Only this part of the file (from 1, as the result's 'parts' lists them).") },
-                                          { "use_tempo", Schema::boolean ("Set the project tempo to the file's.") },
-                                          { "use_meter", Schema::boolean ("Set the project time signature to the file's.") } }),
+                                          { "use_tempo", Schema::boolean ("Replace all tempos of the project with the file's (with 'at': only its first).") },
+                                          { "use_meter", Schema::boolean ("Replace all time signatures of the project with the file's (with 'at': only its first).") } }),
                     { "path", "track" }, Attribute::needsProject | Attribute::mutating | Attribute::stoppedOnly | Attribute::core, {},
                     [] (Context& c) -> juce::var
                     {
@@ -772,11 +771,16 @@ void registerMIDICommands (CommandRegistry& registry)
                             parts = { parts[(size_t) *number - 1] };
                         }
                         const auto at = tickParam (params, "at", state);
-                        if (params.boolean ("use_tempo").value_or (false) && file->tempo)
-                            state.setBPM (rounded (*file->tempo, 2));
-                        if (params.boolean ("use_meter").value_or (false) && file->meter && file->meter->isSelectable())
-                            state.setMeter (*file->meter);
-                        const auto ticksPerBar = MIDITiming::ticksPerBar (state.document().meter);
+                        auto tempos = params.boolean ("use_tempo").value_or (false) ? file->tempos : std::vector<TempoPoint>();
+                        auto meters = params.boolean ("use_meter").value_or (false) ? file->selectableMeters() : std::vector<MeterChange>();
+                        if (at)
+                        {
+                            // Moved, the file's changes would be at the wrong bars.
+                            tempos.resize (std::min<size_t> (1, tempos.size()));
+                            meters.resize (std::min<size_t> (1, meters.size()));
+                        }
+                        if (! tempos.empty() || ! meters.empty())
+                            state.adoptTempoMap (tempos.empty() ? nullptr : &tempos, meters);
                         std::optional<juce::int64> first, last;
                         for (const auto& part : parts)
                         {
@@ -787,8 +791,9 @@ void registerMIDICommands (CommandRegistry& registry)
                         }
                         const auto firstTick = first.value_or (0);
                         const auto lastTick = last.value_or (firstTick);
-                        const auto fileStart = firstTick / ticksPerBar * ticksPerBar;
-                        const auto fileEnd = std::max (fileStart + ticksPerBar, (lastTick + ticksPerBar - 1) / ticksPerBar * ticksPerBar);
+                        const auto firstBar = state.tempoMap().barAtTick (firstTick);
+                        const auto fileStart = firstBar.startTick;
+                        const auto fileEnd = std::max (firstBar.endTick(), state.tempoMap().barEnd (lastTick));
                         auto clip = newClip (at.value_or (fileStart), fileEnd - fileStart);
                         for (const auto& part : parts)
                         {
@@ -811,11 +816,13 @@ void registerMIDICommands (CommandRegistry& registry)
                         }
                         auto result = clipResult (state, { trackID, clip.id });
                         set (result, "parts", partList);
-                        set (result, "bpm", state.document().bpm);
-                        if (file->tempo)
-                            set (result, "fileTempo", *file->tempo);
-                        if (file->meter)
-                            set (result, "fileMeter", Units::meterText (*file->meter));
+                        set (result, "bpm", state.tempoMap().startBPM());
+                        if (const auto tempo = file->tempo())
+                            set (result, "fileTempo", *tempo);
+                        if (const auto meter = file->meter())
+                            set (result, "fileMeter", Units::meterText (*meter));
+                        set (result, "fileTempoCount", (int) file->tempos.size());
+                        set (result, "fileMeterCount", (int) file->meters.size());
                         return result;
                     } });
 
@@ -868,8 +875,8 @@ void registerMIDICommands (CommandRegistry& registry)
                                 }
                             if (ref.second.isEmpty())
                             {
-                                const auto ticksPerBar = MIDITiming::ticksPerBar (state.document().meter);
-                                auto clip = newClip (firstStart / ticksPerBar * ticksPerBar, ticksPerBar);
+                                const auto bar = state.tempoMap().barAtTick (firstStart);
+                                auto clip = newClip (bar.startTick, MIDITiming::ticksPerBar (bar.meter));
                                 ref = { t.id, clip.id };
                                 // The new clip and its notes are one undo step.
                                 state.beginClipEdit();

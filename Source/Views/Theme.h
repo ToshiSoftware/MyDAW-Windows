@@ -167,6 +167,22 @@ inline void centredText (juce::Graphics& g, const juce::String& text, juce::Rect
     g.drawText (text, r, juce::Justification::centred, false);
 }
 
+/** A metronome of that height in the middle of r: a trapezoid body and its pendulum. */
+inline void metronomeSymbol (juce::Graphics& g, juce::Rectangle<float> r, juce::Colour colour, float height)
+{
+    const auto c = r.getCentre();
+    const float s = height / 14.0f, stroke = std::max (1.0f, 1.6f * s);
+    juce::Path body;
+    body.startNewSubPath (c.x - 6.0f * s, c.y + 7.0f * s);
+    body.lineTo (c.x - 2.5f * s, c.y - 7.0f * s);
+    body.lineTo (c.x + 2.5f * s, c.y - 7.0f * s);
+    body.lineTo (c.x + 6.0f * s, c.y + 7.0f * s);
+    body.closeSubPath();
+    g.setColour (colour);
+    g.strokePath (body, juce::PathStrokeType (stroke));
+    g.drawLine (c.x, c.y + 4.0f * s, c.x + 5.0f * s, c.y - 6.0f * s, stroke);
+}
+
 /** A folded / unfolded triangle (arrowtriangle.up / down.fill), for the fold buttons. */
 inline void paintTriangle (juce::Graphics& g, juce::Rectangle<float> r, bool up, juce::Colour c)
 {

@@ -664,6 +664,25 @@ void registerClipCommands (CommandRegistry& registry)
                         return clipGroupJSON (members, state);
                     } });
 
+    registry.add ({ "clip.set_follow_tempo",
+                    "Audio clips follow the song's tempo by default: when it changes they are stretched to the bars they were recorded at, gradual changes included, at the same pitch. false takes a clip out, so it plays the recording as it is, still starting at its bar; true puts it back. The recording is not changed. In a group folder the clips that go with it follow too.",
+                    Schema::properties ({ { "clip", clipSchema() }, { "track", Schema::track() }, { "take", takeSchema() },
+                                          { "value", Schema::boolean ("Stretch to follow the tempo.") } }),
+                    { "clip", "value" }, Attribute::needsProject | Attribute::mutating | Attribute::stoppedOnly | Attribute::longRunning, {},
+                    [] (Context& c) -> juce::var
+                    {
+                        auto& state = c.state;
+                        const auto ref = audioClipRef (c.params, state);
+                        const bool value = requiredBool (c.params, "value");
+                        const auto members = membersOf (ref, state);
+                        for (const auto& member : members)
+                            if (! clipFileExists (state, *state.clip (member.trackID, member.clipID)))
+                                throw ControlError (ControlError::Reason::notFound, "The clip's file is missing (\""
+                                                        + Takes::recordingName (state.document(), *state.track (member.trackID)) + "\").");
+                        state.setFollowTempo (value, { { ref.first, ref.second } });
+                        return clipGroupJSON (members, state);
+                    } });
+
     registry.add ({ "clip.reverse", "Reverses a clip's audio (written as a new file in Recordings; Undo goes back to the original). In a group folder the clips that go with it are reversed too: send it for one of them only.",
                     Schema::properties ({ { "clip", clipSchema() }, { "track", Schema::track() }, { "take", takeSchema() } }),
                     { "clip" }, Attribute::needsProject | Attribute::mutating | Attribute::longRunning, {},

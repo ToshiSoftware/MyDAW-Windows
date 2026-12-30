@@ -234,14 +234,14 @@ void ProjectState::useMovedRecordings()
     const auto recordings = recordingsFolder();
     for (auto& track : doc.tracks)
         for (auto& clip : track.clips)
-        {
-            const auto file = resolvePath (clip.filePath, folder);
-            if (file.existsAsFile() || file.getParentDirectory() != recordings)
-                continue;
-            const auto moved = recordings.getChildFile ("Unused").getChildFile (file.getFileName());
-            if (moved.existsAsFile())
-                clip.filePath = relativePath (moved, folder);
-        }
+            clip.changeFilePaths ([&] (const juce::String& path)
+            {
+                const auto file = resolvePath (path, folder);
+                if (file.existsAsFile() || file.getParentDirectory() != recordings)
+                    return path;
+                const auto moved = recordings.getChildFile ("Unused").getChildFile (file.getFileName());
+                return moved.existsAsFile() ? relativePath (moved, folder) : path;
+            });
 }
 
 //==============================================================================

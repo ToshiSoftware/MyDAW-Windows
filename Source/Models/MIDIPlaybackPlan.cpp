@@ -27,7 +27,7 @@ juce::uint32 MIDIPlaybackPlan::pack (int status, int data1, int data2)
            | (juce::uint32) lengthOf (status) << 24;
 }
 
-MIDIPlaybackPlan MIDIPlaybackPlan::make (const TrackDocument& track, double bpm, double sampleRate)
+MIDIPlaybackPlan MIDIPlaybackPlan::make (const TrackDocument& track, const TempoMap& tempoMap, double sampleRate)
 {
     struct Item
     {
@@ -38,7 +38,7 @@ MIDIPlaybackPlan MIDIPlaybackPlan::make (const TrackDocument& track, double bpm,
     std::vector<Item> items;
     auto frameOf = [&] (juce::int64 tick)
     {
-        const double f = std::round (MIDITiming::seconds (tick, bpm) * sampleRate);
+        const double f = std::round (tempoMap.seconds (tick) * sampleRate);
         return (juce::int64) juce::jlimit (-9.0e18, 9.0e18, f);
     };
     for (const auto& clip : track.midiClips)

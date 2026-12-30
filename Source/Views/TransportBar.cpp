@@ -264,17 +264,7 @@ TransportBar::TransportBar (ProjectState& state, AudioDeviceService& audioServic
     {
         const bool on = projectState.document().metronomeEnabled;
         roundedFill (g, r, on ? orange : white (0.12));
-        // A metronome: a trapezoid body and its pendulum.
-        const auto c = r.getCentre();
-        juce::Path body;
-        body.startNewSubPath (c.x - 6.0f, c.y + 7.0f);
-        body.lineTo (c.x - 2.5f, c.y - 7.0f);
-        body.lineTo (c.x + 2.5f, c.y - 7.0f);
-        body.lineTo (c.x + 6.0f, c.y + 7.0f);
-        body.closeSubPath();
-        g.setColour (on ? juce::Colours::black : juce::Colours::white);
-        g.strokePath (body, juce::PathStrokeType (1.6f));
-        g.drawLine (c.x, c.y + 4.0f, c.x + 5.0f, c.y - 6.0f, 1.6f);
+        metronomeSymbol (g, r, on ? juce::Colours::black : juce::Colours::white, 14.0f);
     };
     metronomeButton.onClick = [this] { projectState.setMetronomeEnabled (! projectState.document().metronomeEnabled); };
     metronomeButton.onRightClick = [this] { showClickVolume(); };
@@ -362,12 +352,14 @@ TransportBar::TransportBar (ProjectState& state, AudioDeviceService& audioServic
     // Escape reverts: the text goes back first, so the focus loss commits the current tempo.
     bpmEditor.onEscapeKey = [this]
     {
-        bpmEditor.setText (juce::String (juce::roundToInt (projectState.document().bpm)), juce::dontSendNotification);
+        bpmEditor.setText (shownBPMText(), juce::dontSendNotification);
         unfocusAllComponents();
     };
     bpmEditor.onTextChange = [this]
     {
-        // A valid tempo applies as it is typed.
+        // A song with one tempo and nothing to move follows the typing.
+        if (! projectState.tempoMap().hasOneTempo() || projectState.hasTimedContent())
+            return;
         const auto value = bpmEditor.getText().getDoubleValue();
         if (bpmEditor.getText().containsOnly ("0123456789.") && value >= 20.0 && value <= 400.0)
             projectState.setBPM (value);
@@ -379,7 +371,7 @@ TransportBar::TransportBar (ProjectState& state, AudioDeviceService& audioServic
         const bool isBeats = b == &beatsUnitButton;
         b->drawFace = [this, isBeats] (juce::Graphics& g, juce::Rectangle<float> r, bool, bool)
         {
-            const auto& m = projectState.document().meter;
+            const auto m = playheadMeter();
             roundedFill (g, r, white (0.08), 3.0f);
             centredText (g, juce::String (isBeats ? m.beatsPerBar : m.beatUnit), r, orange, monoFont (11.0f, true));
         };
@@ -540,7 +532,7 @@ void TransportBar::refresh()
     autoScrollButton.setTooltip (projectState.autoScrollEnabled() ? tr ("Disable Auto-Scroll") : tr ("Enable Auto-Scroll"));
 
     if (! bpmEditor.hasKeyboardFocus (true))
-        bpmEditor.setText (juce::String (juce::roundToInt (doc.bpm)), juce::dontSendNotification);
+        bpmEditor.setText (shownBPMText(), juce::dontSendNotification);
 
     zoomSlider.setValue (std::log2 (doc.pixelsPerSecond), juce::dontSendNotification);
     heightSlider.setValue (doc.trackHeightScale, juce::dontSendNotification);
@@ -552,6 +544,15 @@ void TransportBar::timerCallback()
 {
     // The time counter and the blinking punch button.
     repaint (timeBounds);
+    // Tempo and time signature follow the playhead where they change.
+    if (const auto text = shownBPMText(); ! bpmEditor.hasKeyboardFocus (true) && bpmEditor.getText() != text)
+        bpmEditor.setText (text, juce::dontSendNotification);
+    if (const auto meter = playheadMeter(); ! (meter == shownMeter))
+    {
+        shownMeter = meter;
+        beatsUnitButton.repaint();
+        beatUnitButton.repaint();
+    }
     if (projectState.document().punchRange.enabled && projectState.engine().isRecordPass())
         punchButton.repaint();
     recordButton.repaint();
@@ -560,10 +561,25 @@ void TransportBar::timerCallback()
 
 void TransportBar::commitBPMText()
 {
+    // Untouched: the text may be rounded, the tempo is not.
     const auto text = bpmEditor.getText().trim();
-    const double parsed = text.isNotEmpty() ? text.getDoubleValue() : projectState.document().bpm;
-    projectState.setBPM (juce::jlimit (20.0, 400.0, parsed > 0.0 ? parsed : projectState.document().bpm));
-    bpmEditor.setText (juce::String (juce::roundToInt (projectState.document().bpm)), juce::dontSendNotification);
+    if (text == shownBPMText())
+        return;
+    if (const double value = text.getDoubleValue(); value > 0.0)
+        projectState.setTempoAtPlayhead (TempoMap::clampedBPM (value));
+    bpmEditor.setText (shownBPMText(), juce::dontSendNotification);
+}
+
+juce::String TransportBar::shownBPMText() const
+{
+    const double bpm = projectState.tempoMap().bpmAt (projectState.currentTime());
+    return juce::approximatelyEqual (bpm, std::round (bpm)) ? juce::String (juce::roundToInt (bpm)) : juce::String (bpm, 1);
+}
+
+MusicalMeter TransportBar::playheadMeter() const
+{
+    const auto& map = projectState.tempoMap();
+    return map.meterAtTick (map.tick (projectState.currentTime()));
 }
 
 void TransportBar::showClickVolume()
@@ -575,15 +591,15 @@ void TransportBar::showClickVolume()
 void TransportBar::showMeterMenu (bool beatsPerBar)
 {
     juce::PopupMenu menu;
-    const auto meter = projectState.document().meter;
+    const auto meter = playheadMeter();
     if (beatsPerBar)
     {
         for (int i = 1; i <= 16; ++i)
             menu.addItem (juce::PopupMenu::Item (juce::String (i)).setTicked (i == meter.beatsPerBar).setAction ([this, i]
             {
-                auto m = projectState.document().meter;
+                auto m = playheadMeter();
                 m.beatsPerBar = i;
-                projectState.setMeter (m);
+                projectState.setMeterAtPlayhead (m);
             }));
     }
     else
@@ -591,9 +607,9 @@ void TransportBar::showMeterMenu (bool beatsPerBar)
         for (int unit : { 4, 8 })
             menu.addItem (juce::PopupMenu::Item (juce::String (unit)).setTicked (unit == meter.beatUnit).setAction ([this, unit]
             {
-                auto m = projectState.document().meter;
+                auto m = playheadMeter();
                 m.beatUnit = unit;
-                projectState.setMeter (m);
+                projectState.setMeterAtPlayhead (m);
             }));
     }
     auto& target = beatsPerBar ? beatsUnitButton : beatUnitButton;
@@ -606,10 +622,10 @@ juce::String TransportBar::timeText() const
     const auto& doc = projectState.document();
     if (doc.showsBeats)
     {
-        const double beat = projectState.secondsPerBeat();
-        const int totalBeats = std::max (0, (int) std::floor (time / beat));
-        const int perBar = std::max (1, doc.meter.beatsPerBar);
-        return juce::String::formatted ("%03d:%02d", totalBeats / perBar + 1, totalBeats % perBar + 1);
+        // The nearest tick, so a playhead on a beat never shows the one before.
+        const auto& map = projectState.tempoMap();
+        const auto position = map.position (map.tick (time));
+        return juce::String::formatted ("%03d:%02d", (int) position.bar + 1, (int) position.beat + 1);
     }
     const int totalSeconds = (int) time;
     const int minutes = totalSeconds / 60;

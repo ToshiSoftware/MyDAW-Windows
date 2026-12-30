@@ -5,8 +5,8 @@
 // docs/AI_CONTROL_PLAN §4.2, §4.3), and the project as JSON
 // (StateSerializer.swift, §7).
 //
-// Positions: a "bar:beat:tick" string (1-based bar and beat of the project's
-// meter, ticks at 960 per quarter note scaled to the meter's beat), a number
+// Positions: a "bar:beat:tick" string (1-based bar and beat of the time
+// signature there, ticks at 960 per quarter note scaled to its beat), a number
 // of quarter-note beats from the start (the unit the project file uses), or
 // an object {"sec": s} / {"beat": b} / {"bbt": "…"} / {"tick": t}.
 //
@@ -27,8 +27,6 @@ namespace mydaw::control
 {
 namespace Units
 {
-    MusicalMeter meter (const ProjectState& state);
-    double bpm (const ProjectState& state);
     /** "4/4". */
     juce::String meterText (const MusicalMeter& meter);
 
@@ -87,6 +85,8 @@ namespace Colors
 
 namespace StateSerializer
 {
+    /** Every tempo and time signature of the song (project.get_tempo_map). */
+    juce::var tempoMap (ProjectState& state);
     juce::var state (ProjectState& state, bool full);
     juce::var transport (ProjectState& state);
     juce::var track (const TrackDocument& track, std::optional<int> index, ProjectState& state, bool full);

@@ -42,6 +42,7 @@
 #include "../Audio/AudioEngine.h"
 #include "../Models/ProjectState.h"
 #include "ChordLane.h"
+#include "TempoLane.h"
 #include "FolderHeader.h"
 #include "Theme.h"
 #include "TrackHeader.h"
@@ -115,6 +116,8 @@ private:
     bool masterLaneShown = false;
     std::unique_ptr<ChordLane> chordLane;
     bool chordLaneShown = false;
+    std::unique_ptr<TempoLane> tempoLane;
+    bool tempoLaneShown = false;
     bool masterLaneCollapsed = false;   // folded to a track's smallest height; an app setting
     void setMasterLaneCollapsed (bool shouldCollapse);
     std::vector<std::unique_ptr<juce::Component>> headers;   // TrackHeader or FolderHeader, one per row

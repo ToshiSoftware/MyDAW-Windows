@@ -8,6 +8,7 @@
 
 #include "../AppInfo.h"
 #include "../Audio/AudioEngine.h"
+#include "../Audio/ClipStretching.h"
 #include "../Models/ProjectState.h"
 
 #include <juce_gui_basics/juce_gui_basics.h>
@@ -209,6 +210,8 @@ juce::var CommandRegistry::run (const juce::String& method, const juce::var& par
     Context context { state, params, *this };
     auto& engine = state.engine();
 
+    if (ClipStretcher::isRunning())   // the edit that waits for it must not see the project change
+        throw ControlError (ControlError::Reason::busy, "MyDAW is fitting recordings to the tempo.", {}, "Wait a moment and try again.");
     if ((command->attributes & Attribute::needsProject) != 0 && ! state.isProjectOpen())
         throw ControlError (ControlError::Reason::noProject, "No project is open.", {},
                             "Open one with project.open or create one with project.new.");

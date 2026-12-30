@@ -15,9 +15,6 @@ namespace mydaw::control
 {
 namespace Units
 {
-MusicalMeter meter (const ProjectState& state) { return state.document().meter; }
-double bpm (const ProjectState& state) { return MIDITiming::clampedBPM (state.document().bpm); }
-
 juce::String meterText (const MusicalMeter& m)
 {
     return juce::String (m.beatsPerBar) + "/" + juce::String (m.beatUnit);
@@ -25,12 +22,12 @@ juce::String meterText (const MusicalMeter& m)
 
 double secondsOfTicks (double ticks, const ProjectState& state)
 {
-    return ticks / (double) MIDITiming::ticksPerBeat * 60.0 / bpm (state);
+    return state.tempoMap().seconds (ticks);
 }
 
 double ticksOfSeconds (double seconds, const ProjectState& state)
 {
-    return seconds * bpm (state) / 60.0 * (double) MIDITiming::ticksPerBeat;
+    return state.tempoMap().ticks (seconds);
 }
 
 static std::optional<juce::int64> wholeNumber (const juce::String& text)
@@ -45,7 +42,7 @@ static std::optional<juce::int64> wholeNumber (const juce::String& text)
 
 /** The last bar a position can name (maximumBar in the Swift source): far
     beyond ProjectFileLimits::maximumSeconds, and its ticks fit in 64 bits. */
-constexpr juce::int64 maximumBar = 1000000000;
+constexpr juce::int64 maximumBar = 10000000;
 
 double ticksOfBBT (const juce::String& text, const ProjectState& state, const juce::String& field)
 {
@@ -56,7 +53,8 @@ double ticksOfBBT (const juce::String& text, const ProjectState& state, const ju
     const auto bar = parts.isEmpty() ? std::nullopt : wholeNumber (parts[0]);
     if (parts.size() < 1 || parts.size() > 3 || ! bar || *bar < 1 || *bar > maximumBar)
         throw ControlError::invalid (field, "a position like \"5:1:0\" (bar:beat:tick, bar and beat from 1)");
-    const auto m = meter (state);
+    const auto barHere = state.tempoMap().bar (*bar - 1);
+    const auto& m = barHere.meter;
     const auto beat = parts.size() > 1 ? wholeNumber (parts[1]) : std::optional<juce::int64> (1);
     std::optional<double> tick = 0.0;
     if (parts.size() > 2)
@@ -65,7 +63,7 @@ double ticksOfBBT (const juce::String& text, const ProjectState& state, const ju
     if (! beat || *beat < 1 || *beat > m.beatsPerBar || ! tick || *tick < 0 || *tick >= (double) ticksPerMeterBeat)
         throw ControlError::invalid (field, "a position like \"5:1:0\": beat 1-" + juce::String (m.beatsPerBar) + " in "
                                                 + meterText (m) + ", tick 0-" + juce::String (ticksPerMeterBeat - 1));
-    return (double) ((*bar - 1) * MIDITiming::ticksPerBar (m) + (*beat - 1) * ticksPerMeterBeat) + *tick;
+    return (double) (barHere.startTick + (*beat - 1) * ticksPerMeterBeat) + *tick;
 }
 
 double secondsFrom (const juce::var& value, const ProjectState& state, const juce::String& field)
@@ -122,13 +120,8 @@ std::optional<double> position (const Params& params, const juce::String& key, c
 
 juce::String bbtText (double ticks, const ProjectState& state)
 {
-    const auto m = meter (state);
-    const auto whole = std::max<juce::int64> (0, (juce::int64) std::floor (ticks));
-    const auto perBar = MIDITiming::ticksPerBar (m);
-    const auto perBeat = MIDITiming::ticksPerMeterBeat (m);
-    const auto bar = whole / perBar;
-    const auto inBar = whole % perBar;
-    return juce::String (bar + 1) + ":" + juce::String (inBar / perBeat + 1) + ":" + juce::String (inBar % perBeat);
+    const auto position = state.tempoMap().position (std::max<juce::int64> (0, (juce::int64) std::floor (ticks)));
+    return juce::String (position.bar + 1) + ":" + juce::String (position.beat + 1) + ":" + juce::String (position.tick);
 }
 
 juce::var positionJSON (double seconds, const ProjectState& state)
@@ -530,6 +523,9 @@ juce::var audioClip (const ClipDocument& clip, int index, ProjectState& state)
                   { "file", clip.filePath.fromLastOccurrenceOf ("/", false, false).fromLastOccurrenceOf ("\\", false, false) } });
     if (clip.sourceTakeNumber)
         set (entry, "sourceTake", *clip.sourceTakeNumber);
+    set (entry, "followsTempo", clip.followsTempo());
+    if (clip.isStretched())
+        set (entry, "stretched", true);
     return entry;
 }
 
@@ -631,6 +627,22 @@ juce::var track (const TrackDocument& t, std::optional<int> index, ProjectState&
     return entry;
 }
 
+juce::var tempoMap (ProjectState& s)
+{
+    const auto& map = s.tempoMap();
+    auto tempos = arr();
+    for (size_t i = 0; i < map.tempos().size(); ++i)
+    {
+        const auto& point = map.tempos()[i];
+        append (tempos, obj ({ { "at", Units::positionJSONOfTicks (point.tick, s) }, { "bpm", point.bpm },
+                               { "gradual", point.isGradual && i + 1 < map.tempos().size() } }));
+    }
+    auto meters = arr();
+    for (const auto& change : map.meters())
+        append (meters, obj ({ { "bar", change.bar + 1 }, { "meter", Units::meterText (change.meter) } }));
+    return obj ({ { "bpm", map.startBPM() }, { "meter", Units::meterText (map.startMeter()) }, { "tempos", tempos }, { "meters", meters } });
+}
+
 juce::var state (ProjectState& s, bool full)
 {
     auto result = obj ({ { "projectOpen", s.isProjectOpen() }, { "transport", transport (s) } });
@@ -640,10 +652,13 @@ juce::var state (ProjectState& s, bool full)
 
     auto project = obj ({ { "name", s.openProjectName() },
                           { "path", s.projectFile().getFullPathName() },
-                          { "bpm", doc.bpm },
-                          { "meter", Units::meterText (doc.meter) },
+                          { "bpm", doc.tempoMap.startBPM() },
+                          { "meter", Units::meterText (doc.tempoMap.startMeter()) },
                           { "sampleRate", s.engine().sampleRate() },
                           { "metronome", doc.metronomeEnabled } });
+    // Only when the song has more than the start's; see project.get_tempo_map.
+    if (! doc.tempoMap.isConstant())
+        set (project, "tempoMap", tempoMap (s));
     auto songRange = obj();
     if (auto start = s.songStartTime())
         set (songRange, "start", Units::positionJSON (*start, s));
