@@ -249,13 +249,13 @@ void MainDAWView::showSettings()
 
 void MainDAWView::paintOverChildren (juce::Graphics& g)
 {
-    // "Project saved." toast (showSaveConfirmation).
+    // "Project saved." and the like in the middle of the window (showBriefMessage).
     const auto& message = projectState.saveConfirmationMessage();
     if (message.isEmpty())
         return;
     const juce::Font font (Theme::font (14.0f, true));
     const auto textWidth = juce::roundToInt (juce::GlyphArrangement::getStringWidth (font, message));
-    auto box = juce::Rectangle<int> (textWidth + 40, 36).withCentre ({ getWidth() / 2, getHeight() - 60 });
+    auto box = juce::Rectangle<int> (textWidth + 40, 36).withCentre (getLocalBounds().getCentre());
     g.setColour (juce::Colours::black.withAlpha (0.75f));
     g.fillRoundedRectangle (box.toFloat(), 8.0f);
     g.setColour (juce::Colours::white);
