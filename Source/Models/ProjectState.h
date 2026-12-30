@@ -405,14 +405,18 @@ public:
     /** Whether the selected range lies in the take (in a group folder also in
         those with its number) and has anything to hear. */
     bool canCopyToTrack (const juce::String& takeID) const;
-    /** Copies the selected range to the take's track as one new clip on top of
-        the clips there. The clip is independent of the take. */
+    /** Copies the selected range to the take's track, on top of the clips there.
+        The copy is independent of the take. */
     void copySelectedRangeToTrack (const juce::String& takeID);
     /** The copy itself, one undo step; when it fails, the message names the file.
-        In a group folder each take with the same number is copied to its own
-        track; one without sound there gives a silent clip, so that nothing older
-        is heard. If one cannot be copied, none is. clipID: the clip of takeID. */
-    juce::Result copyToTrack (const juce::String& takeID, double start, double end, juce::String& clipID);
+        The take's clips are laid on the track as they are, cut to the range: they
+        play the same files, so take and copy stay the same when the tempo changes
+        and stretches them. Where the range is silent or fades, a silent clip below
+        keeps older clips of the track from being heard. In a group folder each
+        take with the same number is copied to its own track; one without sound
+        there gives a silent clip. If one cannot be copied, none is.
+        clipIDs: the new clips on the track of takeID, bottom to top. */
+    juce::Result copyToTrack (const juce::String& takeID, double start, double end, std::vector<juce::String>& clipIDs);
     bool canAddTake (const juce::String& trackID) const;
     /** Adds an empty take and shows the takes. */
     void addTake (const juce::String& trackID);
@@ -998,6 +1002,8 @@ private:
     void insertTakes (std::vector<TrackDocument> takes, const juce::String& trackID);
     /** S of a take, and of those with its number in a group folder. */
     void setTakeSolo (const juce::String& takeID, bool isSoloed);
+    /** Copies of the clips heard in the range, cut to it, in layer order. */
+    juce::Result heardPieces (const TrackDocument& take, double start, double end, std::vector<ClipDocument>& pieces) const;
     /** One clip that sounds as [start, end) of the track or take does: an unedited
         part of one clip plays from the same file, anything else is written to a
         new one (madeFile) in the Recordings folder. */
