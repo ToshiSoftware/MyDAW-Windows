@@ -3,8 +3,8 @@
 //
 // Checks of the MIDI model (phase 7): ticks and seconds, what an instrument
 // track's clips play (MIDIPlaybackPlan), the chase before playing from a
-// position, mute / solo through output routing, the piano roll's note edits
-// and drum maps.
+// position, mute / solo through output routing, the piano roll's note and lane
+// edits, writing MIDI files, the sustain pedal written into notes, and drum maps.
 
 #include "../Source/Models/Audibility.h"
 #include "../Source/Models/DrumMap.h"
@@ -12,8 +12,10 @@
 #include "../Source/Models/MIDIPlaybackPlan.h"
 #include "../Source/Models/MIDIRecording.h"
 #include "../Source/Models/StandardMIDIFile.h"
+#include "../Source/Models/SustainConversion.h"
 #include "../Source/Models/MIDITiming.h"
 
+#include <array>
 #include <iostream>
 
 namespace
@@ -327,7 +329,7 @@ void noteEditing()
     check (bend.has_value() && bend->status == 0xE2 && bend->data1 == 0x7F && bend->data2 == 0x7F
                && laneValue (Lane::pitchBend, *bend) == 16383 && laneShows (Lane::pitchBend, *bend),
            "a pitch bend event round-trips its 14-bit value");
-    const auto modulation = laneEvent (Lane::modulation, 0, 200, 0);
+    const auto modulation = laneEvent (controlLane (1), 0, 200, 0);
     check (modulation.has_value() && modulation->data1 == 1 && modulation->data2 == 127
                && ! laneShows (Lane::aftertouch, *modulation),
            "modulation is CC1, clamped to 127");
@@ -337,9 +339,336 @@ void noteEditing()
     MIDIChannelEvent volume;
     volume.status = 0xB0;
     volume.data1 = 7;
-    check (! laneShows (Lane::modulation, volume) && ! laneEvent (Lane::velocity, 0, 1, 0).has_value()
+    check (! laneShows (controlLane (1), volume) && ! laneEvent (Lane::velocity, 0, 1, 0).has_value()
                && laneRestingValue (Lane::pitchBend) == 8192,
            "other controllers are not on the modulation lane; velocity makes no events");
+}
+
+mydaw::MIDIChannelEvent control (juce::int64 tick, int number, int value, int channel = 0)
+{
+    mydaw::MIDIChannelEvent e;
+    e.tick = tick;
+    e.status = 0xB0 | channel;
+    e.data1 = number;
+    e.data2 = value;
+    return e;
+}
+
+mydaw::MIDIClipDocument midiClip (juce::int64 start, juce::int64 length)
+{
+    mydaw::MIDIClipDocument clip;
+    clip.id = juce::Uuid().toDashedString();
+    clip.startTick = start;
+    clip.lengthTicks = length;
+    clip.contentOffsetTicks = 0;
+    return clip;
+}
+
+/** Quantize strength, legato, duplicate and velocities in proportion. */
+void noteTools()
+{
+    using namespace mydaw;
+    using namespace mydaw::NoteEditing;
+    std::cout << "Note tools" << std::endl;
+
+    auto clip = midiClip (0, 3840);
+    clip.notes = { note (100, 200), note (100, 200) };
+    quantize (clip, { 0 }, 240, true, false, false, 50);
+    check (clip.notes[0].startTick == 50 && clip.notes[0].lengthTicks == 250, "half strength goes half way, the end stays");
+    quantize (clip, { 1 }, 240, false, false, true, 25);
+    check (clip.notes[1].startTick == 75 && clip.notes[1].lengthTicks == 200, "a quarter of the way keeping the length");
+
+    clip.notes = { note (0, 100, 60), note (30, 100, 64), note (960, 2000, 62), note (1920, 300, 65) };
+    legato (clip, { 0, 1, 2, 3 });
+    check (clip.notes[0].lengthTicks == 960 && clip.notes[1].lengthTicks == 930 && clip.notes[2].lengthTicks == 960
+               && clip.notes[3].lengthTicks == 300,
+           "legato: a spread chord ends together at the next note, the last note keeps its length");
+    clip.notes = { note (0, 100, 60), note (30, 100, 64), note (960, 100, 62) };
+    legato (clip, { 0, 1 });
+    check (clip.notes[0].lengthTicks == 960 && clip.notes[1].lengthTicks == 930 && clip.notes[2].lengthTicks == 100,
+           "one selected chord goes to the clip's next note");
+
+    check (duplicateOffset (0, 3500, 3840, 960, 240) == 3840 && duplicateOffset (0, 7000, 3840, 960, 240) == 7680,
+           "a pattern whose last note ends early repeats by beats or bars");
+    check (duplicateOffset (960, 1900, 3840, 960, 240) == 960 && duplicateOffset (0, 200, 3840, 960, 240) == 240
+               && duplicateOffset (950, 1930, 3840, 960, 240) == 960,
+           "short ones by the grid, with a little play around the lines");
+
+    const auto louder = scaledVelocities ({ { 0, 100 }, { 1, 50 }, { 2, 10 } }, 1, 25);
+    check (louder.at (1) == 75 && louder.at (0) == 127 && louder.at (2) == 15, "velocities change in proportion, up to 127");
+    const auto softest = scaledVelocities ({ { 0, 100 }, { 1, 50 } }, 0, -200);
+    check (softest.at (0) == 1 && softest.at (1) == 1, "and down to 1");
+}
+
+/** The lanes under the notes. */
+void lanes()
+{
+    using namespace mydaw;
+    using namespace mydaw::NoteEditing;
+    std::cout << "Lanes" << std::endl;
+    const auto sustain = controlLane (64), volumeLane = controlLane (7), pan = controlLane (10);
+
+    check (controlNumberText (sustain) == "CC 064" && laneID (sustain) == "cc64" && laneID (Lane::pitchBend) == "pitchBend"
+               && ! controlNumber (Lane::velocity).has_value(),
+           "lane names and IDs");
+    check (laneIsSwitch (sustain) && laneIsSwitch (controlLane (69)) && ! laneIsSwitch (controlLane (84)) && ! laneIsSwitch (Lane::aftertouch),
+           "CC 64-69 are switches");
+    check (defaultLanes().count (sustain) == 1 && allLanes().size() == 32
+               && std::set<Lane> (allLanes().begin(), allLanes().end()).size() == allLanes().size(),
+           "the sustain has a tab from the start; every lane is offered once");
+
+    auto clip = midiClip (1920, 1920);
+    clip.contentOffsetTicks = 960;
+    clip.events = { control (0, 7, 100), control (960, 10, 64), control (1000, 91, 1), control (2880, 64, 127), control (1000, 121, 0) };
+    check (usedLanes ({ clip }) == std::set<Lane> { pan, controlLane (91) }, "used lanes: the visible part only, no channel mode messages");
+    check (laneTabs ({ controlLane (91), pan, Lane::velocity, controlLane (3) })
+               == std::vector<Lane> { Lane::velocity, pan, controlLane (3), controlLane (91) },
+           "tabs in the dialog's order, unnamed controls last");
+    const auto hiddenBefore = hiddenLaneEvents (volumeLane, clip), hiddenAfter = hiddenLaneEvents (sustain, clip);
+    check (laneEvents (volumeLane, clip).empty() && hiddenBefore.first.size() == 1 && hiddenBefore.second.empty()
+               && hiddenAfter.first.empty() && hiddenAfter.second.size() == 1 && hiddenAfter.second[0].first == 3,
+           "events before and behind the clip are told apart");
+
+    // A pedal's line is on and off, with events only at the changes.
+    auto line = lineInLane (sustain, {}, 0, { 0, 0 }, { 960, 127 }, 30, false);
+    check (line.size() == 2 && line[0].data2 == 0 && line[1].data2 == 127 && line[1].tick >= 480 && line[1].tick <= 510, "a pedal line switches once");
+    line = lineInLane (sustain, { control (0, 64, 127) }, 0, { 480, 127 }, { 960, 127 }, 30, false);
+    check (line.size() == 1, "a line at the value it already has adds nothing");
+    line = lineInLane (sustain, {}, 0, { 480, 90 }, { 480, 90 }, 30, true);
+    check (line.size() == 1 && line[0].data2 == 90, "half pedal with Alt");
+    line = lineInLane (volumeLane, { control (100, 7, 5), control (100, 10, 6), control (100, 7, 7, 3) }, 0, { 0, 0 }, { 300, 100 }, 30, false);
+    check (line.size() == 13 && laneShows (pan, line[4]), "a line replaces its lane and channel only");
+    check (line.back().tick == 300 && line.back().data2 == 100, "and ends at the pointer");
+
+    clip = midiClip (0, 3840);
+    clip.events = { control (0, 7, 10), control (480, 7, 20), control (960, 7, 30), control (960, 10, 1), control (1920, 7, 40) };
+    const auto start = clip.events;
+    auto moved = moveLanePoints (clip, volumeLane, start, { 1 }, 480);
+    check (clip.events.size() == 4 && moved.size() == 1 && clip.events[(size_t) *moved.begin()].data2 == 20
+               && clip.events[(size_t) *moved.begin()].tick == 960,
+           "a point replaces the one it lands on, not another lane's");
+    moved = moveLanePoints (clip, volumeLane, start, { 1 }, 720);
+    check (clip.events.size() == 5 && clip.events[(size_t) *moved.begin()].tick == 1200, "one it only jumps over stays");
+    moved = moveLanePoints (clip, volumeLane, start, { 0, 1 }, -5000);
+    check (sameEvents (clip.events, start), "the first point stops at the clip's start");
+    moved = moveLanePoints (clip, volumeLane, start, { 2, 4 }, 50000);
+    check (moved.size() == 2 && clip.events.back().tick < 3840 && clip.events.size() == 5, "the last one inside its end");
+    moveLanePoints (clip, volumeLane, start, { 1 }, 0);
+    check (sameEvents (clip.events, start), "dragged back, all is as before");
+    changeLanePoints (clip, volumeLane, start, { 0, 4 }, 100);
+    check (clip.events[0].data2 == 110 && clip.events[4].data2 == 127 && clip.events[1].data2 == 20, "values change by the same amount, up to 127");
+}
+
+void writtenMIDIFile()
+{
+    using namespace mydaw;
+    std::cout << "MIDI file writing" << std::endl;
+    auto clip = midiClip (3840, 1920);
+    clip.contentOffsetTicks = 480;
+    clip.notes = { note (480, 240, 60), note (2000, 5000, 62), note (0, 100, 64), note (960, 100, 65) };
+    clip.notes[3].isMuted = true;
+    MIDIChannelEvent bend;
+    bend.tick = 1000;
+    bend.status = 0xE0;
+    bend.data1 = 0;
+    bend.data2 = 0x50;
+    MIDIChannelEvent pressure;
+    pressure.tick = 1100;
+    pressure.status = 0xD0;
+    pressure.data1 = 77;
+    clip.events = { control (480, 64, 127), bend, pressure, control (5000, 7, 1) };
+    for (const int format : { 0, 1 })
+    {
+        StandardMIDIFile::OutputTrack track;
+        track.name = juce::String::fromUTF8 ("\xe3\x83\x99\xe3\x83\xbc\xe3\x82\xb9");
+        track.add (clip, 0);
+        juce::String error;
+        const auto file = StandardMIDIFile::read (StandardMIDIFile::write (track, format, 93.5, { 6, 8 }), error);
+        check (file.has_value() && file->tracks.size() == 1 && file->format == format, "a written file reads again: " + error);
+        if (! file.has_value() || file->tracks.empty())
+            continue;
+        const auto& t = file->tracks[0];
+        check (t.name == std::optional<juce::String> (track.name), "with the track's name");
+        check (std::abs (file->tempo.value_or (0) - 93.5) < 0.001 && file->meter.has_value() && file->meter->beatsPerBar == 6 && file->meter->beatUnit == 8,
+               "the tempo and the meter");
+        check (track.noteCount == 2 && t.notes.size() == 2 && t.notes[0].startTick == 3840 && t.notes[0].lengthTicks == 240
+                   && t.notes[1].startTick == 3840 + 1520 && t.notes[1].lengthTicks == 400,
+               "the notes heard, cut at the clip's end");
+        check (t.events.size() == 3 && t.events[0].data1 == 64 && t.events[0].tick == 3840 && t.events[1].data2 == 0x50 && t.events[2].data1 == 77,
+               "and the controls in the clip");
+    }
+    check (StandardMIDIFile::fileName (3, juce::String ("Drums"), "Kick") == "3_Drums_Kick.mid"
+               && StandardMIDIFile::fileName (12, std::nullopt, "A/B:C") == "12_NoFolder_A-B-C.mid",
+           "file names");
+}
+
+/** What is heard of a track with its pedal, as key, start and end: worked out
+    message by message, unlike SustainConversion. */
+std::vector<std::array<juce::int64, 3>> heard (const mydaw::TrackDocument& track)
+{
+    using namespace mydaw;
+    struct Message { juce::int64 tick; int order, channel, key, value; };
+    std::vector<Message> messages;
+    for (const auto& clip : track.midiClips)
+    {
+        for (const auto& n : clip.notes)
+        {
+            const auto on = NoteEditing::timelineTick (clip, n.startTick);
+            messages.push_back ({ on, 2, n.channel, n.pitch, 1 });
+            messages.push_back ({ std::min (on + n.lengthTicks, NoteEditing::endTick (clip)), 0, n.channel, n.pitch, 0 });
+        }
+        for (const auto& e : clip.events)
+            if (e.data1 == 64)
+                messages.push_back ({ NoteEditing::timelineTick (clip, e.tick), 1, e.status & 0x0F, -1, e.data2 });
+    }
+    std::stable_sort (messages.begin(), messages.end(), [] (const auto& a, const auto& b)
+                      { return a.tick != b.tick ? a.tick < b.tick : a.order < b.order; });
+    std::vector<std::array<juce::int64, 3>> result;
+    std::map<int, juce::int64> sounding;
+    std::set<int> keysDown;
+    bool pedal[16] = {};
+    auto stop = [&] (int key, juce::int64 tick)
+    {
+        if (auto it = sounding.find (key); it != sounding.end())
+        {
+            result.push_back ({ key, it->second, tick });
+            sounding.erase (it);
+        }
+    };
+    for (const auto& m : messages)
+    {
+        const int key = m.channel << 7 | m.key;
+        if (m.order == 1)
+        {
+            pedal[m.channel] = m.value >= 64;
+            if (! pedal[m.channel])
+                for (int k = m.channel << 7; k < (m.channel + 1) << 7; ++k)
+                    if (keysDown.count (k) == 0)
+                        stop (k, m.tick);
+        }
+        else if (m.order == 2)
+        {
+            stop (key, m.tick);
+            sounding[key] = m.tick;
+            keysDown.insert (key);
+        }
+        else
+        {
+            keysDown.erase (key);
+            if (! pedal[m.channel])
+                stop (key, m.tick);
+        }
+    }
+    for (const auto& [key, start] : std::map<int, juce::int64> (sounding))
+        stop (key, -1);
+    std::sort (result.begin(), result.end());
+    return result;
+}
+
+void sustainToNotes()
+{
+    using namespace mydaw;
+    std::cout << "Sustain to notes" << std::endl;
+    const juce::int64 bar = 3840;
+    auto trackWith = [] (std::vector<MIDIClipDocument> clips)
+    {
+        TrackDocument track;
+        track.id = "track";
+        track.kind = "instrument";
+        track.midiClips = std::move (clips);
+        return track;
+    };
+    auto convert = [bar] (const TrackDocument& track, const std::set<juce::String>& ids)
+    { return SustainConversion::make ({ track }, { { track.id, ids } }, bar); };
+
+    auto clip = midiClip (0, bar);
+    clip.notes = { note (0, 480), note (960, 100), note (100, 100, 64) };
+    clip.events = { control (10, 64, 127), control (1500, 64, 0), control (20, 7, 90) };
+    auto result = convert (trackWith ({ clip }), { clip.id });
+    check (result.has_value() && result->changes.size() == 1 && result->noteCount == 3 && result->longPresses.empty(), "notes held by the pedal are found");
+    if (result.has_value() && ! result->changes.empty())
+    {
+        const auto& change = result->changes[0];
+        check (change.notes[0].lengthTicks == 960 && change.notes[1].lengthTicks == 540 && change.notes[2].lengthTicks == 1400,
+               "they last to the release, or to the same key");
+        check (change.events.size() == 1 && change.events[0].data1 == 7 && change.lengthTicks == bar, "the pedal goes, other controls stay");
+    }
+
+    // Released in the next clip, inside two bars: the clip grows to it.
+    clip = midiClip (0, bar);
+    clip.notes = { note (3000, 100) };
+    clip.events = { control (2900, 64, 100) };
+    auto next = midiClip (bar, 4 * bar);
+    next.events = { control (500, 64, 0) };
+    result = convert (trackWith ({ clip, next }), { clip.id, next.id });
+    check (result.has_value() && result->grownClipCount == 1 && result->longPresses.empty() && ! result->changes.empty()
+               && result->changes[0].lengthTicks == bar + 500 && result->changes[0].notes[0].lengthTicks == bar + 500 - 3000,
+           "the clip grows to a release after it");
+    next.events = { control (3 * bar, 64, 0) };
+    result = convert (trackWith ({ clip, next }), { clip.id, next.id });
+    check (result.has_value() && result->longPresses.size() == 1 && result->longPresses[0].endTick == std::optional<juce::int64> (4 * bar),
+           "a release later than two bars after the clip is asked about");
+    result = convert (trackWith ({ clip }), { clip.id });
+    check (result.has_value() && result->longPresses.size() == 1 && ! result->longPresses[0].endTick.has_value() && ! result->changes.empty()
+               && result->changes[0].notes[0].lengthTicks == bar - 3000,
+           "one never released goes to the clip's end");
+    auto longClip = midiClip (0, 8 * bar);
+    longClip.notes = { note (0, 100) };
+    longClip.events = { control (50, 64, 127), control (7 * bar, 64, 0) };
+    result = convert (trackWith ({ longClip }), { longClip.id });
+    check (result.has_value() && result->longPresses.empty() && result->changes[0].notes[0].lengthTicks == 7 * bar, "a long press inside the clip is not");
+    longClip.events.clear();
+    check (! convert (trackWith ({ longClip }), { longClip.id }).has_value(), "without a pedal there is nothing to do");
+
+    // The track sounds the same before and after, whatever is played.
+    juce::Random random (20261230);
+    int differences = 0, heldRounds = 0;
+    for (int round = 0; round < 3000; ++round)
+    {
+        std::vector<MIDIClipDocument> clips;
+        std::set<juce::String> ids;
+        for (int c = 0; c < 2; ++c)
+        {
+            auto played = midiClip (c * bar, bar);
+            for (int pitch = 60; pitch < 64; ++pitch)
+                for (juce::int64 tick = random.nextInt (900); tick < bar - 20;)
+                {
+                    auto n = note (tick, 10 + random.nextInt (800), pitch);
+                    n.channel = pitch == 63 ? 1 : 0;
+                    n.lengthTicks = std::min (n.lengthTicks, bar - tick);
+                    played.notes.push_back (n);
+                    tick += n.lengthTicks + random.nextInt (900);
+                }
+            for (int i = random.nextInt (6); i > 0; --i)
+                played.events.push_back (control (random.nextInt ((int) bar), 64, random.nextInt (128), random.nextInt (2)));
+            if (c == 1)
+                for (const int channel : { 0, 1 })
+                    played.events.push_back (control (bar - 1, 64, 0, channel));
+            std::stable_sort (played.events.begin(), played.events.end(), [] (const auto& a, const auto& b) { return a.tick < b.tick; });
+            ids.insert (played.id);
+            clips.push_back (played);
+        }
+        auto track = trackWith (clips);
+        const auto before = heard (track);
+        if (const auto converted = convert (track, ids))
+        {
+            if (converted->noteCount > 0)
+                ++heldRounds;
+            for (const auto& change : converted->changes)
+                for (auto& c : track.midiClips)
+                    if (c.id == change.clipID)
+                    {
+                        c.notes = change.notes;
+                        c.events = change.events;
+                        c.lengthTicks = change.lengthTicks;
+                        check (change.events.empty(), "no pedal is left");
+                    }
+        }
+        if (heard (track) != before)
+            ++differences;
+    }
+    check (heldRounds > 2000, "most of them use the pedal: " + juce::String (heldRounds));
+    check (differences == 0, "3000 random performances sound the same: " + juce::String (differences) + " differ");
 }
 
 void drumMaps()
@@ -422,6 +751,10 @@ int runMIDITests()
     recording();
     standardMIDIFile();
     noteEditing();
+    noteTools();
+    lanes();
+    writtenMIDIFile();
+    sustainToNotes();
     drumMaps();
     std::cout << "  MIDI: " << (failures == 0 ? "OK" : juce::String (failures) + " failure(s)") << std::endl;
     return failures;

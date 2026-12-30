@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 #include "PianoRollView.h"
+#include "LaneSetupDialog.h"
 #include "Theme.h"
 #include "../Audio/AudioEngine.h"
 #include "../Models/AppSettings.h"
@@ -17,37 +18,19 @@ using NoteEditing::Lane;
 
 namespace
 {
-const Lane allLanes[] = { Lane::velocity, Lane::pitchBend, Lane::modulation, Lane::aftertouch };
-
-juce::String laneTitle (Lane lane)
-{
-    switch (lane)
-    {
-        case Lane::velocity:   return tr ("Velocity");
-        case Lane::pitchBend:  return tr ("Pitch Bend");
-        case Lane::modulation: return tr ("Modulation");
-        case Lane::aftertouch: return tr ("Aftertouch");
-    }
-    return {};
-}
-
 juce::Colour laneColour (Lane lane)
 {
     switch (lane)
     {
         case Lane::velocity:
         case Lane::pitchBend:  return orange;
-        case Lane::modulation: return juce::Colour (0xff40c8e0);   // systemTeal
         case Lane::aftertouch: return green;
+        default: break;
     }
-    return orange;
+    return NoteEditing::laneIsSwitch (lane) ? juce::Colour (0xffbf5af2) : juce::Colour (0xff40c8e0);   // systemPurple, systemTeal
 }
 
-juce::String noteName (int pitch)
-{
-    static const char* const names[] = { "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B" };
-    return juce::String (names[pitch % 12]) + juce::String (pitch / 12 - 2);
-}
+juce::String noteName (int pitch) { return PianoRollController::noteName (pitch); }
 
 bool isBlackKey (int pitch)
 {
@@ -183,6 +166,7 @@ public:
             return fields.back().get();
         };
         defaultVelocity = field (1, 127, false, controller.defaultVelocity);
+        quantizeStrength = field (1, 100, false, controller.quantizeStrength);
         fixedVelocity = field (1, 127, false, controller.fixedVelocity);
         velocityScale = field (1, 400, false, controller.velocityScalePercent);
         velocityOffset = field (-127, 127, true, controller.velocityOffset);
@@ -205,6 +189,8 @@ public:
         };
         fixedLength = button (tr ("Fixed Length"), [this] { controller.applyFixedLength(); });
         removeOverlaps = button (tr ("Remove Overlaps"), [this] { controller.removeOverlaps(); });
+        legatoButton = button (tr ("Legato"), [this] { controller.applyLegato(); });
+        legatoButton->setTooltip (tr ("Ends each selected note where the next one starts"));
         fixedButton = button (tr ("Fixed"), [this] { controller.applyFixedVelocity(); });
         scaleButton = button (tr ("Scale"), [this] { controller.applyVelocityScale(); });
         offsetButton = button (tr ("Offset"), [this] { controller.applyVelocityOffset(); });
@@ -313,12 +299,18 @@ public:
         y += 28;
         caption (tr ("Note Length / Quantize"));
         pair (division, triplet);
+        caption (tr ("Quantize Strength"));
+        quantizeStrength->setBounds (left, y, 48, 22);
+        labels.push_back ({ "%", { left + 50, y, 12, 22 }, false });
+        y += 28;
 
         divider();
         section (tr ("Note Length Adjustment"));
         pair (fixedDivision, fixedTriplet);
         fixedLength->setBounds (left, y, (width - 4) / 2, 24);
         removeOverlaps->setBounds (left + (width + 4) / 2, y, (width - 4) / 2, 24);
+        y += 28;
+        legatoButton->setBounds (left, y, width, 24);
         y += 30;
 
         divider();
@@ -356,10 +348,10 @@ private:
     juce::ComboBox division, triplet, fixedDivision, fixedTriplet;
     std::vector<std::unique_ptr<NumberField>> fields;
     std::vector<std::unique_ptr<juce::TextButton>> buttons;
-    NumberField *defaultVelocity = nullptr, *fixedVelocity = nullptr, *velocityScale = nullptr, *velocityOffset = nullptr,
+    NumberField *defaultVelocity = nullptr, *quantizeStrength = nullptr, *fixedVelocity = nullptr, *velocityScale = nullptr, *velocityOffset = nullptr,
                 *transpose = nullptr, *swingVelocityDown = nullptr, *swingVelocityUp = nullptr,
                 *swingStartEarlier = nullptr, *swingStartLater = nullptr;
-    juce::TextButton *fixedLength = nullptr, *removeOverlaps = nullptr, *fixedButton = nullptr, *scaleButton = nullptr,
+    juce::TextButton *fixedLength = nullptr, *removeOverlaps = nullptr, *legatoButton = nullptr, *fixedButton = nullptr, *scaleButton = nullptr,
                      *offsetButton = nullptr, *transposeButton = nullptr, *octaveDown = nullptr, *octaveUp = nullptr,
                      *swingButton = nullptr;
     struct Label
@@ -657,6 +649,7 @@ public:
             juce::MessageManager::callAsync ([self] { if (self != nullptr) self->fitIfNeeded(); });
         }
         refreshDrumLayout();
+        controller.refreshUsedLanes();
         clampScroll();
         repaint();
     }
@@ -726,13 +719,7 @@ public:
                           controller.selection.count (index) > 0, fontSize);
             }
             if (drag.kind == Drag::rubberBand)
-            {
-                const auto band = juce::Rectangle<float> (drag.start, drag.current);
-                g.setColour (white (0.08));
-                g.fillRect (band);
-                g.setColour (white (0.7));
-                g.drawRect (band, 1.0f);
-            }
+                drawSelectionFrame (g);
         }
 
         drawRuler (g, meter, *clip);
@@ -765,17 +752,10 @@ public:
             showMenu (point);
             return;
         }
-        if (controller.clip() != nullptr)
-            for (const auto& [lane, rect] : laneTabRects())
-                if (rect.contains (point))
-                {
-                    controller.lane = lane;
-                    controller.changed();
-                    repaint();
-                    return;
-                }
+        if (controller.clip() != nullptr && laneTabMouseDown (point))
+            return;
         // Changes the view only, so it also works while recording.
-        if (controller.clip() != nullptr && laneHeightHandle().contains (point))
+        if (controller.clip() != nullptr && laneTabLayout().handle.contains (point))
         {
             drag = {};
             drag.kind = Drag::laneResize;
@@ -826,7 +806,7 @@ public:
         const auto lane = velocityRect();
         if (lane.contains (point) && controller.lane != Lane::velocity)
         {
-            controllerLaneMouseDown (point, alt, *clip);
+            controllerLaneMouseDown (point, alt, shift, *clip);
             return;
         }
         if (lane.contains (point))
@@ -834,16 +814,31 @@ public:
             if (! alt)
                 if (auto index = velocityDot (point, *clip))
                 {
+                    const auto targets = controller.selection.count (*index) > 0 ? controller.validSelection() : std::vector<int> { *index };
                     controller.beginEdit();
                     drag = {};
                     drag.kind = Drag::velocityNote;
                     drag.index = *index;
                     drag.startY = point.y;
-                    drag.startVelocity = clip->notes[(size_t) *index].velocity;
+                    for (const int i : targets)
+                        drag.velocityOriginals[i] = clip->notes[(size_t) i].velocity;
                     startVelocityAudition (clip->notes[(size_t) *index].pitch);
                     repaint();
                     return;
                 }
+            // Beside the dots the arrow selects; the pencil sets velocities.
+            if (controller.tool == PianoRollController::Tool::arrow && ! alt)
+            {
+                drag = {};
+                drag.kind = Drag::velocityBand;
+                drag.start = drag.current = point;
+                drag.base = shift ? controller.selection : std::set<int> {};
+                if (! shift)
+                    controller.selection.clear();
+                controller.changed();
+                repaint();
+                return;
+            }
             controller.beginEdit();
             const int value = velocityAtY (point.y);
             drag = {};
@@ -1060,6 +1055,19 @@ public:
                 edited = false;
                 break;
             }
+            case Drag::velocityBand:
+            {
+                drag.current = point;
+                const auto band = juce::Rectangle<float> (drag.start, point);
+                auto selection = drag.base;
+                for (const int i : shownNotes (*clip))
+                    if (band.contains (velocityDotCentre (clip->notes[(size_t) i], *clip)))
+                        selection.insert (i);
+                controller.selection = std::move (selection);
+                controller.changed();
+                edited = false;
+                break;
+            }
             case Drag::erase:
                 if (auto hit = noteAt (point))
                     controller.deleteNotes ({ hit->first });
@@ -1073,12 +1081,15 @@ public:
                 break;
             }
             case Drag::velocityNote:
-                if (drag.index < (int) clip->notes.size())
-                {
-                    const float change = (drag.startY - point.y) / (velocityRect().getHeight() - 4.0f) * 127.0f;
-                    clip->notes[(size_t) drag.index].velocity = juce::jlimit (1, 127, drag.startVelocity + juce::roundToInt (change));
-                }
+            {
+                // Always from the velocities at the press, so notes that
+                // reached the top or bottom get their proportion back.
+                const float change = (drag.startY - point.y) / (velocityRect().getHeight() - 4.0f) * 127.0f;
+                for (const auto& [i, v] : NoteEditing::scaledVelocities (drag.velocityOriginals, drag.index, juce::roundToInt (change)))
+                    if (i < (int) clip->notes.size())
+                        clip->notes[(size_t) i].velocity = v;
                 break;
+            }
             case Drag::velocityLine:
                 // Notes the line no longer covers go back to their velocity.
                 for (const auto& [i, v] : drag.velocityOriginals)
@@ -1095,21 +1106,48 @@ public:
                 break;
             }
             case Drag::laneLine:
-                setLaneLine (drag.laneStart, { contentTickAtX (point.x, *clip), laneValueAtY (point.y) }, drag.eventOriginals, *clip);
+                setLaneLine (drag.laneStart, { contentTickAtX (point.x, *clip), laneValueAtY (point.y) }, drag.eventOriginals, *clip, true);
                 break;
             case Drag::laneErase:
                 eraseLaneEvents (drag.lastX, point.x, *clip);
                 drag.lastX = point.x;
                 break;
-            case Drag::lanePoint:
-                if (drag.index < (int) clip->events.size())
-                {
-                    const auto original = clip->events[(size_t) drag.index];
-                    if (auto moved = NoteEditing::laneEvent (controller.lane, original.tick, laneValueAtY (point.y),
-                                                             NoteEditing::eventChannel (original)))
-                        clip->events[(size_t) drag.index] = *moved;
-                }
+            case Drag::laneBand:
+            {
+                drag.current = point;
+                const auto band = laneBandReach (juce::Rectangle<float> (drag.start, point));
+                auto points = drag.base;
+                for (const auto& [index, event] : NoteEditing::laneEvents (controller.lane, *clip))
+                    if (band.contains (lanePointCentre (event, *clip)))
+                        points.insert (index);
+                controller.setSelectedLanePoints (points);
+                edited = false;
                 break;
+            }
+            case Drag::lanePoints:
+            {
+                if (! drag.movesTime.has_value())
+                {
+                    // The first 3 pixels decide between time and value, so one
+                    // does not disturb the other.
+                    const float dx = std::abs (point.x - drag.start.x), dy = std::abs (point.y - drag.start.y);
+                    if (std::max (dx, dy) < 3.0f)
+                        return;
+                    drag.movesTime = dx >= dy;
+                }
+                const auto& anchor = drag.eventOriginals[(size_t) drag.index];
+                if (*drag.movesTime)
+                {
+                    // The dragged point goes to the grid, as a dragged note does.
+                    const auto origin = NoteEditing::timelineTick (*clip, anchor.tick);
+                    const auto moved = (juce::int64) std::llround ((double) (point.x - drag.start.x) / controller.pixelsPerTick);
+                    controller.moveLanePoints (drag.base, drag.eventOriginals, controller.snapped (origin + moved) - origin);
+                }
+                else
+                    controller.changeLanePoints (drag.base, drag.eventOriginals,
+                                                 laneValueAtY (point.y) - NoteEditing::laneValue (controller.lane, anchor));
+                break;
+            }
         }
         if (edited)
             controller.editing();
@@ -1128,7 +1166,7 @@ public:
                 break;
             case Drag::move: case Drag::resizeEnd: case Drag::resizeStart: case Drag::erase:
             case Drag::velocity: case Drag::velocityLine:
-            case Drag::laneDraw: case Drag::laneLine: case Drag::laneErase: case Drag::lanePoint:
+            case Drag::laneDraw: case Drag::laneLine: case Drag::laneErase: case Drag::lanePoints:
                 controller.endEdit();
                 break;
             case Drag::keyboard:
@@ -1137,7 +1175,7 @@ public:
             case Drag::laneResize:
                 AppSettings::get().properties().setValue (AppSettings::pianoRollLaneHeightKey, (double) laneHeight);
                 break;
-            case Drag::none: case Drag::rubberBand: case Drag::ruler:
+            case Drag::none: case Drag::rubberBand: case Drag::velocityBand: case Drag::laneBand: case Drag::ruler:
                 break;
         }
         drag = {};
@@ -1150,6 +1188,13 @@ public:
     {
         const auto point = e.position;
         const float pixels = 256.0f;
+        // On the lane tabs it scrolls them, when they do not all fit.
+        const float laneTop = velocityRect().getY();
+        if (controller.clip() != nullptr && point.y >= laneTop - laneTabHeight && point.y < laneTop)
+        {
+            scrollLaneTabs (-(wheel.deltaX + wheel.deltaY) * pixels);
+            return;
+        }
         // On the ruler the wheel zooms in time, as in the track view.
         if (e.mods.isCtrlDown() || point.y < rulerHeight)
         {
@@ -1197,6 +1242,17 @@ public:
             repaint();
             return true;
         }
+        // Without a selection ← stays the rewind key.
+        if ((code == juce::KeyPress::leftKey || code == juce::KeyPress::rightKey) && ! mods.isCtrlDown()
+            && (controller.hasSelection() || ! controller.selectedLanePoints().empty()))
+        {
+            // One grid step, with Shift a bar, with Alt a fine step.
+            const auto step = mods.isAltDown() ? PianoRollController::fineMoveTicks
+                            : mods.isShiftDown() ? controller.ticksPerBar() : controller.gridTicks();
+            controller.moveSelection (code == juce::KeyPress::rightKey ? step : -step);
+            repaint();
+            return true;
+        }
         if ((code == 'Q' || code == 'q') && ! mods.isAnyModifierKeyDown())
         {
             controller.quantize();
@@ -1239,23 +1295,27 @@ private:
     /** The track's other clips as last drawn (otherClipsState). */
     std::vector<juce::int64> drawnOtherClips;
     std::optional<int> velocityAuditionPitch;
+    /** How far the lane tabs are scrolled, when they do not all fit. */
+    float laneTabScroll = 0.0f;
+    mutable std::map<juce::String, float> laneTabWidths;
 
     struct Drag
     {
-        enum Kind { none, move, resizeEnd, resizeStart, rubberBand, erase, keyboard, velocity, velocityNote,
-                    velocityLine, ruler, laneResize, laneDraw, laneLine, laneErase, lanePoint } kind = none;
+        enum Kind { none, move, resizeEnd, resizeStart, rubberBand, erase, keyboard, velocity, velocityNote, velocityBand,
+                    velocityLine, ruler, laneResize, laneDraw, laneLine, laneErase, lanePoints, laneBand } kind = none;
         int anchor = 0;
         std::map<int, MIDINote> originals;
         juce::int64 startTick = 0;
         int startPitch = 0, startRow = 0, lastPitchDelta = 0;
         juce::Point<float> start, current;
-        std::set<int> base;
+        std::set<int> base;   // selected at the press; for lanePoints the points that move
         int pitch = 0, index = 0;
         float lastX = 0.0f, startY = 0.0f, startX = 0.0f, startHeight = 0.0f;
-        int lastValue = 0, startVelocity = 0, startValue = 0;
+        int lastValue = 0, startValue = 0;
         std::map<int, int> velocityOriginals;
         std::pair<juce::int64, int> laneLast, laneStart;
         std::vector<MIDIChannelEvent> eventOriginals;
+        std::optional<bool> movesTime;   // lanePoints: in time, or in value
     };
     Drag drag;
 
@@ -1498,7 +1558,8 @@ private:
         std::vector<juce::int64> state;
         for (const auto* c : controller.otherClips())
             for (const juce::int64 value : { (juce::int64) c->id.hashCode64(), (juce::int64) c->startTick, (juce::int64) c->lengthTicks,
-                                             (juce::int64) c->contentOffsetTicks, (juce::int64) (c->isMuted ? 1 : 0), (juce::int64) c->notes.size() })
+                                             (juce::int64) c->contentOffsetTicks, (juce::int64) (c->isMuted ? 1 : 0), (juce::int64) c->notes.size(),
+                                             (juce::int64) c->events.size() })
                 state.push_back (value);
         return state;
     }
@@ -1688,26 +1749,160 @@ private:
         g.fillRect (keyWidth() - 1.0f, grid.getY(), 1.0f, grid.getHeight());
     }
 
-    /** The tabs over the lane, left to right. */
-    std::vector<std::pair<Lane, juce::Rectangle<float>>> laneTabRects() const
+    /** The frame of a rubber band, for notes, velocities and lane points. */
+    void drawSelectionFrame (juce::Graphics& g) const
     {
-        std::vector<std::pair<Lane, juce::Rectangle<float>>> result;
-        float left = keyWidth() + 4.0f;
-        const float top = velocityRect().getY() - laneTabHeight + 2.0f;
-        for (const auto lane : allLanes)
-        {
-            const float width = juce::GlyphArrangement::getStringWidth (uiFont (10.0f, true), laneTitle (lane)) + 14.0f;
-            result.push_back ({ lane, { left, top, width, laneTabHeight - 4.0f } });
-            left += width + 2.0f;
-        }
-        return result;
+        const auto band = juce::Rectangle<float> (drag.start, drag.current);
+        g.setColour (white (0.08));
+        g.fillRect (band);
+        g.setColour (white (0.7));
+        g.drawRect (band, 1.0f);
     }
 
-    /** The tab row right of the last tab: dragged to change the lane's height. */
-    juce::Rectangle<float> laneHeightHandle() const
+    /** The tab row's places: the three-line tab, then the lanes' tabs. When
+        they do not all fit, they scroll between it and two arrow buttons. */
+    struct LaneTabLayout
     {
-        const float left = laneTabRects().back().second.getRight() + 2.0f;
-        return { left, velocityRect().getY() - laneTabHeight, std::max (0.0f, (float) getWidth() - left), laneTabHeight };
+        struct Tab
+        {
+            Lane lane;
+            juce::String title;
+            juce::Rectangle<float> rect;
+        };
+        juce::Rectangle<float> menu;
+        std::vector<Tab> tabs;
+        juce::Rectangle<float> strip;   // where tabs are drawn and clicked
+        bool scrolls = false;           // the arrows are there
+        juce::Rectangle<float> leftArrow, rightArrow;
+        float maximumScroll = 0.0f;
+        /** The empty rest of the row: dragged to change the lane's height. */
+        juce::Rectangle<float> handle;
+    };
+
+    LaneTabLayout laneTabLayout() const
+    {
+        LaneTabLayout layout;
+        const juce::Rectangle<float> row (0.0f, velocityRect().getY() - laneTabHeight, (float) getWidth(), laneTabHeight);
+        const float top = row.getY() + 2.0f, height = laneTabHeight - 4.0f;
+        layout.menu = { keyWidth() + 4.0f, top, 20.0f, height };
+        const float left = layout.menu.getRight() + 4.0f;
+        float total = 0.0f;
+        for (const auto lane : controller.laneTabs())
+        {
+            const auto title = (controller.usedLanes().count (lane) > 0 ? juce::String::fromUTF8 ("\xef\xbc\x8a") : juce::String())
+                               + PianoRollController::laneTitle (lane);
+            const float width = laneTabWidth (title);
+            layout.tabs.push_back ({ lane, title, { left + total, top, width, height } });
+            total += width + 2.0f;
+        }
+        const float arrowWidth = 16.0f, handleWidth = 40.0f;
+        layout.scrolls = left + total + handleWidth > row.getRight();
+        const float stripWidth = layout.scrolls ? std::max (0.0f, row.getRight() - handleWidth - 2.0f * arrowWidth - 4.0f - left) : total;
+        layout.maximumScroll = std::max (0.0f, total - stripWidth);
+        layout.strip = { left, row.getY(), stripWidth, row.getHeight() };
+        const float scroll = juce::jlimit (0.0f, layout.maximumScroll, laneTabScroll);
+        for (auto& tab : layout.tabs)
+            tab.rect.translate (-scroll, 0.0f);
+        float handleLeft = layout.strip.getRight() + 2.0f;
+        if (layout.scrolls)
+        {
+            layout.leftArrow = { handleLeft, top, arrowWidth, height };
+            layout.rightArrow = layout.leftArrow.translated (arrowWidth, 0.0f);
+            handleLeft = layout.rightArrow.getRight() + 2.0f;
+        }
+        layout.handle = { handleLeft, row.getY(), std::max (0.0f, row.getRight() - handleLeft), row.getHeight() };
+        return layout;
+    }
+
+    float laneTabWidth (const juce::String& title) const
+    {
+        auto [it, isNew] = laneTabWidths.try_emplace (title, 0.0f);
+        if (isNew)
+            it->second = std::ceil (juce::GlyphArrangement::getStringWidth (uiFont (10.0f, true), title)) + 14.0f;
+        return it->second;
+    }
+
+    void scrollLaneTabs (float distance)
+    {
+        const float maximum = laneTabLayout().maximumScroll;
+        laneTabScroll = juce::jlimit (0.0f, maximum, juce::jlimit (0.0f, maximum, laneTabScroll) + distance);
+        repaint();
+    }
+
+    /** A click on the tab row; false on its empty part. */
+    bool laneTabMouseDown (juce::Point<float> point)
+    {
+        const auto layout = laneTabLayout();
+        if (layout.menu.expanded (2.0f).contains (point))
+        {
+            LaneSetupDialog::show (this, controller);
+            return true;
+        }
+        if (layout.scrolls)
+        {
+            const float step = std::max (40.0f, layout.strip.getWidth() * 0.7f);
+            if (layout.leftArrow.contains (point))
+            {
+                scrollLaneTabs (-step);
+                return true;
+            }
+            if (layout.rightArrow.contains (point))
+            {
+                scrollLaneTabs (step);
+                return true;
+            }
+        }
+        if (! layout.strip.contains (point))
+            return false;
+        for (const auto& tab : layout.tabs)
+        {
+            if (! tab.rect.contains (point))
+                continue;
+            controller.selectLane (tab.lane);
+            // A tab cut off at an edge comes into view.
+            if (tab.rect.getX() < layout.strip.getX())
+                scrollLaneTabs (tab.rect.getX() - layout.strip.getX());
+            else if (tab.rect.getRight() > layout.strip.getRight())
+                scrollLaneTabs (tab.rect.getRight() - layout.strip.getRight());
+            repaint();
+            return true;
+        }
+        return false;
+    }
+
+    void drawLaneTabs (juce::Graphics& g) const
+    {
+        const auto layout = laneTabLayout();
+        g.setColour (white (0.6));
+        for (int line = 0; line < 3; ++line)
+            g.fillRect (layout.menu.getX() + 4.0f, layout.menu.getY() + 3.0f + (float) line * 3.5f, 12.0f, 1.5f);
+        if (layout.scrolls)
+        {
+            auto arrow = [&g] (juce::Rectangle<float> r, float direction, bool enabled)
+            {
+                const auto c = r.getCentre();
+                juce::Path p;
+                p.addTriangle (c.x + 3.5f * direction, c.y, c.x - 3.5f * direction, c.y - 4.0f, c.x - 3.5f * direction, c.y + 4.0f);
+                g.setColour (white (enabled ? 0.8 : 0.2));
+                g.fillPath (p);
+            };
+            arrow (layout.leftArrow, -1.0f, laneTabScroll > 0.0f);
+            arrow (layout.rightArrow, 1.0f, laneTabScroll < layout.maximumScroll);
+        }
+        juce::Graphics::ScopedSaveState save (g);
+        g.reduceClipRegion (layout.strip.toNearestInt());
+        for (const auto& tab : layout.tabs)
+        {
+            if (! tab.rect.intersects (layout.strip))
+                continue;
+            const bool selected = tab.lane == controller.lane;
+            if (selected)
+            {
+                g.setColour (white (0.14));
+                g.fillRoundedRectangle (tab.rect, 3.0f);
+            }
+            centredText (g, tab.title, tab.rect, white (selected ? 0.95 : 0.45), uiFont (10.0f, true));
+        }
     }
 
     void drawLane (juce::Graphics& g, const MIDIClipDocument& clip, const MusicalMeter& meter) const
@@ -1715,16 +1910,7 @@ private:
         const auto lane = velocityRect();
         g.setColour (rgb (0.11, 0.12, 0.13));
         g.fillRect (0.0f, lane.getY() - laneTabHeight, (float) getWidth(), laneTabHeight);
-        for (const auto& [l, rect] : laneTabRects())
-        {
-            const bool selected = l == controller.lane;
-            if (selected)
-            {
-                g.setColour (white (0.14));
-                g.fillRoundedRectangle (rect, 3.0f);
-            }
-            centredText (g, laneTitle (l), rect, white (selected ? 0.95 : 0.45), uiFont (10.0f, true));
-        }
+        drawLaneTabs (g);
         g.setColour (rgb (0.07, 0.08, 0.09));
         g.fillRect (lane);
         if (controller.lane != Lane::velocity)
@@ -1773,6 +1959,8 @@ private:
             g.setFont (f);
             g.drawText (text, juce::Rectangle<float> (x, y, w, h), juce::Justification::centredLeft, false);
         }
+        if (drag.kind == Drag::velocityBand)
+            drawSelectionFrame (g);
         if (drag.kind == Drag::velocityLine)
         {
             const float y0 = lane.getBottom() - 2.0f - (float) drag.startValue / 127.0f * (lane.getHeight() - 4.0f);
@@ -1808,20 +1996,6 @@ private:
         return juce::jlimit (clip.contentOffsetTicks, clip.contentOffsetTicks + clip.lengthTicks - 1, tick);
     }
 
-    /** The lane's events in the clip's visible part, in time order, with their index in the clip's events. */
-    std::vector<std::pair<int, MIDIChannelEvent>> laneEvents (const MIDIClipDocument& clip) const
-    {
-        std::vector<std::pair<int, MIDIChannelEvent>> result;
-        for (int i = 0; i < (int) clip.events.size(); ++i)
-        {
-            const auto& e = clip.events[(size_t) i];
-            if (NoteEditing::laneShows (controller.lane, e) && e.tick >= clip.contentOffsetTicks && e.tick < clip.contentOffsetTicks + clip.lengthTicks)
-                result.push_back ({ i, e });
-        }
-        std::stable_sort (result.begin(), result.end(), [] (const auto& a, const auto& b) { return a.second.tick < b.second.tick; });
-        return result;
-    }
-
     /** Channel of new events: the lane's existing ones, else the notes'. */
     int laneChannel (const MIDIClipDocument& clip) const
     {
@@ -1831,7 +2005,9 @@ private:
         return clip.notes.empty() ? 0 : clip.notes.front().channel;
     }
 
-    /** A dot at each event joined by lines; after the last, a fainter line holds its value to the clip's end. */
+    /** A dot at each event joined by lines (by steps on a pedal's or switch's
+        lane, which is on or off); after the last, a fainter line holds its
+        value to the clip's end. */
     void drawControllerLane (juce::Graphics& g, const MIDIClipDocument& clip, const MusicalMeter& meter) const
     {
         const auto lane = velocityRect();
@@ -1855,41 +2031,172 @@ private:
         juce::Graphics::ScopedSaveState save (g);
         g.reduceClipRegion (lane.toNearestInt());
         drawTimeLines (g, lane, meter);
-        std::vector<juce::Point<float>> points;
-        for (const auto& [index, event] : laneEvents (clip))
-            points.push_back ({ xOfTick (NoteEditing::timelineTick (clip, event.tick)), laneYOfValue (NoteEditing::laneValue (kind, event)) });
-        const auto c = laneColour (kind);
-        if (! points.empty())
+        // The track's other clips first, grey and under the open clip's graph
+        // (only to see: clicks and frames do not take their dots).
+        for (const auto* other : controller.otherClips())
         {
-            juce::Path line;
-            line.startNewSubPath (points.front());
-            for (size_t i = 1; i < points.size(); ++i)
-                line.lineTo (points[i]);
-            g.setColour (c);
-            g.strokePath (line, juce::PathStrokeType (1.5f));
-            g.setColour (c.withAlpha (0.4f));
-            g.drawLine (points.back().x, points.back().y, xOfTick (NoteEditing::endTick (clip)), points.back().y, 1.0f);
+            const auto end = NoteEditing::endTick (*other);
+            if (xOfTick (end) >= lane.getX() && xOfTick (other->startTick) <= lane.getRight())
+                drawLaneGraph (g, NoteEditing::laneEvents (kind, *other), *other, end,
+                               juce::Colour::greyLevel (0.62f).withAlpha (other->isMuted ? 0.25f : 0.6f));
         }
-        g.setColour (c);
-        for (const auto& p : points)
-            if (p.x >= lane.getX() - 4.0f && p.x <= lane.getRight() + 4.0f)
-                g.fillEllipse (p.x - 2.5f, p.y - 2.5f, 5.0f, 5.0f);
+        // What the open clip's edges hide, dashed: it is not played, and
+        // comes back when the clip is made longer.
+        const auto [before, after] = NoteEditing::hiddenLaneEvents (kind, clip);
+        const auto hiddenColour = juce::Colour::greyLevel (0.62f).withAlpha (0.4f);
+        drawLaneGraph (g, before, clip, clip.startTick, hiddenColour, true);
+        drawLaneGraph (g, after, clip, std::nullopt, hiddenColour, true);
+        drawLaneGraph (g, NoteEditing::laneEvents (kind, clip), clip, NoteEditing::endTick (clip), laneColour (kind), false,
+                       controller.selectedLanePoints());
+        if (drag.kind == Drag::laneBand)
+            drawSelectionFrame (g);
     }
 
-    void controllerLaneMouseDown (juce::Point<float> point, bool alt, MIDIClipDocument& clip)
+    /** A graph of clip's events in the lane in view, at their place on the
+        timeline; the last value is held to holdEnd (timeline ticks). */
+    void drawLaneGraph (juce::Graphics& g, const NoteEditing::LaneEvents& events, const MIDIClipDocument& clip,
+                        std::optional<juce::int64> holdEnd, juce::Colour c, bool dashed = false, const std::set<int>& selected = {}) const
+    {
+        if (events.empty())
+            return;
+        const auto lane = velocityRect();
+        std::vector<juce::Point<float>> points;
+        for (const auto& [index, event] : events)
+            points.push_back (lanePointCentre (event, clip));
+
+        // Only what is in view: a dashed line is cut into its dashes along its whole length.
+        const float left = lane.getX() - 8.0f, right = lane.getRight() + 8.0f;
+        const float dashes[] = { 3.0f, 3.0f };
+        auto segment = [&] (juce::Path& path, juce::Point<float> a, juce::Point<float> b)
+        {
+            if (std::max (a.x, b.x) < left || std::min (a.x, b.x) > right)
+                return;
+            if (b.x > a.x)
+            {
+                const auto start = a, slope = juce::Point<float> (1.0f, (b.y - a.y) / (b.x - a.x));
+                if (b.x > right)
+                    b = start + slope * (right - start.x);
+                // By whole dashes, so they stay on the graph while it scrolls.
+                if (a.x < left)
+                    a = start + slope * (std::floor ((left - start.x) / 6.0f) * 6.0f);
+            }
+            if (path.isEmpty() || path.getCurrentPosition() != a)
+                path.startNewSubPath (a);
+            path.lineTo (b);
+        };
+        auto stroke = [&] (const juce::Path& path, float width)
+        {
+            const juce::PathStrokeType type (width);
+            if (! dashed)
+            {
+                g.strokePath (path, type);
+                return;
+            }
+            juce::Path pieces;
+            type.createDashedStroke (pieces, path, dashes, 2);
+            g.fillPath (pieces);
+        };
+        juce::Path line;
+        for (size_t i = 1; i < points.size(); ++i)
+        {
+            auto from = points[i - 1];
+            if (NoteEditing::laneIsSwitch (controller.lane))
+            {
+                const juce::Point<float> corner { points[i].x, from.y };
+                segment (line, from, corner);
+                from = corner;
+            }
+            segment (line, from, points[i]);
+        }
+        if (! line.isEmpty())
+        {
+            g.setColour (c);
+            stroke (line, dashed ? 1.0f : 1.5f);
+        }
+        if (holdEnd.has_value())
+        {
+            juce::Path hold;
+            segment (hold, points.back(), { xOfTick (*holdEnd), points.back().y });
+            if (! hold.isEmpty())
+            {
+                g.setColour (c.withMultipliedAlpha (0.4f));
+                stroke (hold, 1.0f);
+            }
+        }
+        for (size_t i = 0; i < points.size(); ++i)
+        {
+            const auto p = points[i];
+            if (p.x < lane.getX() - 4.0f || p.x > lane.getRight() + 4.0f)
+                continue;
+            const bool isSelected = selected.count (events[i].first) > 0;
+            const float radius = isSelected ? 3.5f : 2.5f;
+            g.setColour (isSelected ? juce::Colours::white : c);
+            g.fillEllipse (p.x - radius, p.y - radius, radius * 2.0f, radius * 2.0f);
+        }
+    }
+
+    /** What a frame drawn in the lane takes in: a dot's size more, and up to
+        the lane's edge when it comes near it, for the dots at the top and at 0
+        lie on the edges. A pedal's dots are mostly there, so on its lane a
+        quarter of the height is near: a frame across the middle takes both,
+        one in the upper or lower half only the ons or the offs. */
+    juce::Rectangle<float> laneBandReach (juce::Rectangle<float> frame) const
+    {
+        const auto lane = velocityRect();
+        const float edgeReach = NoteEditing::laneIsSwitch (controller.lane) ? lane.getHeight() / 4.0f + 2.0f : 8.0f;
+        if (frame.getY() <= lane.getY() + edgeReach)
+            frame.setTop (std::min (frame.getY(), lane.getY()));
+        if (frame.getBottom() >= lane.getBottom() - edgeReach)
+            frame.setBottom (std::max (frame.getBottom(), lane.getBottom()));
+        return frame.expanded (3.0f);
+    }
+
+    /** Where a lane event's dot is drawn. */
+    juce::Point<float> lanePointCentre (const MIDIChannelEvent& event, const MIDIClipDocument& clip) const
+    {
+        return { xOfTick (NoteEditing::timelineTick (clip, event.tick)), laneYOfValue (NoteEditing::laneValue (controller.lane, event)) };
+    }
+
+    void controllerLaneMouseDown (juce::Point<float> point, bool alt, bool shift, MIDIClipDocument& clip)
     {
         const std::pair<juce::int64, int> start { contentTickAtX (point.x, clip), laneValueAtY (point.y) };
         drag = {};
+        // On a pedal's lane the pencil draws off and on; with Alt, and with
+        // the arrow, any value (half pedal).
         switch (controller.tool)
         {
             case PianoRollController::Tool::arrow:
             {
+                auto points = controller.selectedLanePoints();
                 auto index = laneEventNear (point, clip);
                 if (! index.has_value())
-                    return;
+                {
+                    if (! shift)
+                        points.clear();
+                    controller.setSelectedLanePoints (points);
+                    drag.kind = Drag::laneBand;
+                    drag.start = drag.current = point;
+                    drag.base = points;
+                    break;
+                }
+                if (shift)
+                {
+                    if (points.erase (*index) == 0)
+                        points.insert (*index);
+                    controller.setSelectedLanePoints (points);
+                    break;
+                }
+                if (points.count (*index) == 0)
+                {
+                    points = { *index };
+                    controller.setSelectedLanePoints (points);
+                }
                 controller.beginEdit();
-                drag.kind = Drag::lanePoint;
+                drag.kind = Drag::lanePoints;
                 drag.index = *index;
+                drag.base = points;
+                drag.eventOriginals = controller.clip()->events;
+                drag.start = point;
                 break;
             }
             case PianoRollController::Tool::pencil:
@@ -1897,7 +2204,7 @@ private:
                 controller.beginEdit();
                 auto* c = controller.clip();
                 const auto originals = c->events;
-                setLaneLine (start, start, originals, *c);
+                setLaneLine (start, start, originals, *c, alt);
                 drag.kind = alt ? Drag::laneLine : Drag::laneDraw;
                 drag.laneStart = drag.laneLast = start;
                 drag.eventOriginals = originals;
@@ -1919,10 +2226,10 @@ private:
     std::optional<int> laneEventNear (juce::Point<float> point, const MIDIClipDocument& clip) const
     {
         std::optional<std::pair<int, float>> best;
-        for (const auto& [index, event] : laneEvents (clip))
+        for (const auto& [index, event] : NoteEditing::laneEvents (controller.lane, clip))
         {
-            const float dx = xOfTick (NoteEditing::timelineTick (clip, event.tick)) - point.x;
-            const float dy = laneYOfValue (NoteEditing::laneValue (controller.lane, event)) - point.y;
+            const auto dot = lanePointCentre (event, clip);
+            const float dx = dot.x - point.x, dy = dot.y - point.y;
             if (std::abs (dx) > 5.0f || std::abs (dy) > 6.0f)
                 continue;
             const float distance = std::hypot (dx, dy);
@@ -1934,32 +2241,12 @@ private:
         return best->first;
     }
 
-    /** Replaces the lane's events (of its channel) between the two content
-        ticks with a straight line, an event every 3 pixels of width. */
+    /** A straight line between the two content ticks, an event every 3 pixels of width (NoteEditing::lineInLane). */
     void setLaneLine (std::pair<juce::int64, int> from, std::pair<juce::int64, int> to,
-                      const std::vector<MIDIChannelEvent>& events, MIDIClipDocument& clip) const
+                      const std::vector<MIDIChannelEvent>& events, MIDIClipDocument& clip, bool allowsHalfPedal = false) const
     {
-        const auto kind = controller.lane;
-        const int channel = laneChannel (clip);
-        const auto low = std::min (from.first, to.first);
-        const auto high = std::max (from.first, to.first);
-        std::vector<MIDIChannelEvent> result;
-        for (const auto& e : events)
-            if (! (NoteEditing::laneShows (kind, e) && NoteEditing::eventChannel (e) == channel && e.tick >= low && e.tick <= high))
-                result.push_back (e);
         const auto step = std::max<juce::int64> (1, (juce::int64) std::llround (3.0 / ppt()));
-        for (auto tick = low;; tick = std::min (high, tick + step))
-        {
-            const double amount = to.first == from.first ? 1.0 : (double) (tick - from.first) / (double) (to.first - from.first);
-            const double value = from.second + (to.second - from.second) * juce::jlimit (0.0, 1.0, amount);
-            if (auto e = NoteEditing::laneEvent (kind, tick, (int) std::llround (value), channel))
-                result.push_back (*e);
-            if (tick >= high)
-                break;
-        }
-        // Stable, so events at the same tick keep their order.
-        std::stable_sort (result.begin(), result.end(), [] (const auto& a, const auto& b) { return a.tick < b.tick; });
-        clip.events = std::move (result);
+        clip.events = NoteEditing::lineInLane (controller.lane, events, laneChannel (clip), from, to, step, allowsHalfPedal);
     }
 
     /** Removes the lane's events whose dots lie between the two x positions. */
@@ -1967,7 +2254,7 @@ private:
     {
         const float low = std::min (fromX, toX) - 3.0f, high = std::max (fromX, toX) + 3.0f;
         std::set<int> removed;
-        for (const auto& [index, event] : laneEvents (clip))
+        for (const auto& [index, event] : NoteEditing::laneEvents (controller.lane, clip))
         {
             const float x = xOfTick (NoteEditing::timelineTick (clip, event.tick));
             if (x >= low && x <= high)
@@ -2095,7 +2382,7 @@ private:
             }
             return juce::MouseCursor::NormalCursor;
         };
-        if (controller.clip() != nullptr && laneHeightHandle().contains (point))
+        if (controller.clip() != nullptr && laneTabLayout().handle.contains (point))
             shape = juce::MouseCursor::UpDownResizeCursor;
         else if (lane.contains (point))
         {
@@ -2104,6 +2391,9 @@ private:
                 if (auto* clip = controller.clip(); clip != nullptr && ! isLocked() && velocityDot (point, *clip).has_value())
                     shape = juce::MouseCursor::UpDownResizeCursor;
             }
+            else if (auto* clip = controller.clip(); controller.tool == PianoRollController::Tool::arrow && clip != nullptr
+                                                     && ! isLocked() && laneEventNear (point, *clip).has_value())
+                shape = juce::MouseCursor::DraggingHandCursor;
             else
                 shape = toolCursor();
         }
@@ -2174,7 +2464,8 @@ private:
         return { barX + 1.0f, lane.getBottom() - 2.0f - height };
     }
 
-    /** The note whose velocity dot is under point (the nearest if several). */
+    /** The note whose velocity dot is under point (the nearest if several, a
+        selected one if they lie on each other, as in a chord). */
     std::optional<int> velocityDot (juce::Point<float> point, const MIDIClipDocument& clip) const
     {
         std::optional<std::pair<int, float>> best;
@@ -2185,7 +2476,9 @@ private:
             if (dx > velocityDotGrabRadius || dy > velocityDotGrabRadius)
                 continue;
             const float distance = dx * dx + dy * dy;
-            if (! best.has_value() || distance < best->second)
+            const bool isPreferred = best.has_value() && distance == best->second && controller.selection.count (index) > 0
+                                     && controller.selection.count (best->first) == 0;
+            if (! best.has_value() || distance < best->second || isPreferred)
                 best = std::make_pair (index, distance);
         }
         if (! best.has_value())
@@ -2284,6 +2577,7 @@ private:
         item (tr ("Cut"), "Ctrl+X", hasSelection, run ([] (auto& c) { c.cutSelection(); }));
         item (tr ("Copy"), "Ctrl+C", hasSelection, run ([] (auto& c) { c.copySelection(); }));
         item (tr ("Paste at Playhead"), "Ctrl+V", controller.canPaste(), run ([] (auto& c) { c.paste(); }));
+        item (tr ("Duplicate Notes"), "Ctrl+D", hasSelection, run ([] (auto& c) { c.duplicateSelection(); }));
         item (tr ("Delete Notes"), "Delete", hasSelection, run ([] (auto& c) { c.deleteSelection(); }));
         menu.addSeparator();
         item (tr ("Select All Notes"), "Ctrl+A", true, run ([] (auto& c) { c.selectAll(); }));

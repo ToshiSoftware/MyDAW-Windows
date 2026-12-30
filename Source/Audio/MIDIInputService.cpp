@@ -25,10 +25,14 @@ struct MIDIInputService::Input : juce::MidiInputCallback
     void handleIncomingMidiMessage (juce::MidiInput*, const juce::MidiMessage& message) override
     {
         const auto* data = message.getRawData();
+        // JUCE stamps input in seconds of the high-resolution millisecond counter.
+        const double stamp = message.getTimeStamp();
+        const double timeMs = stamp > 0.0 ? stamp * 1000.0 : juce::Time::getMillisecondCounterHiRes();
+        owner.monitor.receive (data, message.getRawDataSize(), info.name, timeMs);
         if (message.getRawDataSize() < 1 || data[0] < 0x80 || data[0] >= 0xF0)
             return;   // channel messages only
         count.fetch_add (1, std::memory_order_relaxed);
-        owner.deliver (message);
+        owner.deliver (message, timeMs);
     }
 };
 
@@ -48,7 +52,7 @@ MIDIInputService::~MIDIInputService()
     inputs.clear();
 }
 
-void MIDIInputService::deliver (const juce::MidiMessage& message)
+void MIDIInputService::deliver (const juce::MidiMessage& message, double timeMs)
 {
     if (! onMessage)
         return;
@@ -58,9 +62,6 @@ void MIDIInputService::deliver (const juce::MidiMessage& message)
     const juce::uint32 length = kind == 0xC0 || kind == 0xD0 ? 2u : 3u;
     const juce::uint32 data1 = size > 1 ? (juce::uint32) (data[1] & 0x7F) : 0u;
     const juce::uint32 data2 = size > 2 && length == 3 ? (juce::uint32) (data[2] & 0x7F) : 0u;
-    // JUCE stamps input in seconds of the high-resolution millisecond counter.
-    const double stamp = message.getTimeStamp();
-    const double timeMs = stamp > 0.0 ? stamp * 1000.0 : juce::Time::getMillisecondCounterHiRes();
     onMessage ((juce::uint32) data[0] | data1 << 8 | data2 << 16 | length << 24, timeMs);
 }
 

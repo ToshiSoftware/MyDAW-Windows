@@ -27,6 +27,7 @@ MainDAWView::MainDAWView (AudioDeviceService& audioService, ProjectState& state,
     tuner = std::make_unique<TunerHost> (projectState.engine(), commands, *this);
     tuner->onClose = [this] { if (transportBar != nullptr) transportBar->refreshTunerButton(); };
     channelMeter = std::make_unique<ChannelMeterHost> (projectState, commands, *this);
+    midiMonitor = std::make_unique<MIDIMonitorHost> (projectState.engine().midiInputs().monitorFeed(), commands, *this);
     projectState.engine().midiInputs().onStatusChanged = [this]
     {
         if (midiIndicator != nullptr)
@@ -50,6 +51,7 @@ MainDAWView::~MainDAWView()
     projectState.engine().midiInputs().onStatusChanged = nullptr;
     pluginWindows = nullptr;
     tuner = nullptr;
+    midiMonitor = nullptr;
     projectState.removeChangeListener (this);
 }
 
@@ -151,6 +153,7 @@ void MainDAWView::updateContent()
             mixer = std::make_unique<MixerView> (projectState, *channelMeter);
             loadIndicator = std::make_unique<AudioLoadIndicator> (projectState.engine().loadMonitor());
             midiIndicator = std::make_unique<MIDIInputIndicator> (projectState.engine().midiInputs());
+            midiIndicator->onClick = [this] { midiMonitor->toggle(); };
             arranger->onShowInMixer = [this] (const juce::String& rowID) { mixer->showInMixer (rowID); };
             // The mixer may grow until the tracks above reach their least height.
             mixer->growthLimit = [this] { return std::max (0, arranger->getHeight() - minimumArrangerHeight); };
@@ -313,7 +316,7 @@ void MainDAWView::getAllCommands (juce::Array<juce::CommandID>& ids)
                     optimizeRecordings, moveUnusedRecordings, settings, exitApp,
                     undoClipEdit, redoClipEdit, help, checkForUpdates, about, playStop, recordStart, rewind,
                     cutClips, copyClips, pasteClips, selectAllClips, splitClips, duplicateClips, muteClips,
-                    deleteClips, clearSelection, mergeClips, toggleChat });
+                    deleteClips, clearSelection, mergeClips, toggleChat, exportMidiFiles, showMidiMonitor });
 }
 
 void MainDAWView::getCommandInfo (juce::CommandID id, juce::ApplicationCommandInfo& info)
@@ -345,6 +348,13 @@ void MainDAWView::getCommandInfo (juce::CommandID id, juce::ApplicationCommandIn
         case importMidi:
             info.setInfo (tr ("Import MIDI File…"), {}, file, 0);
             info.setActive (projectState.canChangeInstrument());
+            break;
+        case exportMidiFiles:
+            info.setInfo (tr ("Export MIDI Files by Track"), {}, file, 0);
+            info.setActive (projectState.isProjectOpen() && projectState.canChangeInstrument());
+            break;
+        case showMidiMonitor:
+            info.setInfo (tr ("MIDI Monitor"), {}, "Window", 0);
             break;
         case exportMix:
             info.setInfo (tr ("Export Master Mix…"), {}, file, 0);
@@ -485,7 +495,8 @@ bool MainDAWView::perform (const InvocationInfo& invocation)
                 return true;
             }
             break;
-        case splitClips: case duplicateClips: case mergeClips:
+        case duplicateClips: if (piano.handle (PianoCommand::duplicate)) return true; break;
+        case splitClips: case mergeClips:
             if (piano.hasKeyboard())
                 return true;
             break;
@@ -543,6 +554,8 @@ bool MainDAWView::perform (const InvocationInfo& invocation)
             }
             return true;
         case importMidi:     projectState.chooseMIDIFileToImport(); return true;
+        case exportMidiFiles: projectState.exportMIDIFiles(); return true;
+        case showMidiMonitor: midiMonitor->show(); return true;
         case exportMix:      MasterExportDialog::show (this, projectState); return true;
         case optimizeRecordings:   projectState.optimizeRecordings(); return true;
         case moveUnusedRecordings: projectState.moveUnusedRecordings(); return true;
@@ -573,7 +586,7 @@ bool MainDAWView::perform (const InvocationInfo& invocation)
 
 juce::StringArray MainDAWView::getMenuBarNames()
 {
-    return { tr ("File"), tr ("Edit"), tr ("Help") };
+    return { tr ("File"), tr ("Edit"), tr ("Window"), tr ("Help") };
 }
 
 juce::PopupMenu MainDAWView::getMenuForIndex (int index, const juce::String&)
@@ -588,6 +601,7 @@ juce::PopupMenu MainDAWView::getMenuForIndex (int index, const juce::String&)
             menu.addCommandItem (&commands, saveProjectAs);
             menu.addSeparator();
             menu.addCommandItem (&commands, importMidi);
+            menu.addCommandItem (&commands, exportMidiFiles);
             menu.addCommandItem (&commands, exportMix);
             menu.addSeparator();
             menu.addCommandItem (&commands, optimizeRecordings);
@@ -602,6 +616,9 @@ juce::PopupMenu MainDAWView::getMenuForIndex (int index, const juce::String&)
             menu.addCommandItem (&commands, redoClipEdit);
             break;
         case 2:
+            menu.addCommandItem (&commands, showMidiMonitor);
+            break;
+        case 3:
             menu.addCommandItem (&commands, help);
             menu.addCommandItem (&commands, checkForUpdates);
             menu.addSeparator();

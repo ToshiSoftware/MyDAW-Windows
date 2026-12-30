@@ -81,3 +81,6 @@
 
 /* The report after MyDAW did not quit normally */
 "Show Crash Report in Explorer" = "クラッシュレポートをエクスプローラーで表示";
+
+"Window" = "ウインドウ";
+"Show in Explorer" = "エクスプローラーで表示";

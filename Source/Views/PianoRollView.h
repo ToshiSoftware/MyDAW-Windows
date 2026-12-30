@@ -4,11 +4,13 @@
 // The piano roll in the bottom panel, switched with the mixer
 // (PianoRollView.swift): an inspector on the left, a toolbar, and the canvas
 // with the keyboard (or a drum map's rows), the ruler, the notes and the lane
-// below them (velocity, pitch bend, modulation, aftertouch; its height is
-// dragged by the empty part of its tab row), and scroll bars for time and rows.
+// below them (velocity, pitch bend, aftertouch or a control change, by the tabs
+// over it; the three-line tab chooses which have one; its height is dragged by
+// the empty part of the tab row), and scroll bars for time and rows.
 //
 // The canvas takes the keyboard when clicked: Delete, ↑↓ (transpose, or the
-// next way of striking on a drum map), Q (quantize), and through MainDAWView
+// next way of striking on a drum map), ←→ (move in time, with a selection), Q
+// (quantize), and through MainDAWView
 // the edit keys (cut, copy, paste, select all, Esc, Ctrl+M). A click anywhere
 // else in the window gives the keys back to the arranger.
 

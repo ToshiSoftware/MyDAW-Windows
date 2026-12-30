@@ -3,7 +3,9 @@
 
 #include "StandardMIDIFile.h"
 #include "MIDITiming.h"
+#include "NoteEditing.h"
 
+#include <cmath>
 #include <map>
 #include <set>
 
@@ -268,5 +270,122 @@ std::optional<StandardMIDIFile> StandardMIDIFile::read (const juce::MemoryBlock&
         }
         return std::nullopt;
     }
+}
+
+// Writing ------------------------------------------------------------------------------
+
+void StandardMIDIFile::OutputTrack::add (const MIDIClipDocument& clip, juce::int64 origin)
+{
+    const auto contentEnd = clip.contentOffsetTicks + clip.lengthTicks;
+    const auto clipEnd = NoteEditing::endTick (clip);
+    for (const auto& note : clip.notes)
+    {
+        if (note.isMuted || ! NoteEditing::isAudible (clip, note))
+            continue;
+        const auto on = NoteEditing::timelineTick (clip, note.startTick) - origin;
+        const auto off = std::min (NoteEditing::timelineTick (clip, note.startTick + note.lengthTicks), clipEnd) - origin;
+        const int channel = note.channel & 0x0F;
+        messages.push_back ({ on, 2, { (juce::uint8) (0x90 | channel), (juce::uint8) note.pitch, (juce::uint8) note.velocity } });
+        messages.push_back ({ std::max (on + 1, off), 0, { (juce::uint8) (0x80 | channel), (juce::uint8) note.pitch, 0x40 } });
+        ++noteCount;
+    }
+    for (const auto& event : clip.events)
+    {
+        if (event.tick < clip.contentOffsetTicks || event.tick >= contentEnd)
+            continue;
+        std::vector<juce::uint8> bytes { (juce::uint8) event.status, (juce::uint8) event.data1 };
+        const int kind = event.status & 0xF0;
+        if (kind != 0xC0 && kind != 0xD0)
+            bytes.push_back ((juce::uint8) event.data2);
+        messages.push_back ({ NoteEditing::timelineTick (clip, event.tick) - origin, 1, std::move (bytes) });
+    }
+    endTick = std::max (endTick, clipEnd - origin);
+}
+
+namespace
+{
+/** At most four bytes, as the format allows. */
+void writeVariableLength (juce::MemoryOutputStream& out, juce::int64 value)
+{
+    value = juce::jlimit<juce::int64> (0, 0x0FFFFFFF, value);
+    for (int shift = 21; shift > 0; shift -= 7)
+        if (value >> shift != 0)
+            out.writeByte ((char) ((value >> shift & 0x7F) | 0x80));
+    out.writeByte ((char) (value & 0x7F));
+}
+
+/** text without its last characters while it is longer than maximumBytes in UTF-8. */
+juce::String shortened (juce::String text, size_t maximumBytes)
+{
+    while (text.getNumBytesAsUTF8() > maximumBytes)
+        text = text.dropLastCharacters (1);
+    return text;
+}
+} // namespace
+
+juce::MemoryBlock StandardMIDIFile::write (const OutputTrack& track, int format, double bpm, const MusicalMeter& meter)
+{
+    juce::MemoryOutputStream chunk;
+    auto put = [&chunk] (std::initializer_list<int> bytes)
+    {
+        for (const int b : bytes)
+            chunk.writeByte ((char) b);
+    };
+    const auto name = shortened (track.name, 120);
+    put ({ 0x00, 0xFF, 0x03 });
+    writeVariableLength (chunk, (juce::int64) name.getNumBytesAsUTF8());
+    chunk.write (name.toRawUTF8(), name.getNumBytesAsUTF8());
+    const int tempo = (int) std::lround (60000000.0 / juce::jlimit (20.0, 400.0, bpm));
+    put ({ 0x00, 0xFF, 0x51, 0x03, tempo >> 16 & 0xFF, tempo >> 8 & 0xFF, tempo & 0xFF });
+    // The beat as a power of two, MIDI clocks per beat (24 to a quarter
+    // note), 32nd notes per quarter note.
+    const int beatUnit = (int) std::max<juce::int64> (1, meter.beatUnit);
+    int power = 0;
+    while (1 << (power + 1) <= beatUnit)
+        ++power;
+    put ({ 0x00, 0xFF, 0x58, 0x04, (int) juce::jlimit<juce::int64> (1, 255, meter.beatsPerBar), power, 96 / beatUnit, 8 });
+
+    // Messages at one tick and order keep the order they were added in (bank
+    // select before its program change).
+    std::vector<const OutputTrack::Message*> sorted;
+    for (const auto& message : track.messages)
+        sorted.push_back (&message);
+    std::stable_sort (sorted.begin(), sorted.end(), [] (const auto* a, const auto* b)
+                      { return a->tick != b->tick ? a->tick < b->tick : a->order < b->order; });
+    juce::int64 last = 0;
+    for (const auto* message : sorted)
+    {
+        writeVariableLength (chunk, message->tick - last);
+        chunk.write (message->bytes.data(), message->bytes.size());
+        last = std::max (last, message->tick);
+    }
+    writeVariableLength (chunk, track.endTick - last);
+    put ({ 0xFF, 0x2F, 0x00 });
+
+    juce::MemoryOutputStream out;
+    out.write ("MThd", 4);
+    out.writeIntBigEndian (6);
+    out.writeShortBigEndian ((short) format);
+    out.writeShortBigEndian (1);
+    out.writeShortBigEndian ((short) MIDITiming::ticksPerBeat);
+    out.write ("MTrk", 4);
+    out.writeIntBigEndian ((int) chunk.getDataSize());
+    out.write (chunk.getData(), chunk.getDataSize());
+    return out.getMemoryBlock();
+}
+
+juce::String StandardMIDIFile::fileName (int number, const std::optional<juce::String>& folder, const juce::String& track)
+{
+    const auto text = juce::String (number) + "_" + folder.value_or ("NoFolder") + "_" + track;
+    juce::String name;
+    for (auto c = text.getCharPointer(); ! c.isEmpty();)
+    {
+        const auto character = c.getAndAdvance();
+        const bool isForbidden = character < 0x20 || (character >= 0x7F && character < 0xA0) || character == 0x2028 || character == 0x2029
+                              || juce::String ("/\\:*?\"<>|").containsChar (character);
+        name += isForbidden ? (juce::juce_wchar) '-' : character;
+    }
+    // Short enough for a file name with ".mid" (and a temporary suffix while it is written).
+    return shortened (name, 200) + ".mid";
 }
 } // namespace mydaw

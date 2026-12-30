@@ -10,6 +10,8 @@
 
 #pragma once
 
+#include "MIDIMonitorFeed.h"
+
 #include <juce_audio_devices/juce_audio_devices.h>
 
 #include <atomic>
@@ -36,18 +38,21 @@ public:
     };
     /** The inputs being received, in the system's order (message thread). */
     const std::vector<Device>& devices() const { return deviceList; }
+    /** What the MIDI monitor shows: every message of every input. */
+    MIDIMonitorFeed& monitorFeed() { return monitor; }
     /** Called on the message thread when the list or a light changes. */
     std::function<void()> onStatusChanged;
 
 private:
     struct Input;
+    MIDIMonitorFeed monitor;   // outlives the inputs
     std::vector<std::unique_ptr<Input>> inputs;
     std::vector<Device> deviceList;
     juce::MidiDeviceListConnection connection;
 
     void openInputs();
     void timerCallback() override;
-    void deliver (const juce::MidiMessage& message);
+    void deliver (const juce::MidiMessage& message, double timeMs);
 
     JUCE_DECLARE_NON_COPYABLE (MIDIInputService)
 };

@@ -1,9 +1,9 @@
 // MyDAW for Windows — Copyright (C) 2026 ToshiSoftware
 // SPDX-License-Identifier: AGPL-3.0-only
 //
-// A Standard MIDI File (format 0 or 1) read into MyDAW's tick resolution
-// (StandardMIDIFile.swift). Notes and events keep their absolute positions
-// from the file's start.
+// A Standard MIDI File (format 0 or 1) read into MyDAW's tick resolution, and
+// one track written to a file (StandardMIDIFile.swift). Notes and events keep
+// their absolute positions from the file's start.
 
 #pragma once
 
@@ -37,5 +37,36 @@ struct StandardMIDIFile
 
     /** nullopt with error set (English: the key to translate) when it cannot be read. */
     static std::optional<StandardMIDIFile> read (const juce::MemoryBlock& data, juce::String& error);
+
+    // Writing ----------------------------------------------------------------------
+    /** One track to write: messages at file ticks (MyDAW's own resolution). */
+    struct OutputTrack
+    {
+        struct Message
+        {
+            juce::int64 tick;
+            /** At one tick note-offs go first (0), then controllers (1), then
+                note-ons (2), as in playback (MIDIPlaybackPlan). */
+            int order;
+            std::vector<juce::uint8> bytes;
+        };
+        juce::String name;
+        std::vector<Message> messages;
+        int noteCount = 0;
+        /** Where the track ends: the end of its last clip. */
+        juce::int64 endTick = 0;
+
+        /** Adds what the clip plays: its unmuted notes, cut at the clip's end,
+            and its events. Timeline tick origin is the file's start. */
+        void add (const MIDIClipDocument& clip, juce::int64 origin);
+    };
+
+    /** A file of the one track, with the tempo and meter in it. Format 1 keeps
+        a track using several channels in one piece when read again. */
+    static juce::MemoryBlock write (const OutputTrack& track, int format, double bpm, const MusicalMeter& meter);
+
+    /** "3_Drums_Kick.mid": the track's number, its folder's name (NoFolder
+        outside any folder) and its own name. */
+    static juce::String fileName (int number, const std::optional<juce::String>& folder, const juce::String& track);
 };
 } // namespace mydaw

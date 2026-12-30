@@ -7,8 +7,8 @@
 
 #include "AudioAnalysis.h"
 #include "CommandHelpers.h"
-#include "../Models/NoteEditing.h"
 #include "../Models/PianoRollController.h"
+#include "../Models/StandardMIDIFile.h"
 
 #include <juce_gui_basics/juce_gui_basics.h>
 
@@ -35,102 +35,6 @@ AudioAnalysis analyzeOrThrow (const juce::File& file, double start, std::optiona
     if (! result)
         throw ControlError (ControlError::Reason::invalidParams, error, field);
     return *result;
-}
-
-void writeVariableLength (juce::MemoryOutputStream& out, juce::int64 value)
-{
-    value = std::max ((juce::int64) 0, value);
-    std::vector<juce::uint8> bytes { (juce::uint8) (value & 0x7F) };
-    value >>= 7;
-    while (value > 0)
-    {
-        bytes.insert (bytes.begin(), (juce::uint8) ((value & 0x7F) | 0x80));
-        value >>= 7;
-    }
-    out.write (bytes.data(), bytes.size());
-}
-
-struct SMF
-{
-    juce::MemoryBlock data;
-    int notes = 0;
-};
-
-/** Format 0, one track: what the clip plays, from offset ticks (MIDIClip export in the Mac version). */
-SMF smfData (const MIDIClipDocument& clip, const juce::String& name, juce::int64 offset, double bpm, const MusicalMeter& meter)
-{
-    struct Event
-    {
-        juce::int64 tick;
-        int order;   // at one tick, note-offs before the rest
-        std::vector<juce::uint8> bytes;
-    };
-    std::vector<Event> events;
-    const auto visibleStart = clip.contentOffsetTicks, visibleEnd = clip.contentOffsetTicks + clip.lengthTicks;
-    auto toFile = [&] (juce::int64 contentTick) { return NoteEditing::timelineTick (clip, contentTick) - clip.startTick + offset; };
-    SMF smf;
-    for (const auto& note : clip.notes)
-    {
-        if (note.isMuted || note.startTick < visibleStart || note.startTick >= visibleEnd)
-            continue;
-        ++smf.notes;
-        const auto on = toFile (note.startTick);
-        const auto off = std::min (toFile (note.startTick + note.lengthTicks), toFile (visibleEnd));
-        const auto channel = (juce::uint8) (note.channel & 0x0F);
-        events.push_back ({ on, 1, { (juce::uint8) (0x90 | channel), (juce::uint8) note.pitch, (juce::uint8) note.velocity } });
-        events.push_back ({ std::max (on + 1, off), 0, { (juce::uint8) (0x80 | channel), (juce::uint8) note.pitch, 0x40 } });
-    }
-    for (const auto& event : clip.events)
-    {
-        if (event.tick < visibleStart || event.tick >= visibleEnd)
-            continue;
-        const int high = event.status & 0xF0;
-        const bool twoBytes = high == 0xC0 || high == 0xD0;
-        std::vector<juce::uint8> bytes { (juce::uint8) event.status, (juce::uint8) event.data1 };
-        if (! twoBytes)
-            bytes.push_back ((juce::uint8) event.data2);
-        events.push_back ({ toFile (event.tick), 2, bytes });
-    }
-    std::stable_sort (events.begin(), events.end(), [] (const Event& a, const Event& b)
-                      { return a.tick != b.tick ? a.tick < b.tick : a.order < b.order; });
-
-    juce::MemoryOutputStream track;
-    const auto title = name.toUTF8();
-    const auto titleLength = std::min ((int) std::strlen (title.getAddress()), 120);
-    track.write ("\x00\xFF\x03", 3);
-    writeVariableLength (track, titleLength);
-    track.write (title.getAddress(), (size_t) titleLength);
-    const auto tempo = (int) std::round (60000000.0 / juce::jlimit (20.0, 400.0, bpm));
-    const juce::uint8 tempoBytes[] = { 0x00, 0xFF, 0x51, 0x03, (juce::uint8) ((tempo >> 16) & 0xFF),
-                                       (juce::uint8) ((tempo >> 8) & 0xFF), (juce::uint8) (tempo & 0xFF) };
-    track.write (tempoBytes, sizeof (tempoBytes));
-    const juce::uint8 meterBytes[] = { 0x00, 0xFF, 0x58, 0x04, (juce::uint8) meter.beatsPerBar,
-                                       (juce::uint8) (meter.beatUnit == 8 ? 3 : 2), 24, 8 };
-    track.write (meterBytes, sizeof (meterBytes));
-    juce::int64 last = 0;
-    for (const auto& event : events)
-    {
-        writeVariableLength (track, event.tick - last);
-        track.write (event.bytes.data(), event.bytes.size());
-        last = event.tick;
-    }
-    track.write ("\x00\xFF\x2F\x00", 4);
-
-    juce::MemoryOutputStream out (smf.data, false);
-    out.write ("MThd", 4);
-    const juce::uint8 header[] = { 0, 0, 0, 6, 0, 0, 0, 1 };
-    out.write (header, sizeof (header));
-    const int division = (int) MIDITiming::ticksPerBeat;
-    out.writeByte ((char) (division >> 8));
-    out.writeByte ((char) (division & 0xFF));
-    out.write ("MTrk", 4);
-    const auto length = (juce::uint32) track.getDataSize();
-    const juce::uint8 lengthBytes[] = { (juce::uint8) (length >> 24), (juce::uint8) (length >> 16),
-                                        (juce::uint8) (length >> 8), (juce::uint8) length };
-    out.write (lengthBytes, sizeof (lengthBytes));
-    out.write (track.getData(), track.getDataSize());
-    out.flush();
-    return smf;
 }
 
 juce::DocumentWindow* mainWindow()
@@ -306,11 +210,13 @@ void registerAnalyzeViewCommands (CommandRegistry& registry)
                         if (file.exists() && ! c.params.boolean ("overwrite").value_or (false))
                             throw ControlError (ControlError::Reason::needsConfirmation, file.getFileName() + " already exists.", "path",
                                                 "Ask the user, then send again with overwrite: true.");
-                        const auto offset = c.params.boolean ("keep_position").value_or (false) ? clip->startTick : (juce::int64) 0;
-                        const auto smf = smfData (*clip, track->name, offset, Units::bpm (state), Units::meter (state));
-                        if (! file.getParentDirectory().createDirectory() || ! file.replaceWithData (smf.data.getData(), smf.data.getSize()))
+                        StandardMIDIFile::OutputTrack output;
+                        output.name = track->name;
+                        output.add (*clip, c.params.boolean ("keep_position").value_or (false) ? (juce::int64) 0 : clip->startTick);
+                        const auto data = StandardMIDIFile::write (output, 0, Units::bpm (state), Units::meter (state));
+                        if (! file.getParentDirectory().createDirectory() || ! file.replaceWithData (data.getData(), data.getSize()))
                             throw ControlError (ControlError::Reason::invalidParams, "Could not write " + file.getFullPathName() + ".", "path");
-                        return obj ({ { "path", file.getFullPathName() }, { "notes", smf.notes }, { "bytes", (int) smf.data.getSize() } });
+                        return obj ({ { "path", file.getFullPathName() }, { "notes", output.noteCount }, { "bytes", (int) data.getSize() } });
                     } });
 }
 } // namespace mydaw::control

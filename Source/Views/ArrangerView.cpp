@@ -2213,6 +2213,8 @@ private:
                             [s, trackID, clipID] { s->splitMIDIClips (trackID, clipID); }, range ? juce::String() : "Ctrl+T"));
         menu.addItem (item (tr ("Merge Clips"), ! isRecording && state.canMergeMIDIClips(),
                             [s] { s->mergeSelectedMIDIClips(); }, "Ctrl+J"));
+        menu.addItem (item (tr ("Apply Sustain to Notes…"), ! isRecording,
+                            [s, trackID, clipID] { s->applySustainToNotes (trackID, clipID); }));
         menu.addSeparator();
         const auto& clips = state.track (trackID)->midiClips;
         const auto count = std::count_if (clips.begin(), clips.end(), [&] (const auto& m) { return state.isClipSelected (trackID, m.id); });

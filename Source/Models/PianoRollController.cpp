@@ -2,16 +2,29 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 #include "PianoRollController.h"
+#include "AppSettings.h"
+#include "Localization.h"
 #include "MIDIPlaybackPlan.h"
 #include "MIDITiming.h"
 #include "ProjectState.h"
 #include "../Audio/AudioEngine.h"
 
 #include <algorithm>
+#include <limits>
 
 namespace mydaw
 {
-PianoRollController::PianoRollController (ProjectState& state) : projectState (state) {}
+PianoRollController::PianoRollController (ProjectState& state) : projectState (state), chosenLanes (NoteEditing::defaultLanes())
+{
+    const auto& settings = AppSettings::get().properties();
+    if (! settings.containsKey (AppSettings::pianoRollLanesKey))
+        return;
+    const auto saved = juce::StringArray::fromTokens (settings.getValue (AppSettings::pianoRollLanesKey), ",", {});
+    chosenLanes = { Lane::velocity };
+    for (const auto known : NoteEditing::allLanes())
+        if (saved.contains (NoteEditing::laneID (known)))
+            chosenLanes.insert (known);
+}
 
 PianoRollController::~PianoRollController()
 {
@@ -56,10 +69,111 @@ void PianoRollController::open (const juce::String& trackID, const juce::String&
 {
     if (currentClipID != clipID)
         selection.clear();
+    const bool isOtherTrack = currentTrackID != trackID;
     currentTrackID = trackID;
     currentClipID = clipID;
+    refreshUsedLanes();
+    if (isOtherTrack)
+        closeLaneWithoutTab();
     ++scrollRequests;
     changed();
+}
+
+void PianoRollController::changed()
+{
+    if (! selection.empty())
+        lanePointSelection.reset();
+    sendChangeMessage();
+}
+
+// Lanes -----------------------------------------------------------------------------
+
+void PianoRollController::selectLane (Lane newLane)
+{
+    lane = newLane;
+    changed();
+}
+
+void PianoRollController::refreshUsedLanes()
+{
+    auto* t = track();
+    lanesInUse = t != nullptr ? NoteEditing::usedLanes (t->midiClips) : std::set<Lane> {};
+}
+
+std::vector<PianoRollController::Lane> PianoRollController::laneTabs() const
+{
+    auto tabs = chosenLanes;
+    tabs.insert (lanesInUse.begin(), lanesInUse.end());
+    tabs.insert (lane);
+    return NoteEditing::laneTabs (tabs);
+}
+
+void PianoRollController::setShownLanes (std::set<Lane> lanes)
+{
+    lanes.insert (Lane::velocity);
+    chosenLanes = std::move (lanes);
+    closeLaneWithoutTab();
+    juce::StringArray ids;
+    for (const auto known : NoteEditing::allLanes())
+        if (chosenLanes.count (known) > 0)
+            ids.add (NoteEditing::laneID (known));
+    AppSettings::get().properties().setValue (AppSettings::pianoRollLanesKey, ids.joinIntoString (","));
+    changed();
+}
+
+void PianoRollController::closeLaneWithoutTab()
+{
+    if (chosenLanes.count (lane) == 0 && lanesInUse.count (lane) == 0)
+        lane = Lane::velocity;
+}
+
+juce::String PianoRollController::laneTitle (Lane lane)
+{
+    switch (lane)
+    {
+        case Lane::velocity:   return tr ("Velocity");
+        case Lane::pitchBend:  return tr ("Pitch Bend");
+        case Lane::aftertouch: return tr ("Aftertouch");
+    }
+    switch (NoteEditing::controlNumber (lane).value_or (-1))
+    {
+        case 1:  return tr ("Modulation");
+        case 2:  return tr ("Breath Controller");
+        case 4:  return tr ("Foot Controller");
+        case 5:  return tr ("Portamento Time");
+        case 6:  return tr ("Data Entry MSB");
+        case 7:  return tr ("Main Volume");
+        case 8:  return tr ("Balance Controller");
+        case 10: return tr ("Pan");
+        case 11: return tr ("Expression");
+        case 12: return tr ("Effect Controller 1");
+        case 13: return tr ("Effect Controller 2");
+        case 33: return tr ("Modulation Wheel LSB");
+        case 34: return tr ("Breath Controller LSB");
+        case 36: return tr ("Foot Controller LSB");
+        case 37: return tr ("Portamento Time LSB");
+        case 38: return tr ("Data Entry LSB");
+        case 39: return tr ("Main Volume LSB");
+        case 40: return tr ("Balance Controller LSB");
+        case 42: return tr ("Pan LSB");
+        case 43: return tr ("Expression LSB");
+        case 44: return tr ("Effect Controller 1 LSB");
+        case 45: return tr ("Effect Controller 2 LSB");
+        case 64: return tr ("Sustain");
+        case 65: return tr ("Portamento");
+        case 66: return tr ("Sostenuto");
+        case 67: return tr ("Soft Pedal");
+        case 68: return tr ("Legato Footswitch");
+        case 69: return tr ("Hold 2");
+        case 84: return tr ("Portamento Control");
+        default: return NoteEditing::controlNumberText (lane);
+    }
+}
+
+juce::String PianoRollController::noteName (int pitch)
+{
+    static const char* const names[] = { "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B" };
+    return juce::String (names[pitch % 12]) + juce::String (pitch / 12 - 2);
 }
 
 void PianoRollController::zoom (double factor)
@@ -118,7 +232,7 @@ void PianoRollController::quantize()
     for (const int i : selection)
         targets.push_back ((size_t) i);
     beginEdit();
-    NoteEditing::quantize (*c, targets, gridTicks(), startQuantize, endQuantize, keepLengthQuantize);
+    NoteEditing::quantize (*c, targets, gridTicks(), startQuantize, endQuantize, keepLengthQuantize, quantizeStrength);
     endEdit();
 }
 
@@ -185,6 +299,60 @@ void PianoRollController::selectAll()
     changed();
 }
 
+// Points of the lane ---------------------------------------------------------------------
+
+std::set<int> PianoRollController::selectedLanePoints() const
+{
+    auto* c = clip();
+    if (c == nullptr || ! selection.empty() || ! lanePointSelection.has_value() || lanePointSelection->clipID != c->id
+        || lanePointSelection->lane != lane || ! NoteEditing::sameEvents (lanePointSelection->events, c->events))
+        return {};
+    return lanePointSelection->indices;
+}
+
+void PianoRollController::setSelectedLanePoints (const std::set<int>& points)
+{
+    auto* c = clip();
+    if (c == nullptr || points.empty())
+    {
+        lanePointSelection.reset();
+        return;
+    }
+    selection.clear();
+    lanePointSelection = LanePointSelection { c->id, lane, c->events, points };
+}
+
+void PianoRollController::moveLanePoints (const std::set<int>& targets, const std::vector<MIDIChannelEvent>& events, juce::int64 ticks)
+{
+    if (auto* c = clip())
+        setSelectedLanePoints (NoteEditing::moveLanePoints (*c, lane, events, targets, ticks));
+}
+
+void PianoRollController::changeLanePoints (const std::set<int>& targets, const std::vector<MIDIChannelEvent>& events, int change)
+{
+    auto* c = clip();
+    if (c == nullptr)
+        return;
+    NoteEditing::changeLanePoints (*c, lane, events, targets, change);
+    setSelectedLanePoints (targets);
+}
+
+void PianoRollController::deleteSelectedLanePoints()
+{
+    const auto targets = selectedLanePoints();
+    if (targets.empty())
+        return;
+    beginEdit();
+    auto* c = clip();
+    std::vector<MIDIChannelEvent> kept;
+    for (int i = 0; i < (int) c->events.size(); ++i)
+        if (targets.count (i) == 0)
+            kept.push_back (c->events[(size_t) i]);
+    c->events = std::move (kept);
+    setSelectedLanePoints ({});
+    endEdit();
+}
+
 // Edits ---------------------------------------------------------------------------------
 
 void PianoRollController::beginEdit()
@@ -208,11 +376,7 @@ void PianoRollController::endEdit()
         {
             const bool sameNotes = before->notes.size() == c->notes.size()
                 && std::equal (before->notes.begin(), before->notes.end(), c->notes.begin(), NoteEditing::sameNote);
-            const bool sameEvents = before->events.size() == c->events.size()
-                && std::equal (before->events.begin(), before->events.end(), c->events.begin(),
-                               [] (const MIDIChannelEvent& a, const MIDIChannelEvent& b)
-                               { return a.tick == b.tick && a.status == b.status && a.data1 == b.data1 && a.data2 == b.data2; });
-            changedClip = ! sameNotes || ! sameEvents || before->start != c->startTick
+            changedClip = ! sameNotes || ! NoteEditing::sameEvents (before->events, c->events) || before->start != c->startTick
                        || before->length != c->lengthTicks || before->offset != c->contentOffsetTicks;
         }
     }
@@ -266,10 +430,70 @@ void PianoRollController::deleteNotes (const std::set<int>& indices)
 void PianoRollController::deleteSelection()
 {
     if (selection.empty())
+    {
+        deleteSelectedLanePoints();
         return;
+    }
     beginEdit();
     deleteNotes (selection);
     selection.clear();
+    endEdit();
+}
+
+void PianoRollController::moveSelection (juce::int64 ticks)
+{
+    auto* c = clip();
+    if (c == nullptr)
+        return;
+    if (const auto points = selectedLanePoints(); ! points.empty())
+    {
+        const auto events = c->events;
+        beginEdit();
+        moveLanePoints (points, events, ticks);
+        endEdit();
+        return;
+    }
+    const auto targets = validSelection();
+    if (targets.empty())
+        return;
+    auto first = std::numeric_limits<juce::int64>::max();
+    for (const int i : targets)
+        first = std::min (first, NoteEditing::timelineTick (*c, c->notes[(size_t) i].startTick));
+    const auto shift = std::max (-first, ticks);
+    if (shift == 0)
+        return;
+    beginEdit();
+    for (const int i : targets)
+        c->notes[(size_t) i].startTick += shift;
+    endEdit();
+}
+
+void PianoRollController::duplicateSelection()
+{
+    auto* c = clip();
+    const auto sources = validSelection();
+    if (c == nullptr || sources.empty() || projectState.isEditLocked())
+        return;
+    auto first = std::numeric_limits<juce::int64>::max();
+    auto last = std::numeric_limits<juce::int64>::min();
+    for (const int i : sources)
+    {
+        const auto& note = c->notes[(size_t) i];
+        first = std::min (first, NoteEditing::timelineTick (*c, note.startTick));
+        last = std::max (last, NoteEditing::timelineTick (*c, note.startTick + note.lengthTicks));
+    }
+    const auto offset = NoteEditing::duplicateOffset (first, last, ticksPerBar(),
+                                                      MIDITiming::ticksPerMeterBeat (projectState.document().meter), gridTicks());
+    beginEdit();
+    std::set<int> copies;
+    for (const int i : sources)
+    {
+        auto copy = c->notes[(size_t) i];
+        copy.startTick += offset;
+        copies.insert ((int) c->notes.size());
+        c->notes.push_back (copy);
+    }
+    selection = std::move (copies);
     endEdit();
 }
 
@@ -349,9 +573,8 @@ std::unique_ptr<DrumRollLayout> PianoRollController::makeDrumLayout (const juce:
     if (kit == nullptr)
         return nullptr;
     const auto pitches = shownPitches();
-    static const char* const names[] = { "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B" };
     return std::make_unique<DrumRollLayout> (*kit, foldedDrums, DrumRollLayout::otherPitchesOf (pitches, *kit), otherName,
-                                             [] (int p) { return juce::String (names[p % 12]) + juce::String (p / 12 - 2); });
+                                             [] (int p) { return noteName (p); });
 }
 
 void PianoRollController::toggleDrumFolded (const juce::String& id)
@@ -412,6 +635,17 @@ void PianoRollController::applyFixedLength()
         for (const int i : targets)
             notes[(size_t) i].lengthTicks = length;
     });
+}
+
+void PianoRollController::applyLegato()
+{
+    auto* c = clip();
+    const auto targets = validSelection();
+    if (c == nullptr || targets.empty())
+        return;
+    beginEdit();
+    NoteEditing::legato (*c, targets);
+    endEdit();
 }
 
 void PianoRollController::removeOverlapsInEdit (MIDIClipDocument& c)
@@ -522,6 +756,9 @@ void PianoRollController::copySelection()
 
 void PianoRollController::cutSelection()
 {
+    // Points of the lane cannot be copied, so not cut either.
+    if (selection.empty())
+        return;
     copySelection();
     deleteSelection();
 }
@@ -554,8 +791,9 @@ bool PianoRollController::handle (Command command)
         case Command::cut:        cutSelection(); break;
         case Command::copy:       copySelection(); break;
         case Command::paste:      paste(); break;
+        case Command::duplicate:  duplicateSelection(); break;
         case Command::selectAll:  selectAll(); break;
-        case Command::clear:      selection.clear(); changed(); break;
+        case Command::clear:      selection.clear(); setSelectedLanePoints ({}); changed(); break;
         // Ctrl+M: mutes the selected notes, or unmutes them when all are muted.
         case Command::toggleMute: setSelectionMuted (selectionHasUnmutedNotes()); break;
         case Command::remove:     deleteSelection(); break;

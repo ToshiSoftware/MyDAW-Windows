@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.22)
 
-project(MyDAW VERSION 5.5 LANGUAGES C CXX)
+project(MyDAW VERSION 5.6 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -139,6 +139,8 @@ set(MYDAW_MODEL_SOURCES
     Source/Models/StandardMIDIFile.h
     Source/Models/NoteEditing.cpp
     Source/Models/NoteEditing.h
+    Source/Models/SustainConversion.cpp
+    Source/Models/SustainConversion.h
     Source/Models/DrumMap.cpp
     Source/Models/DrumMap.h
     Source/Models/ExportEncoder.cpp
@@ -245,6 +247,8 @@ target_sources(MyDAW PRIVATE
     Source/Audio/InstrumentHost.h
     Source/Audio/MIDIInputService.cpp
     Source/Audio/MIDIInputService.h
+    Source/Audio/MIDIMonitorFeed.cpp
+    Source/Audio/MIDIMonitorFeed.h
     Source/Audio/PluginCatalog.cpp
     Source/Audio/PluginCatalog.h
     Source/Audio/PluginHost.cpp
@@ -296,6 +300,10 @@ target_sources(MyDAW PRIVATE
     Source/Views/ChordLane.cpp
     Source/Views/ChordLane.h
     Source/Views/MIDIInputIndicator.h
+    Source/Views/MIDIMonitorWindow.cpp
+    Source/Views/MIDIMonitorWindow.h
+    Source/Views/LaneSetupDialog.cpp
+    Source/Views/LaneSetupDialog.h
     Source/Views/ColourPalette.cpp
     Source/Views/ColourPalette.h
     Source/Views/FolderHeader.cpp

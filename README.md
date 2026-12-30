@@ -1,6 +1,6 @@
 # MyDAW for Windows
 
-**Version 5.5** · [日本語版 README](README_jp.md)
+**Version 5.6** · [日本語版 README](README_jp.md)
 
 The Windows edition of [MyDAW](https://github.com/ToshiSoftware/MyDAW), a multitrack audio recording, editing and mixing DAW. It has the same features as the Mac version, and the two read and write the same project files (`.mydaw` and its `Recordings/` folder).
 
@@ -35,7 +35,7 @@ Sample song projects are on the Releases page of the Mac version: https://github
 - Mixer with track, FX and master strips, sends, inserts, meters and volume automation (with curves; dots can be selected, moved and copied together)
 - VST3 effects and instruments with latency compensation; plug-in state is saved in the project
 - Built-in effects: MyReverb, MyDelay, MyChorusPan, MyChannelStrip, MyDeEsser, MyExpander, MyOverDrive, MyAmbient, MyMaximizer with its CLASSIC and MODERN modes (same editors and settings as the Mac version)
-- MIDI: instrument tracks, recording from a MIDI keyboard, SMF import, piano roll, drum map, buses and multi-output instruments
+- MIDI: instrument tracks, recording from a MIDI keyboard, SMF import and export (one file per track), piano roll with lanes for velocity, pitch bend, aftertouch and CCs, applying the sustain pedal to notes, MIDI monitor, drum map, buses and multi-output instruments
 - Tuner (chromatic/guitar, strobe display, calibration)
 - Chord track under the ruler; beat numbers on the ruler
 - AI control: a built-in chat with Claude (through the user's own Claude Code) and external control for AI and other programs on this PC (named pipe, `mydaw-mcp.exe` MCP relay), off by default

@@ -17,8 +17,10 @@
 #include "Localization.h"
 #include "MIDITiming.h"
 #include "StandardMIDIFile.h"
+#include "SustainConversion.h"
 #include "../Audio/AudioEngine.h"
 #include "../Audio/PluginCatalog.h"
+#include "../Control/ControlReferences.h"
 
 #include <algorithm>
 #include <cmath>
@@ -42,9 +44,9 @@ private:
 
 /** Two-button question; done (true for the first button) runs unless the state went away. */
 void ask (const juce::String& title, const juce::String& message, const juce::String& yes, const juce::String& no,
-          std::function<void (bool)> done)
+          std::function<void (bool)> done, juce::MessageBoxIconType icon = juce::MessageBoxIconType::QuestionIcon)
 {
-    auto* window = new juce::AlertWindow (title, message, juce::MessageBoxIconType::QuestionIcon);
+    auto* window = new juce::AlertWindow (title, message, icon);
     window->addButton (yes, 1, juce::KeyPress (juce::KeyPress::returnKey));
     window->addButton (no, 0, juce::KeyPress (juce::KeyPress::escapeKey));
     window->enterModalState (true, juce::ModalCallbackFunction::create ([done] (int result) { done (result == 1); }), true);
@@ -333,6 +335,76 @@ void ProjectState::importMIDIFile (const juce::File& file, const juce::String& t
         }
     }
     askMeter();
+}
+
+//==============================================================================
+// MIDI file export
+
+void ProjectState::exportMIDIFiles()
+{
+    if (! isProjectOpen() || ! canChangeInstrument())
+        return;
+    const auto folderFile = projectFolder().getChildFile ("midi");
+    struct Output { juce::File file; juce::MemoryBlock data; };
+    auto files = std::make_shared<std::vector<Output>>();
+    // Numbered from the top as in the track list; takes do not count.
+    const auto list = control::References::arrangerTracks (*this);
+    for (size_t i = 0; i < list.size(); ++i)
+    {
+        const auto& t = *list[i];
+        if (t.kind != "instrument")
+            continue;
+        StandardMIDIFile::OutputTrack output;
+        output.name = t.name;
+        for (const auto& clip : t.midiClips)
+            if (! clip.isMuted)
+                output.add (clip, 0);
+        if (output.messages.empty())
+            continue;
+        std::optional<juce::String> folderName;
+        if (t.folderID.has_value())
+            if (const auto* f = folder (*t.folderID))
+                folderName = f->name;
+        files->push_back ({ folderFile.getChildFile (StandardMIDIFile::fileName ((int) i + 1, folderName, t.name)),
+                            StandardMIDIFile::write (output, 1, doc.bpm, doc.meter) });
+    }
+    if (files->empty())
+    {
+        presentError (tr ("There are no MIDI notes to export."));
+        return;
+    }
+    auto write = [files, folderFile]
+    {
+        auto failed = [] (const juce::String& reason) { presentError (trFormat ("Could not write the MIDI files.\n\n%@", { reason })); };
+        if (const auto made = folderFile.createDirectory(); made.failed())
+        {
+            failed (made.getErrorMessage());
+            return;
+        }
+        for (const auto& f : *files)
+            if (! f.file.replaceWithData (f.data.getData(), f.data.getSize()))
+            {
+                failed (f.file.getFullPathName());
+                return;
+            }
+        auto* window = new juce::AlertWindow (tr ("MIDI files exported."),
+                                              trFormat ("Files: %lld\nFolder: %@", { juce::String ((int) files->size()), folderFile.getFullPathName() }),
+                                              juce::MessageBoxIconType::InfoIcon);
+        window->addButton (tr ("OK"), 0, juce::KeyPress (juce::KeyPress::returnKey), juce::KeyPress (juce::KeyPress::escapeKey));
+        window->addButton (tr ("Show in Explorer"), 1);
+        window->enterModalState (true, juce::ModalCallbackFunction::create ([file = files->front().file] (int result)
+                                                                            { if (result == 1) file.revealToUser(); }), true);
+    };
+    const auto existing = std::count_if (files->begin(), files->end(), [] (const Output& f) { return f.file.existsAsFile(); });
+    if (existing == 0)
+    {
+        write();
+        return;
+    }
+    ask (tr ("Replace the exported MIDI files?"),
+         trFormat ("Files with the same names in the midi folder: %lld", { juce::String ((int) existing) }),
+         tr ("Replace"), tr ("Cancel"),
+         [write] (bool replace) { if (replace) write(); });
 }
 
 //==============================================================================
@@ -847,6 +919,109 @@ void ProjectState::mergeSelectedMIDIClips()
         selection.insert (merged.id);
     }
     endClipEdit();
+}
+
+//==============================================================================
+// Sustain pedal into notes
+
+std::optional<SustainConversion> ProjectState::sustainConversion() const
+{
+    return SustainConversion::make (doc.tracks, clipSelection, std::max<juce::int64> (1, MIDITiming::ticksPerBar (doc.meter)));
+}
+
+void ProjectState::applySustainConversion (const SustainConversion& conversion)
+{
+    beginClipEdit();
+    for (const auto& change : conversion.changes)
+    {
+        auto* clip = midiClip (change.trackID, change.clipID);
+        if (clip == nullptr)
+            continue;
+        // The piano roll's selection counts the notes, which may be fewer.
+        if (pianoRollController->clip() == clip && change.notes.size() != clip->notes.size())
+        {
+            pianoRollController->selection.clear();
+            pianoRollController->changed();
+        }
+        clip->notes = change.notes;
+        clip->events = change.events;
+        clip->lengthTicks = change.lengthTicks;
+    }
+    endClipEdit();
+}
+
+void ProjectState::applySustainToNotes (const juce::String& trackID, const juce::String& clipID)
+{
+    if (isEditLocked())
+        return;
+    const auto clipCount = (int) midiMenuTargets (trackID, clipID).size();
+    if (clipCount == 0)
+        return;
+    const auto conversion = sustainConversion();
+    if (! conversion.has_value())
+    {
+        juce::AlertWindow::showAsync (juce::MessageBoxOptions()
+                                          .withIconType (juce::MessageBoxIconType::InfoIcon)
+                                          .withTitle (tr ("No sustain pedal in the selected clips"))
+                                          .withMessage (tr ("The selected MIDI clips have no sustain (CC 064) to apply to the notes."))
+                                          .withButton (tr ("OK")),
+                                      nullptr);
+        return;
+    }
+    const auto weak = juce::WeakReference<ProjectState> (this);
+    auto apply = [weak]
+    {
+        // Again: a command from outside may have come during the dialogs.
+        if (auto* self = weak.get(); self != nullptr && ! self->isEditLocked())
+            if (const auto current = self->sustainConversion())
+                self->applySustainConversion (*current);
+    };
+    const juce::String paragraph ("\n\n");
+    auto askLongPedal = [weak, apply, paragraph, presses = conversion->longPresses]
+    {
+        auto* self = weak.get();
+        if (self == nullptr)
+            return;
+        constexpr size_t shown = 6;
+        juce::StringArray lines;
+        for (size_t i = 0; i < std::min (shown, presses.size()); ++i)
+        {
+            const auto& press = presses[i];
+            const auto position = control::Units::bbtText ((double) press.startTick, *self);
+            if (press.endTick.has_value())
+                lines.add (trFormat ("• %@: from %@, released %@ bars after the clip",
+                                     { press.trackName, position,
+                                       juce::String ((double) (*press.endTick - press.clipEndTick)
+                                                         / (double) std::max<juce::int64> (1, MIDITiming::ticksPerBar (self->doc.meter)), 1) }));
+            else
+                lines.add (trFormat ("• %@: from %@, never released", { press.trackName, position }));
+        }
+        if (presses.size() > shown)
+            lines.add (trFormat ("and %lld more", { juce::String ((int) (presses.size() - shown)) }));
+        ask (tr ("The pedal is not released within two bars after the clip"),
+             lines.joinIntoString ("\n") + paragraph
+                 + tr ("If you apply it, the notes there become very long and may overlap in a blur. Where the pedal is never released, they last to the end of the clip.")
+                 + paragraph + tr ("Apply anyway?"),
+             tr ("Apply"), tr ("Don't Apply"),
+             [apply] (bool yes) { if (yes) apply(); },
+             juce::MessageBoxIconType::WarningIcon);
+    };
+    ask (tr ("Apply the sustain pedal to the notes?"),
+         tr ("Notes sounding while the pedal is down are lengthened to where the pedal is released.") + paragraph
+             + tr ("• When the same note sounds again, the earlier one ends there.\n• If a note runs past its clip, the clip is lengthened to hold it.\n• The sustain (CC 064) of the selected clips is then deleted.\n• Values of 64 and up count as down. Half-pedal detail is lost.")
+             + paragraph
+             + trFormat ("Selected clips: %lld\nNotes that change length: %lld\nClips that get longer: %lld",
+                         { juce::String (clipCount), juce::String (conversion->noteCount), juce::String (conversion->grownClipCount) }),
+         tr ("Apply"), tr ("Cancel"),
+         [apply, askLongPedal, isLong = ! conversion->longPresses.empty()] (bool yes)
+         {
+             if (! yes)
+                 return;
+             if (isLong)
+                 askLongPedal();
+             else
+                 apply();
+         });
 }
 
 //==============================================================================

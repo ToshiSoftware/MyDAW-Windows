@@ -15,6 +15,7 @@
 #include "ArrangerView.h"
 #include "AudioLoadIndicator.h"
 #include "MIDIInputIndicator.h"
+#include "MIDIMonitorWindow.h"
 #include "MixerView.h"
 #include "PluginWindow.h"
 #include "ProjectSelectionView.h"
@@ -62,7 +63,9 @@ public:
         deleteClips,
         clearSelection,
         mergeClips,
-        toggleChat   // Ctrl+Shift+C
+        toggleChat,   // Ctrl+Shift+C
+        exportMidiFiles,
+        showMidiMonitor
     };
 
     MainDAWView (AudioDeviceService& audio, ProjectState& state, RecentProjects& recent);
@@ -105,6 +108,7 @@ private:
     std::unique_ptr<PluginWindows> pluginWindows;
     std::unique_ptr<TunerHost> tuner;
     void toggleTuner();
+    std::unique_ptr<MIDIMonitorHost> midiMonitor;
     // The chat: over or beside the arranger, or in its own window.
     std::unique_ptr<ChatPanel> chatPanel;
     std::unique_ptr<ChatWindow> chatWindow;

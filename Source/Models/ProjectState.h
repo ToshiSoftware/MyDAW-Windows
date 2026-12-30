@@ -19,6 +19,7 @@
 #include "ProjectDocument.h"
 #include "RecentProjects.h"
 #include "SessionRecord.h"
+#include "SustainConversion.h"
 
 #include <juce_gui_basics/juce_gui_basics.h>
 
@@ -701,6 +702,12 @@ public:
         the others get new instrument tracks. */
     void importMIDIFile (const juce::File& file, const juce::String& trackID);
 
+    /** File > Export MIDI Files by Track: one Standard MIDI File for each
+        instrument track with something to play, like stems, in the "midi" folder
+        of the project folder. Every file starts at the song's start. Muted clips
+        and notes are left out; the tracks' M and S do not matter. */
+    void exportMIDIFiles();
+
     MIDIRecordMode midiRecordMode() const;
     void setMIDIRecordMode (MIDIRecordMode mode);
 
@@ -730,6 +737,11 @@ public:
     void deleteMIDIClips (const juce::String& trackID, const juce::String& clipID);
     bool canMergeMIDIClips() const;
     void mergeSelectedMIDIClips();   // Ctrl+J
+    /** Explains the command and asks, warns of a pedal held for long, then writes
+        the sustain pedal of the selected clips into their notes (one undo step). */
+    void applySustainToNotes (const juce::String& trackID, const juce::String& clipID);
+    std::optional<SustainConversion> sustainConversion() const;
+    void applySustainConversion (const SustainConversion& conversion);
     /** The layer order of MIDI clips decides what is drawn on top and clicked;
         overlapping MIDI clips all sound. As for audio clips otherwise. */
     bool canBringMIDIClipsToTop (const juce::String& clipID) const;

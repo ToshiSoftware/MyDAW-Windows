@@ -3,7 +3,8 @@
 //
 // Status bar item (MIDIInputIndicator.swift): the MIDI inputs being received,
 // each with a light that shows while MIDI arrives from it
-// ("MIDI: ● Keyboard ● Interface"), or "MIDI not connected".
+// ("MIDI: ● Keyboard ● Interface"), or "MIDI not connected". A click shows or
+// hides the MIDI monitor.
 
 #pragma once
 
@@ -13,10 +14,18 @@
 
 namespace mydaw
 {
-class MIDIInputIndicator : public juce::Component
+class MIDIInputIndicator : public juce::Component, public juce::SettableTooltipClient
 {
 public:
-    explicit MIDIInputIndicator (MIDIInputService& s) : service (s) { setInterceptsMouseClicks (false, false); }
+    explicit MIDIInputIndicator (MIDIInputService& s) : service (s) { setTooltip (tr ("Click to show the MIDI monitor")); }
+
+    std::function<void()> onClick;
+
+    void mouseUp (const juce::MouseEvent& e) override
+    {
+        if (onClick && ! e.mods.isPopupMenu() && getLocalBounds().contains (e.getPosition()))
+            onClick();
+    }
 
     int preferredWidth() const
     {

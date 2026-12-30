@@ -42,6 +42,8 @@ public:
     static constexpr const char* mixerSendSectionHeightKey = "mixer.sendSectionHeight";            // default 80
     static constexpr const char* mixerCollapsedKey = "mixer.collapsed";                            // bool, default false
     static constexpr const char* pianoRollLaneHeightKey = "pianoRoll.laneHeight";                // 40-160, default 80
+    static constexpr const char* pianoRollLanesKey = "pianoRoll.lanes";                          // "velocity,pitchBend,cc1,…"; absent: the default tabs
+    static constexpr const char* midiMonitorWindowKey = "MyDAWMIDIMonitorWindow";                // the window's place and size
     static constexpr const char* masterLaneCollapsedKey = "arranger.masterLaneCollapsed";          // bool, default false
     static constexpr const char* updateCheckLastDateKey = "UpdateCheckLastDate";                  // ms since 1970 (UpdateChecker)
     static constexpr const char* externalControlEnabledKey = "MyDAW.externalControlEnabled";       // bool, default false
