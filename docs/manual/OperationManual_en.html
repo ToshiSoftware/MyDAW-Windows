@@ -1014,6 +1014,7 @@ pre { background: #f3f5f7; padding: 8px 12px; border-radius: 4px; font-size: 9.5
 <li>When the current track (or the one you drop on) is an instrument track, the file goes into it. The file's other tracks become new instrument tracks; choose their instruments afterwards.</li>
 <li>Clips are placed where they are in the file.</li>
 <li>When the file's tempo or time signature differs from the project's, you are asked whether to use it, changes during the song included (a time signature whose lower number is not 4 or 8 is ignored without asking).</li>
+<li>While stopped, <span class="key">Ctrl+Z</span> undoes the import. When the file's tempo or time signature was used, the first undo removes the notes and the second brings the tempo and time signature back. New tracks stay, empty.</li>
 </ul>
 
 <h3>Exporting MIDI files</h3>

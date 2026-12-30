@@ -240,7 +240,7 @@ void ProjectState::importMIDIFile (const juce::File& file, const juce::String& t
         juce::String target;
         if (auto* t = self->track (trackID); t != nullptr && t->kind == "instrument")
             target = trackID;
-        juce::String firstTrack;
+        std::vector<std::pair<juce::String, MIDIClipDocument>> imported;   // with the track of each
         for (const auto& fileTrack : smf->tracks)
         {
             const auto first = fileTrack.firstTick();
@@ -278,22 +278,32 @@ void ProjectState::importMIDIFile (const juce::File& file, const juce::String& t
                 const auto [index, folderID] = self->newTrackPlace();
                 id = self->insertNewTrack (index, folderID, options);
             }
-            self->track (id)->midiClips.push_back (clip);
-            if (firstTrack.isEmpty())
-                firstTrack = id;
+            imported.emplace_back (id, std::move (clip));
         }
-        if (firstTrack.isNotEmpty())
-            doc.selectedTrackId = firstTrack;
-        self->syncEngine();
-        self->sendChangeMessage();
+        if (imported.empty())
+            return;
+        // Begun once the new tracks are there: adding a track is not undone,
+        // and undoing leaves a track the step does not know as it is.
+        self->beginClipEdit();
+        for (auto& [id, clip] : imported)
+            self->track (id)->midiClips.push_back (std::move (clip));
+        doc.selectedTrackId = imported.front().first;
+        self->endClipEdit();
     };
 
-    // The file's tempos and time signatures become one undo step.
+    // The file's tempos and time signatures become one undo step,
+    // the clips another.
     auto adoptAndPlace = [weak, smf, place] (bool usesTempo, bool usesMeter)
     {
-        if (auto* s = weak.get())
-            s->adoptTempoMap (usesTempo ? &smf->tempos : nullptr, usesMeter ? smf->selectableMeters() : std::vector<MeterChange>());
-        place();
+        auto* s = weak.get();
+        if (s == nullptr)
+            return;
+        const int takenBack = s->takenBackEditCount();
+        s->adoptTempoMap (usesTempo ? &smf->tempos : nullptr, usesMeter ? smf->selectableMeters() : std::vector<MeterChange>());
+        // Cancelled while recordings were fitted to the tempo, or failed: not
+        // the notes alone, at another tempo than asked for.
+        if (s->takenBackEditCount() == takenBack)
+            place();
     };
 
     // Time signatures MyDAW cannot select stay out, without asking.
