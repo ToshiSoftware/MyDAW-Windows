@@ -180,76 +180,11 @@ void ProjectState::copySelectedRangeToTrack (const juce::String& takeID)
         presentError (tr ("The range could not be copied to the track.") + "\n\n" + result.getErrorMessage());
 }
 
-namespace
-{
-/** Whether the clips are at full level all through the range, so nothing
-    below them is heard. */
-bool fillRange (std::vector<ClipDocument> clips, double start, double end)
-{
-    constexpr double tolerance = 0.0001;
-    std::stable_sort (clips.begin(), clips.end(), [] (const ClipDocument& a, const ClipDocument& b)
-                      { return a.startTime + a.fadeInDuration < b.startTime + b.fadeInDuration; });
-    double reached = start;
-    for (const auto& c : clips)
-    {
-        if (c.startTime + c.fadeInDuration > reached + tolerance)
-            return false;
-        reached = std::max (reached, c.startTime + c.duration - c.fadeOutDuration);
-    }
-    return reached >= end - tolerance;
-}
-
-juce::Result writeSilence (double seconds, double rate, const juce::File& file)
-{
-    auto stream = std::make_unique<juce::FileOutputStream> (file);
-    if (! stream->openedOk())
-        return juce::Result::fail (file.getFullPathName());
-    juce::WavAudioFormat wav;
-    auto* output = stream.get();
-    std::unique_ptr<juce::OutputStream> owned (std::move (stream));
-    auto writer = wav.createWriterFor (owned, juce::AudioFormatWriterOptions().withSampleRate (rate).withNumChannels (1).withBitsPerSample (16));
-    if (writer == nullptr)
-        return juce::Result::fail (file.getFullPathName());
-    juce::AudioBuffer<float> buffer (1, 65536);
-    buffer.clear();
-    // One frame more, so rounding never leaves the file too short.
-    for (auto left = (juce::int64) std::ceil (seconds * rate) + 1; left > 0;)
-    {
-        const int count = (int) std::min<juce::int64> (left, buffer.getNumSamples());
-        if (! writer->writeFromAudioSampleBuffer (buffer, 0, count))
-            return juce::Result::fail (file.getFullPathName());
-        left -= count;
-    }
-    if (! writer->flush() || output->getStatus().failed())
-        return juce::Result::fail (file.getFullPathName());
-    return juce::Result::ok();
-}
-} // namespace
-
-juce::Result ProjectState::heardPieces (const TrackDocument& take, double start, double end, std::vector<ClipDocument>& pieces) const
-{
-    const auto folder = projectOpen ? projectFolder() : juce::File();
-    const auto spans = ClipLayering::spans (take.clips);
-    for (const auto& c : take.clips)
-    {
-        const auto segments = ClipLayering::segments (spans, c.id);
-        if (c.isMuted || std::none_of (segments.begin(), segments.end(), [&] (const ClipLayering::Segment& s)
-                                       { return s.kind != ClipLayering::SegmentKind::hidden && s.start < end && s.end > start; }))
-            continue;
-        // Playback leaves missing files out; a copy without them would not be
-        // what the take holds.
-        if (const auto file = resolvePath (c.filePath, folder); ! file.existsAsFile())
-            return juce::Result::fail (file.getFullPathName());
-        if (auto piece = ClipEdit::piece (c, start, end))
-            pieces.push_back (std::move (*piece));
-    }
-    return juce::Result::ok();
-}
-
 juce::Result ProjectState::copyToTrack (const juce::String& takeID, double start, double end, std::vector<juce::String>& clipIDs)
 {
     struct Copy { juce::String takeID, parentID; int takeNumber = 0; std::vector<ClipDocument> pieces; };
     std::vector<Copy> copies;
+    const auto folder = projectOpen ? projectFolder() : juce::File();
     clipIDs.clear();
     for (const auto& id : groupLanes (takeID))
     {
@@ -258,52 +193,16 @@ juce::Result ProjectState::copyToTrack (const juce::String& takeID, double start
         if (parent == nullptr)
             continue;
         Copy copy { id, parent->id, Takes::number (*take), {} };
-        if (const auto result = heardPieces (*take, start, end, copy.pieces); result.failed())
-            return result;
+        copy.pieces = Takes::heardPieces (*take, start, end);
+        // Playback leaves missing files out; a copy without them would not be
+        // what the take holds.
+        for (const auto& piece : copy.pieces)
+            if (const auto file = resolvePath (piece.filePath, folder); ! file.existsAsFile())
+                return juce::Result::fail (file.getFullPathName());
         copies.push_back (std::move (copy));
     }
     if (std::none_of (copies.begin(), copies.end(), [&] (const Copy& c) { return c.takeID == takeID; }))
         return juce::Result::fail ("The take has no track.");
-
-    // The same on every track of a group, so that the clips go together.
-    const bool needsSilence = std::any_of (copies.begin(), copies.end(), [&] (const Copy& c)
-    {
-        return c.pieces.empty() || (Takes::hasSound (*track (c.parentID), start, end) && ! fillRange (c.pieces, start, end));
-    });
-    if (needsSilence)
-    {
-        const auto recordings = takesFolder();
-        if (! recordings.createDirectory())
-            return juce::Result::fail (recordings.getFullPathName());
-        const auto file = RecordingFileName::nextFile (recordings, "Silence");
-        const double deviceRate = audio.currentSampleRate();
-        const double rate = deviceRate > 0.0 ? deviceRate : 48000.0;
-        if (const auto result = writeSilence (end - start, rate, file); result.failed())
-        {
-            file.deleteFile();
-            return result;
-        }
-        for (auto& copy : copies)
-        {
-            // Above silence a fade would now count as a crossfade.
-            const auto spans = ClipLayering::spans (copy.pieces);
-            for (auto& piece : copy.pieces)
-            {
-                const auto fadeIn = ClipLayering::resolvedCurve (spans, piece.id, true), fadeOut = ClipLayering::resolvedCurve (spans, piece.id, false);
-                if (piece.fadeInDuration > 0.0)
-                    piece.fadeInCurve = fadeIn;
-                if (piece.fadeOutDuration > 0.0)
-                    piece.fadeOutCurve = fadeOut;
-            }
-            ClipDocument silence;
-            silence.id = ClipEdit::newID();
-            silence.filePath = relativePath (file, projectOpen ? projectFolder() : juce::File());
-            silence.startTime = start;
-            silence.duration = end - start;
-            silence.originalDuration = (std::ceil ((end - start) * rate) + 1.0) / rate;
-            copy.pieces.insert (copy.pieces.begin(), std::move (silence));
-        }
-    }
 
     beginClipEdit();
     std::vector<std::set<juce::String>> wantedSeams;

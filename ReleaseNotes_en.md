@@ -11,7 +11,7 @@ Download: [Releases](https://github.com/ToshiSoftware/MyDAW-Windows/releases) (`
 - When the tempo changes, audio clips and automation now move with their bars.
 - The chord track is now **shown or hidden** instead of deleted. Hiding it keeps its chords.
 - MIDI files are read and written with their tempo and time signature changes.
-- Copying a range of a take to the track now **places the take's clips as they are** instead of making one clip of them. The copy stays the same as the take when the tempo changes.
+- Copying a range of a take to the track now **places the take's clips as they are** instead of making one clip of them. The copy stays the same as the take when the tempo changes. Only clips are copied, not the silence around or between them.
 
 ## Changes in 5.6 (Latest)
 

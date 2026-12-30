@@ -3,6 +3,7 @@
 
 #include "Takes.h"
 #include "ClipEditing.h"
+#include "ClipLayering.h"
 
 #include <algorithm>
 
@@ -157,6 +158,22 @@ bool hasSound (const TrackDocument& take, double start, double end)
 {
     return std::any_of (take.clips.begin(), take.clips.end(), [&] (const ClipDocument& c)
                         { return ! c.isMuted && c.startTime < end && c.startTime + c.duration > start; });
+}
+
+std::vector<ClipDocument> heardPieces (const TrackDocument& take, double start, double end)
+{
+    std::vector<ClipDocument> pieces;
+    const auto spans = ClipLayering::spans (take.clips);
+    for (const auto& c : take.clips)
+    {
+        const auto segments = ClipLayering::segments (spans, c.id);
+        if (c.isMuted || std::none_of (segments.begin(), segments.end(), [&] (const ClipLayering::Segment& s)
+                                       { return s.kind != ClipLayering::SegmentKind::hidden && s.start < end && s.end > start; }))
+            continue;
+        if (auto piece = ClipEdit::piece (c, start, end))
+            pieces.push_back (std::move (*piece));
+    }
+    return pieces;
 }
 
 void updateSourceTake (ClipDocument& clip, const TrackDocument& source, const TrackDocument& destination)

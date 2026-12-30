@@ -6,6 +6,7 @@
 
 #include "../Source/Models/Takes.h"
 
+#include <cmath>
 #include <iostream>
 
 namespace
@@ -84,6 +85,29 @@ void armAndSolo()
     check (! Takes::hasSound (doc.tracks[1], 4.0, 6.0), "a muted clip does not count");
 }
 
+void copiedPieces()
+{
+    auto doc = project();
+    auto& take = doc.tracks[1];
+    auto near = [] (double a, double b) { return std::abs (a - b) < 1e-9; };
+    // The clip is 2-5 s: silence selected on both sides is not copied.
+    auto pieces = Takes::heardPieces (take, 0.0, 9.0);
+    check (pieces.size() == 1 && near (pieces[0].startTime, 2.0) && near (pieces[0].duration, 3.0) && pieces[0].filePath == "Recordings/a.wav",
+           "only the clip, not the silence around it");
+    pieces = Takes::heardPieces (take, 0.0, 4.0);
+    check (pieces.size() == 1 && near (pieces[0].startTime, 2.0) && near (pieces[0].duration, 2.0), "cut where the range ends in the clip");
+
+    auto second = take.clips[0];
+    second.id = "00000000-0000-4000-8000-0000000000C2";
+    second.startTime = 7.0;
+    take.clips.push_back (second);
+    pieces = Takes::heardPieces (take, 0.0, 12.0);
+    check (pieces.size() == 2 && near (pieces[0].startTime, 2.0) && near (pieces[1].startTime, 7.0), "nothing for the gap between two clips");
+    check (Takes::heardPieces (take, 5.5, 6.5).empty() && Takes::heardPieces (doc.tracks[2], 0.0, 9.0).empty(), "no clip, no copy");
+    take.clips[0].isMuted = true;
+    check (Takes::heardPieces (take, 0.0, 6.0).empty(), "a muted clip is not copied");
+}
+
 void sourceTake()
 {
     auto doc = project();
@@ -149,6 +173,7 @@ int runTakeTests()
     failures = 0;
     numbers();
     armAndSolo();
+    copiedPieces();
     sourceTake();
     files();
     std::cout << "  takes: " << (failures == 0 ? "OK" : juce::String (failures) + " failure(s)") << std::endl;

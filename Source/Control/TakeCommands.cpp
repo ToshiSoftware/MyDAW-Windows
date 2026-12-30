@@ -230,7 +230,7 @@ void registerTakeCommands (CommandRegistry& registry)
                     } });
 
     registry.add ({ "take.copy_to_track",
-                    "Copies a time range of a take to its track, at the same time, on top of the clips there (it replaces what is heard in the range, silence included). The take's clips are copied as they are, cut to the range, with a silent clip below where the range has gaps or fades over older clips. They are independent of the take. One Undo step. Returns the first new clip that sounds, and all of them in 'clips' (bottom to top) when there are several. It is heard once no take of the track is soloed. In a group folder the take with this number on every track is copied to its own track (a silent clip where it has nothing): send it for one track only.",
+                    "Copies a time range of a take to its track, at the same time, on top of the clips there. The take's clips are copied as they are, cut to the range. Only clips are copied: where the range has none, older clips of the track are still heard (clear them first if they should not be). They are independent of the take. One Undo step. Returns the first new clip, and all of them in 'clips' (bottom to top) when there are several. It is heard once no take of the track is soloed. In a group folder the take with this number on every track is copied to its own track (nothing where it has no clip): send it for one track only.",
                     Schema::properties ({ { "track", Schema::track() }, { "take", takeNumberSchema() },
                                           { "start", Schema::position() }, { "end", Schema::position() } }),
                     { "track", "take", "start", "end" }, Attribute::needsProject | Attribute::mutating | Attribute::longRunning, {},
@@ -257,15 +257,9 @@ void registerTakeCommands (CommandRegistry& registry)
                         const auto result = state.copyToTrack (juce::String (take.id), *start, *end, clipIDs);
                         if (result.failed())
                             throw ControlError (ControlError::Reason::internalError, "The range could not be copied: " + result.getErrorMessage());
-                        // The silent clip, when there is one, is only there to cover older clips.
-                        auto clipID = clipIDs.front();
-                        for (const auto& id : clipIDs)
-                            if (! state.clip (parentID, id)->filePath.contains ("Silence_"))
-                            {
-                                clipID = id;
-                                break;
-                            }
-                        auto json = clipGroupJSON (state.groupClips (parentID, clipID), state);
+                        if (clipIDs.empty())   // only other takes of the group have clips there
+                            return obj ({ { "clips", arr() } });
+                        auto json = clipGroupJSON (state.groupClips (parentID, clipIDs.front()), state);
                         if (clipIDs.size() > 1)
                         {
                             auto clips = arr();

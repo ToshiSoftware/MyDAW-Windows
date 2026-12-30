@@ -411,11 +411,11 @@ public:
     /** The copy itself, one undo step; when it fails, the message names the file.
         The take's clips are laid on the track as they are, cut to the range: they
         play the same files, so take and copy stay the same when the tempo changes
-        and stretches them. Where the range is silent or fades, a silent clip below
-        keeps older clips of the track from being heard. In a group folder each
-        take with the same number is copied to its own track; one without sound
-        there gives a silent clip. If one cannot be copied, none is.
-        clipIDs: the new clips on the track of takeID, bottom to top. */
+        and stretches them. Only clips are copied, never silence: in a gap the
+        older clips of the track stay as they were. In a group folder each take
+        with the same number is copied to its own track. If one cannot be copied,
+        none is. clipIDs: the new clips on the track of takeID, bottom to top
+        (none when only other takes of the group have clips there). */
     juce::Result copyToTrack (const juce::String& takeID, double start, double end, std::vector<juce::String>& clipIDs);
     bool canAddTake (const juce::String& trackID) const;
     /** Adds an empty take and shows the takes. */
@@ -1002,8 +1002,6 @@ private:
     void insertTakes (std::vector<TrackDocument> takes, const juce::String& trackID);
     /** S of a take, and of those with its number in a group folder. */
     void setTakeSolo (const juce::String& takeID, bool isSoloed);
-    /** Copies of the clips heard in the range, cut to it, in layer order. */
-    juce::Result heardPieces (const TrackDocument& take, double start, double end, std::vector<ClipDocument>& pieces) const;
     /** One clip that sounds as [start, end) of the track or take does: an unedited
         part of one clip plays from the same file, anything else is written to a
         new one (madeFile) in the Recordings folder. */

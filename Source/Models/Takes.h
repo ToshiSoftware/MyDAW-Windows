@@ -74,6 +74,9 @@ namespace Takes
     juce::String recordingName (const ProjectDocument& doc, const TrackDocument& track);
     /** Whether the range has an unmuted clip. */
     bool hasSound (const TrackDocument& take, double start, double end);
+    /** Copies of the clips heard in the range, cut to it, in layer order. Where
+        the range has no clip there is nothing: silence is not a clip. */
+    std::vector<ClipDocument> heardPieces (const TrackDocument& take, double start, double end);
     /** A clip that moves from source to destination shows the take it came from
         while it is on a track. */
     void updateSourceTake (ClipDocument& clip, const TrackDocument& source, const TrackDocument& destination);
