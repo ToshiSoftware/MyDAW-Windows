@@ -1390,9 +1390,9 @@ void ProjectState::locateClipFile (const juce::String& trackID, const juce::Stri
     chooser = std::make_unique<juce::FileChooser> (tr ("Choose Recording File"), takesFolder(), "*.wav", true);
     const auto flags = juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles;
     chooser->launchAsync (flags, [weak = juce::WeakReference<ProjectState> (this), trackID, clipID] (const juce::FileChooser& fc)
+    { ClipStretcher::whenIdle ([weak, trackID, clipID, source = fc.getResult()]
     {
         auto* self = weak.get();
-        const auto source = fc.getResult();
         if (self == nullptr || source == juce::File())
             return;
         auto* target = self->clip (trackID, clipID);
@@ -1434,7 +1434,7 @@ void ProjectState::locateClipFile (const juce::String& trackID, const juce::Stri
                 }
         self->refreshClipMetadata();
         self->clipsChanged();
-    });
+    }); });
 }
 
 //==============================================================================
@@ -1724,11 +1724,20 @@ void ProjectState::endClipEdit (bool syncEngineAfter, const std::vector<std::set
     {
         auto snapshot = std::move (*activeEdit);
         activeEdit.reset();
-        const auto stretched = refreshStretchedClips();
+        StretchResult stretched;
+        try
+        {
+            stretched = refreshStretchedClips();
+        }
+        catch (const std::exception& e)   // out of memory, say
+        {
+            stretched = { false, false, false, e.what() };
+        }
         snapshot.restoresTempoMap = ! (snapshot.tempoMap == doc.tempoMap);
         if (! stretched.ok)
         {
             // Taken back as a whole: the clips would be off the beat.
+            ++takenBackEdits;
             restoreSnapshot (snapshot);
             if (! stretched.cancelled)
                 presentError (trFormat ("The recordings could not be fitted to the tempo, so the change was taken back.\n\n%@", { stretched.error }));

@@ -193,13 +193,13 @@ void ProjectState::chooseMIDIFileToImport()
     chooser = std::make_unique<juce::FileChooser> (tr ("Import MIDI File"), panelStartDirectory(), "*.mid;*.midi;*.smf");
     chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles,
                           [weak = juce::WeakReference<ProjectState> (this)] (const juce::FileChooser& fc)
+                          { ClipStretcher::whenIdle ([weak, file = fc.getResult()]
                           {
                               auto* self = weak.get();
-                              const auto file = fc.getResult();
                               if (self == nullptr || file == juce::File())
                                   return;
                               self->importMIDIFile (file, self->doc.selectedTrackId.value_or (juce::String()));
-                          });
+                          }); });
 }
 
 void ProjectState::importMIDIFile (const juce::File& file, const juce::String& trackID)

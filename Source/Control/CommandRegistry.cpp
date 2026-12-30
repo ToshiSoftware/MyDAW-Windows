@@ -242,7 +242,27 @@ juce::var CommandRegistry::run (const juce::String& method, const juce::var& par
             throw ControlError (ControlError::Reason::needsConfirmation, *loss, {},
                                 "Ask the user, then call again with \"confirm\": true.");
     }
-    return command->handler (context);
+    // An edit whose recordings could not be fitted to the tempo is taken back
+    // when it ends, unseen by the command: it must not report what is gone.
+    const int takenBack = state.takenBackEditCount();
+    const auto failIfTakenBack = [&]
+    {
+        if (state.takenBackEditCount() != takenBack)
+            throw ControlError (ControlError::Reason::internalError,
+                                "The recordings could not be fitted to the tempo, or the user cancelled it, so the change was taken back.", {},
+                                "Ask the user before trying again.");
+    };
+    try
+    {
+        auto result = command->handler (context);
+        failIfTakenBack();
+        return result;
+    }
+    catch (const ControlError&)
+    {
+        failIfTakenBack();
+        throw;
+    }
 }
 
 bool CommandRegistry::isUserDragging (ProjectState& state)

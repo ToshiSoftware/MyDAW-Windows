@@ -58,6 +58,9 @@ void places()
         check (p.bar == bar && p.beat == beat && p.tick == rest && map.nearestGridLine (tick, 960) == line && map.nearestBeat (tick) == nearest,
                "Mac: bar, beat and grid at tick " + juce::String (tick));
     }
+    const TempoMap shortBars ({ { 0, 400.0 } }, { { 0, { 1, 8 } } });
+    const auto last = shortBars.barAtTick (MIDITiming::maximumTicks);
+    check (shortBars.bar (last.index + 1).startTick > last.startTick, "the bars go on as far as there are ticks");
     check (near (map.secondsAtBeat (4.0), 2.0) && near (map.beat (2.0), 4.0), "beats");
     check (! map.isConstant() && TempoMap().isConstant() && TempoMap (90.0).hasOneTempo(), "one tempo or more");
 
@@ -184,6 +187,41 @@ void stretching()
         worst = std::max (worst, std::abs (at - centre) / rate);
     }
     check (worst < 0.015, "the clicks are on their beats, off by " + juce::String (worst * 1000.0, 1) + " ms");
+
+    const auto go = [] (double) { return true; };
+    const auto written = copy.getFile().getLastModificationTime();
+    const auto size = copy.getFile().getSize();
+    check (renderStretched (job, go).wasOk() && copy.getFile().getSize() == size && copy.getFile().getLastModificationTime() == written,
+           "a copy that is there stays: it may be playing");
+
+    copy.getFile().deleteFile();
+    check (renderStretched ({ {}, {}, job.warp, duration }, go).failed(), "nothing to stretch");
+    check (renderStretched ({ { original.getFile().getSiblingFile ("missing.wav") }, { copy.getFile() }, job.warp, duration }, go).failed()
+           && ! copy.getFile().exists(), "a recording that is gone");
+    check (renderStretched ({ { original.getFile() }, { copy.getFile() }, job.warp, 1.0e12 }, go).failed()
+           && ! copy.getFile().exists(), "more than the disk holds");
+    // From one end of the tempos to the other, 20 times slower and faster,
+    // also with less in the file than the project says.
+    for (const auto& [from, to] : { std::pair (400.0, 20.0), std::pair (20.0, 400.0) })
+    {
+        ClipTempo recorded;
+        recorded.tempos = { { 0, from } };
+        const ClipWarp warp (recorded, { { 0, to } }, 0.0);
+        const auto extreme = renderStretched ({ { original.getFile() }, { copy.getFile() }, warp, 7.0 }, go);
+        const std::unique_ptr<juce::AudioFormatReader> made20 (wav.createReaderFor (copy.getFile().createInputStream().release(), true));
+        check (extreme.wasOk() && made20 != nullptr && near ((double) made20->lengthInSamples / rate, 7.0 * from / to, 0.01),
+               juce::String (from) + " to " + juce::String (to) + " BPM " + extreme.getErrorMessage());
+        copy.getFile().deleteFile();
+    }
+    {
+        const juce::TemporaryFile odd (".wav");
+        {
+            std::unique_ptr<juce::OutputStream> stream (odd.getFile().createOutputStream());
+            auto writer = wav.createWriterFor (stream, juce::AudioFormatWriterOptions().withSampleRate (8.0).withNumChannels (1).withBitsPerSample (24));
+            writer->writeFromAudioSampleBuffer (audio, 0, 48);
+        }
+        check (renderStretched ({ { odd.getFile() }, { copy.getFile() }, job.warp, duration }, go).failed(), "a sample rate of 8 Hz");
+    }
 
     copy.getFile().deleteFile();
     check (renderStretched (job, [] (double) { return false; }).failed() && ! copy.getFile().exists(), "stopped, nothing is left");

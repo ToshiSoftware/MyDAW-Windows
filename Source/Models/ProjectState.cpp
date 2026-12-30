@@ -151,12 +151,15 @@ void ProjectState::createNewProject()
                                                    "*" + projectExtension, true);
     const auto flags = juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::canSelectFiles
                      | juce::FileBrowserComponent::warnAboutOverwriting;
+    // (An external command can have MyDAW fit recordings to the tempo while the
+    // system's dialog is open; the project must not change then.)
     chooser->launchAsync (flags, [weak = juce::WeakReference<ProjectState> (this)] (const juce::FileChooser& fc)
+    { ClipStretcher::whenIdle ([weak, answer = fc.getResult()]
     {
         auto* self = weak.get();
         if (self == nullptr)
             return;
-        auto chosen = fc.getResult();
+        auto chosen = answer;
         if (chosen == juce::File())
             return;
         if (self->audioEngine->isPlaying() || self->isOptimizingRecordings())   // an external command, meanwhile
@@ -185,7 +188,7 @@ void ProjectState::createNewProject()
             self->autosave->projectSaved (self->makeProjectDocument(), true);
         self->syncEngine();
         self->sendChangeMessage();
-    });
+    }); });
 }
 
 void ProjectState::moveProjectTo (const juce::File& newProjectFile)
@@ -211,11 +214,12 @@ void ProjectState::openProjectWithChooser()
                                                    "*" + projectExtension, true);
     const auto flags = juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles;
     chooser->launchAsync (flags, [weak = juce::WeakReference<ProjectState> (this)] (const juce::FileChooser& fc)
+    { ClipStretcher::whenIdle ([weak, file = fc.getResult()]
     {
         if (auto* self = weak.get())
-            if (fc.getResult() != juce::File())
-                self->openFile (fc.getResult());
-    });
+            if (file != juce::File())
+                self->openFile (file);
+    }); });
 }
 
 void ProjectState::openRecentProject (const RecentProject& entry)

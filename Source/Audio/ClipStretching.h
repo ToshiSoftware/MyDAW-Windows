@@ -8,6 +8,8 @@
 
 #include "TimeStretch.h"
 
+#include <functional>
+
 namespace mydaw::ClipStretcher
 {
 struct Outcome
@@ -21,8 +23,13 @@ struct Outcome
 /** Makes the copies, with a progress window when it takes longer than a
     moment. Returns when all are made or it has given up. Windows and timers
     stay alive meanwhile, but the project must not change: external commands
-    are refused while isRunning(). */
+    are refused while isRunning(). A second call from within the first gives
+    up at once, as cancelled. */
 Outcome run (const std::vector<StretchJob>& jobs);
 
 bool isRunning();
+
+/** Does it now, or once no copies are being made: for what comes from outside
+    the windows meanwhile, such as the answer of a system file dialog. */
+void whenIdle (std::function<void()> action);
 } // namespace mydaw::ClipStretcher

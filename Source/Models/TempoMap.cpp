@@ -166,7 +166,8 @@ TempoMap::Bar TempoMap::barAtTick (juce::int64 tick) const
 
 TempoMap::Bar TempoMap::bar (juce::int64 number) const
 {
-    number = juce::jlimit<juce::int64> (0, maximumBar * 100, number);
+    // More bars than maximumTicks holds, so a loop over the bars always gets on.
+    number = juce::jlimit<juce::int64> (0, maximumBar * 100000, number);
     const auto i = indexOf (meterChanges, number, [] (const MeterChange& c) { return c.bar; });
     const auto meter = meterChanges[i].meter;
     return { number, meterTicks[i] + (number - meterChanges[i].bar) * MIDITiming::ticksPerBar (meter), meter };

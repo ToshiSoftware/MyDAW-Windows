@@ -20,6 +20,7 @@
 #include "RecentProjects.h"
 #include "SessionRecord.h"
 #include "SustainConversion.h"
+#include "../Audio/ClipStretching.h"
 
 #include <juce_gui_basics/juce_gui_basics.h>
 
@@ -541,6 +542,9 @@ public:
     void endClipEdit (bool syncEngine = true);
     /** The same, keeping the hard cuts between clips of one set: they are wanted. */
     void endClipEdit (bool syncEngine, const std::vector<std::set<juce::String>>& wantedSeams);
+    /** Edits taken back so far because their recordings could not be fitted to
+        the tempo, or the user cancelled that. What such an edit made is gone. */
+    int takenBackEditCount() const { return takenBackEdits; }
     bool canUndo() const;
     bool canRedo() const;
     void undo();
@@ -976,8 +980,11 @@ private:
         Its start stays where it is; its end and fades keep their place in the
         recording. When it fails, no clip is changed. */
     StretchResult refreshStretchedClips();
+    /** ClipStretcher::run, with what the views show made safe to draw meanwhile. */
+    ClipStretcher::Outcome makeStretchedFiles (const std::vector<StretchJob>& jobs);
     double recordingSampleRate (const juce::File& file);
     std::map<juce::String, double> recordingSampleRates;
+    int takenBackEdits = 0;
     /** Makes copies that are gone again (a deleted Stretched folder), as they were. */
     void restoreMissingStretchedFiles();
     /** Deletes stretched copies no project here plays: they are made again when needed. */

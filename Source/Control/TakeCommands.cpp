@@ -264,7 +264,7 @@ void registerTakeCommands (CommandRegistry& registry)
                         {
                             auto clips = arr();
                             for (const auto& id : clipIDs)
-                                append (clips, clipJSON (*state.clip (parentID, id), *state.track (parentID), state));
+                                append (clips, clipGroupJSON ({ { parentID, id } }, state));
                             set (json, "clips", clips);
                         }
                         return json;

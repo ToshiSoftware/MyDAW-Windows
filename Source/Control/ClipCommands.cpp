@@ -106,7 +106,15 @@ juce::var clipJSON (const ClipDocument& clip, const TrackDocument& t, ProjectSta
 
 juce::var clipGroupJSON (const std::vector<FolderGroup::ClipRef>& clips, ProjectState& state)
 {
-    auto json = [&] (const FolderGroup::ClipRef& ref) { return clipJSON (*state.clip (ref.trackID, ref.clipID), *state.track (ref.trackID), state); };
+    auto json = [&] (const FolderGroup::ClipRef& ref)
+    {
+        const auto* clip = state.clip (ref.trackID, ref.clipID);
+        if (clip == nullptr)   // made by an edit that was taken back
+            throw ControlError (ControlError::Reason::notFound, "The clip is gone.");
+        return clipJSON (*clip, *state.track (ref.trackID), state);
+    };
+    if (clips.empty())
+        throw ControlError (ControlError::Reason::notFound, "The clip is gone.");
     auto entry = json (clips.front());
     if (clips.size() > 1)
     {

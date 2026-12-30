@@ -10,6 +10,7 @@
 #include "../Platform/UnicodeText.h"
 #include "ClipEditing.h"
 #include "Localization.h"
+#include "PianoRollController.h"
 
 #include <juce_audio_formats/juce_audio_formats.h>
 
@@ -157,6 +158,15 @@ void ProjectState::noteRecordedTempos()
 
 // Keeping the copies right -----------------------------------------------------------------
 
+ClipStretcher::Outcome ProjectState::makeStretchedFiles (const std::vector<StretchJob>& jobs)
+{
+    // The windows are drawn while it waits, before clipsChanged: the piano
+    // roll must not look for notes that an edit or an undo has just removed.
+    if (! jobs.empty())
+        pianoRollController->validateSelection();
+    return ClipStretcher::run (jobs);
+}
+
 ProjectState::StretchResult ProjectState::refreshStretchedClips()
 {
     const auto map = doc.tempoMap;
@@ -252,7 +262,7 @@ ProjectState::StretchResult ProjectState::refreshStretchedClips()
             work.add (std::move (job));
         }
     }
-    if (const auto outcome = ClipStretcher::run (work.jobs); ! outcome.ok)
+    if (const auto outcome = makeStretchedFiles (work.jobs); ! outcome.ok)
         return { false, outcome.cancelled, false, outcome.error };
 
     bool changed = false;
@@ -333,7 +343,7 @@ void ProjectState::restoreMissingStretchedFiles()
                 work.add (std::move (job));
         }
     // What cannot be made stays missing, and is shown so.
-    if (const auto outcome = ClipStretcher::run (work.jobs); ! outcome.ok)
+    if (const auto outcome = makeStretchedFiles (work.jobs); ! outcome.ok)
         juce::Logger::writeToLog ("Could not make stretched recordings again: " + outcome.error);
 }
 

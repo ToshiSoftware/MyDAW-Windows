@@ -32,13 +32,32 @@ public:
             totalSeconds += job.duration;
         // Some cores are left for the rest of the computer.
         const auto count = std::min ((size_t) juce::jlimit (1, 6, juce::SystemStats::getNumCpus() - 2), jobs.size());
+        threads.reserve (count);
         active = count;
         for (size_t i = 0; i < count; ++i)
-            threads.emplace_back ([this] { work(); });
+        {
+            try
+            {
+                threads.emplace_back ([this] { work(); });
+            }
+            catch (const std::exception& e)
+            {
+                // Windows has no thread left: the ones that run do the work.
+                const std::lock_guard<std::mutex> guard (lock);
+                active -= count - i;
+                if (i == 0)
+                {
+                    failed = true;
+                    error = e.what();
+                }
+                break;
+            }
+        }
     }
 
     ~Work()
     {
+        *cancelled = true;   // when an exception ends the wait early
         for (auto& thread : threads)
             thread.join();
     }
@@ -88,7 +107,8 @@ private:
             const auto index = next++;
             if (index >= jobs.size())
                 break;
-            auto result = juce::Result::fail ("An unknown exception.");
+            // An exception that leaves a thread would end MyDAW.
+            auto result = juce::Result::ok();
             try
             {
                 result = renderStretched (jobs[index], [this] (double seconds)
@@ -100,6 +120,7 @@ private:
             }
             catch (...)
             {
+                result = juce::Result::fail (jobs[index].destinations.empty() ? juce::String() : jobs[index].destinations.front().getFullPathName());
             }
             const std::lock_guard<std::mutex> guard (lock);
             if (result.wasOk())
@@ -158,9 +179,13 @@ Outcome run (const std::vector<StretchJob>& jobs)
 {
     if (jobs.empty())
         return {};
-    jassert (! running);
-    running = true;
+    // Not from within the wait for another edit: that one goes on, and this
+    // edit is taken back as if cancelled.
+    if (running)
+        return { false, true, {} };
+    const juce::ScopedValueSetter<bool> isBusy (running, true, false);
     Outcome outcome;
+    try
     {
         Work work (jobs);
         if (! work.wait (500))
@@ -178,7 +203,18 @@ Outcome run (const std::vector<StretchJob>& jobs)
         else
             outcome = work.outcome();
     }
-    running = false;
+    catch (const std::exception& e)
+    {
+        outcome = { false, false, e.what() };
+    }
     return outcome;
+}
+
+void whenIdle (std::function<void()> action)
+{
+    if (running)
+        juce::Timer::callAfterDelay (50, [action = std::move (action)] { whenIdle (action); });
+    else
+        action();
 }
 } // namespace mydaw::ClipStretcher

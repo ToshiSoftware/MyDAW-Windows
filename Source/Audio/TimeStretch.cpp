@@ -31,6 +31,10 @@ bool moveIntoPlace (const juce::File& part, const juce::File& destination)
 {
     for (int attempt = 0; attempt < 20; ++attempt)
     {
+        // Made together with one that was missing: the name says it holds the
+        // same, and it may be playing, when Windows does not let it be replaced.
+        if (destination.existsAsFile())
+            return true;
         if (part.moveFileTo (destination))
             return true;
         juce::Thread::sleep (50);
@@ -65,6 +69,10 @@ juce::Result render (const StretchJob& job, Files& files, const std::function<bo
         channelCount += (int) reader->numChannels;
     const double length = job.warp.heardTime (job.duration);
     const auto outputFrames = std::max<juce::int64> (1, (juce::int64) std::ceil (length * rate));
+    // Rather than filling the disk first (0: the drive does not say).
+    const auto freeBytes = job.destinations.front().getParentDirectory().getBytesFreeOnVolume();
+    if (freeBytes > 0 && (double) outputFrames * channelCount * (double) sizeof (float) > (double) freeBytes)
+        return juce::Result::fail (job.destinations.front().getFullPathName());
     auto position = [&] (double frame) { return job.warp.recordingTime (frame / rate) * rate; };
     const auto unreadable = juce::Result::fail (job.originals.front().getFullPathName());
 
@@ -134,9 +142,12 @@ juce::Result render (const StretchJob& job, Files& files, const std::function<bo
 
 juce::Result renderStretched (const StretchJob& job, const std::function<bool (double)>& advance)
 {
+    if (job.originals.empty() || job.originals.size() != job.destinations.size())
+        return juce::Result::fail ("Nothing to stretch.");
     juce::Array<juce::File> parts;
     auto deleteParts = [&] { for (const auto& part : parts) part.deleteFile(); };
     auto result = juce::Result::ok();
+    try
     {
         Files files;
         juce::AudioFormatManager formats;
@@ -145,7 +156,8 @@ juce::Result renderStretched (const StretchJob& job, const std::function<bool (d
         {
             files.readers.emplace_back (formats.createReaderFor (original));
             const auto& reader = files.readers.back();
-            if (reader == nullptr || ! (reader->sampleRate > 0.0) || reader->numChannels < 1
+            // (The stretching has no block to work with at a rate of a few hertz.)
+            if (reader == nullptr || ! (reader->sampleRate >= 1000.0) || reader->numChannels < 1
                 || reader->sampleRate != files.readers.front()->sampleRate)
                 return juce::Result::fail (original.getFullPathName());
         }
@@ -170,15 +182,12 @@ juce::Result renderStretched (const StretchJob& job, const std::function<bool (d
                 break;
             }
         }
-        try
-        {
-            if (result.wasOk())
-                result = render (job, files, advance);
-        }
-        catch (const std::exception& e)
-        {
-            result = juce::Result::fail (e.what());
-        }
+        if (result.wasOk())
+            result = render (job, files, advance);
+    }
+    catch (const std::exception& e)
+    {
+        result = juce::Result::fail (e.what());
     }
     if (result.wasOk())
         for (int i = 0; i < parts.size() && result.wasOk(); ++i)
