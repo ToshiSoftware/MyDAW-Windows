@@ -84,7 +84,7 @@ std::optional<juce::int64> noteValue (const juce::String& text)
     if (! top || ! bottom || *top <= 0 || *bottom <= 0)
         return std::nullopt;
     const double ticks = (double) (MIDITiming::ticksPerBeat * 4) * *top / *bottom * factor;
-    return ticks >= 1 ? std::optional<juce::int64> ((juce::int64) std::round (ticks)) : std::nullopt;
+    return ticks >= 1 && ticks < (double) MIDITiming::maximumTicks ? std::optional<juce::int64> ((juce::int64) std::round (ticks)) : std::nullopt;
 }
 
 /** A length in ticks. */
@@ -158,9 +158,10 @@ int pitchOf (const juce::var& value, const juce::String& field)
             const auto rest = text.substring (position);
             if (rest.isNotEmpty() && rest.containsOnly ("-0123456789"))
             {
-                const int pitch = (rest.getIntValue() + 2) * 12 + semitone;
-                if (pitch >= 0 && pitch <= 127)
-                    return pitch;
+                const auto octave = rest.getLargeIntValue();
+                const auto pitch = (juce::jlimit<juce::int64> (-10, 20, octave) + 2) * 12 + semitone;
+                if (octave >= -10 && octave <= 20 && pitch >= 0 && pitch <= 127)
+                    return (int) pitch;
             }
         }
     }
@@ -780,7 +781,14 @@ void registerMIDICommands (CommandRegistry& registry)
                             meters.resize (std::min<size_t> (1, meters.size()));
                         }
                         if (! tempos.empty() || ! meters.empty())
+                        {
+                            const int takenBack = state.takenBackEditCount();
                             state.adoptTempoMap (tempos.empty() ? nullptr : &tempos, meters);
+                            // Not the clip alone, at another tempo than asked for
+                            // (CommandRegistry::run says why).
+                            if (state.takenBackEditCount() != takenBack)
+                                throw ControlError (ControlError::Reason::internalError, "The tempo change was taken back.");
+                        }
                         std::optional<juce::int64> first, last;
                         for (const auto& part : parts)
                         {

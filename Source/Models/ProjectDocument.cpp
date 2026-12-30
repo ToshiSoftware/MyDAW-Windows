@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <set>
 
 namespace mydaw
 {
@@ -261,7 +262,9 @@ std::optional<ClipTempo> readClipTempo (const juce::var& v)
         c.duration = r.requireDouble (*rendered, "duration");
         c.tempos = readTempos (r, *rendered);
         c.offset = r.requireDouble (*rendered, "offset");
-        if (c.tempos.empty() || c.together.empty() || ! std::isfinite (c.offset) || ! (c.duration > 0.0 && c.duration < 1e7))
+        const std::set<juce::String> different (c.together.begin(), c.together.end());
+        if (c.tempos.empty() || different.count (c.original) == 0 || different.size() != c.together.size()
+            || ! (std::abs (c.offset) < (double) MIDITiming::maximumTicks) || ! (c.duration > 0.0 && c.duration < 1e7))
             return std::nullopt;
         t.rendered = std::move (c);
     }

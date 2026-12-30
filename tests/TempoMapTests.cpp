@@ -84,6 +84,30 @@ void document()
     const auto read = ProjectDocument::fromJSON (doc.toJSON(), errors);
     check (read.has_value() && read->tempoMap == doc.tempoMap, "the tempo map is read again");
     check ((int) juce::JSON::parse (doc.toJSON())["version"] == 9, "and makes it version 9");
+
+    // A stretched copy whose note makes no sense is left out, as on the Mac.
+    TrackDocument track;
+    track.id = juce::Uuid().toDashedString().toUpperCase();
+    auto copyIsRead = [&] (std::vector<juce::String> together, double offset)
+    {
+        ClipDocument clip;
+        clip.id = juce::Uuid().toDashedString().toUpperCase();
+        clip.filePath = "Recordings/Stretched/A_0123456789.wav";
+        clip.duration = clip.originalDuration = 2.0;
+        clip.tempo = ClipTempo();
+        clip.tempo->tempos = { { 0, 120.0 } };
+        clip.tempo->rendered = ClipTempo::Rendered { "Recordings/A.wav", std::move (together), 2.0, { { 0, 100.0 } }, offset };
+        track.clips = { clip };
+        auto withClip = doc;
+        withClip.tracks = { track };
+        const auto again = ProjectDocument::fromJSON (withClip.toJSON(), errors);
+        return again.has_value() && again->tracks.size() == 1 && again->tracks[0].clips.size() == 1 && again->tracks[0].clips[0].tempo.has_value();
+    };
+    const juce::String a = "Recordings/A.wav", b = "Recordings/B.wav";
+    check (copyIsRead ({ a }, 0.0) && copyIsRead ({ a, b }, 960.0), "a clip with a stretched copy");
+    check (! copyIsRead ({ b, "Recordings/C.wav" }, 0.0), "a copy made without its recording");
+    check (! copyIsRead ({ a, a }, 0.0), "a recording named twice");
+    check (! copyIsRead ({ a }, 1.0e15), "a place no song has");
 }
 
 void midiFile()
@@ -114,6 +138,14 @@ void midiFile()
     for (const auto& note : file->tracks[0].notes)
         worst = std::max (worst, std::abs (readMap.seconds (note.startTick) - map.seconds (note.startTick)));
     check (file->tracks[0].notes.size() == 5 && worst < 0.0005, "notes stay in time, off by " + juce::String (worst * 1000.0, 3) + " ms");
+
+    // A gradual change over a length no song has must not fill the memory.
+    clip.notes.clear();
+    clip.lengthTicks = (juce::int64) 1 << 40;
+    StandardMIDIFile::OutputTrack endless;
+    endless.add (clip, 0);
+    const TempoMap slow ({ { 0, 100.0, true }, { (juce::int64) 1 << 40, 60.0 } }, {});
+    check (StandardMIDIFile::write (endless, 1, slow).getSize() < 2000000, "an endless gradual change stays small");
 }
 
 void warp()
@@ -200,6 +232,8 @@ void stretching()
            && ! copy.getFile().exists(), "a recording that is gone");
     check (renderStretched ({ { original.getFile() }, { copy.getFile() }, job.warp, 1.0e12 }, go).failed()
            && ! copy.getFile().exists(), "more than the disk holds");
+    const auto tooLong = renderStretched ({ { original.getFile() }, { copy.getFile() }, job.warp, 30000.0 }, go);
+    check (tooLong.failed() && tooLong.getErrorMessage().contains ("4 GB") && ! copy.getFile().exists(), "more than a WAV file holds: " + tooLong.getErrorMessage());
     // From one end of the tempos to the other, 20 times slower and faster,
     // also with less in the file than the project says.
     for (const auto& [from, to] : { std::pair (400.0, 20.0), std::pair (20.0, 400.0) })

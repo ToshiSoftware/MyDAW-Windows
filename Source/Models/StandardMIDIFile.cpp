@@ -432,9 +432,11 @@ std::vector<StandardMIDIFile::OutputTrack::Message> conductorEvents (const Tempo
             events.push_back ({ start - origin, -1, tempoEvent (tempos[i].bpm) });
             continue;
         }
+        // Over a length no song has, longer steps keep the file small.
+        const auto step = std::max (rampStep, (std::min (next, end) - start) / 100000);
         for (auto tick = start; tick < std::min (next, end);)
         {
-            const auto stepEnd = std::min (next, tick + rampStep);
+            const auto stepEnd = std::min (next, tick + step);
             // The step's average, so every step ends when it does in MyDAW.
             const double seconds = map.seconds (stepEnd) - map.seconds (tick);
             events.push_back ({ tick - origin, -1, tempoEvent ((double) (stepEnd - tick) / (double) MIDITiming::ticksPerBeat * 60.0 / seconds) });

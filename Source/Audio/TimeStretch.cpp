@@ -42,6 +42,19 @@ bool moveIntoPlace (const juce::File& part, const juce::File& destination)
     return false;
 }
 
+/** Whether the finished file holds that many frames: the header says so, and
+    the samples are there. */
+bool hasLength (const juce::File& file, juce::int64 frames)
+{
+    juce::WavAudioFormat wav;
+    auto stream = file.createInputStream();
+    if (stream == nullptr)
+        return false;
+    const std::unique_ptr<juce::AudioFormatReader> reader (wav.createReaderFor (stream.release(), true));
+    return reader != nullptr && reader->lengthInSamples == frames
+        && file.getSize() >= frames * reader->numChannels * (juce::int64) sizeof (float);
+}
+
 struct Files
 {
     std::vector<std::unique_ptr<juce::AudioFormatReader>> readers;
@@ -61,14 +74,24 @@ bool readAll (Files& files, juce::int64 start, int frames, std::vector<float*>& 
     return true;
 }
 
+/** Length of the copies. */
+juce::int64 frameCount (const StretchJob& job, double rate)
+{
+    const double frames = std::ceil (job.warp.heardTime (job.duration) * rate);
+    return (juce::int64) juce::jlimit (1.0, 1.0e15, std::isfinite (frames) ? frames : 1.0e15);
+}
+
 juce::Result render (const StretchJob& job, Files& files, const std::function<bool (double)>& advance)
 {
     const double rate = files.readers.front()->sampleRate;
     int channelCount = 0;
     for (const auto& reader : files.readers)
         channelCount += (int) reader->numChannels;
-    const double length = job.warp.heardTime (job.duration);
-    const auto outputFrames = std::max<juce::int64> (1, (juce::int64) std::ceil (length * rate));
+    const auto outputFrames = frameCount (job, rate);
+    // A WAV file holds 4 GB (as on the Mac: a longer one is not read everywhere).
+    for (const auto& reader : files.readers)
+        if ((double) outputFrames * reader->numChannels * (double) sizeof (float) >= 4294967295.0 - 65536.0)
+            return juce::Result::fail ("A recording is too long for one audio file (4 GB) at this tempo.");
     // Rather than filling the disk first (0: the drive does not say).
     const auto freeBytes = job.destinations.front().getParentDirectory().getBytesFreeOnVolume();
     if (freeBytes > 0 && (double) outputFrames * channelCount * (double) sizeof (float) > (double) freeBytes)
@@ -145,6 +168,7 @@ juce::Result renderStretched (const StretchJob& job, const std::function<bool (d
     if (job.originals.empty() || job.originals.size() != job.destinations.size())
         return juce::Result::fail ("Nothing to stretch.");
     juce::Array<juce::File> parts;
+    juce::int64 expectedFrames = 0;
     auto deleteParts = [&] { for (const auto& part : parts) part.deleteFile(); };
     auto result = juce::Result::ok();
     try
@@ -183,12 +207,20 @@ juce::Result renderStretched (const StretchJob& job, const std::function<bool (d
             }
         }
         if (result.wasOk())
+        {
+            expectedFrames = frameCount (job, files.readers.front()->sampleRate);
             result = render (job, files, advance);
+        }
     }
     catch (const std::exception& e)
     {
         result = juce::Result::fail (e.what());
     }
+    // What a full disk refused at closing shows only in the length.
+    if (result.wasOk())
+        for (const auto& part : parts)
+            if (! hasLength (part, expectedFrames))
+                result = juce::Result::fail (part.getFullPathName());
     if (result.wasOk())
         for (int i = 0; i < parts.size() && result.wasOk(); ++i)
             if (! moveIntoPlace (parts[i], job.destinations[(size_t) i]))

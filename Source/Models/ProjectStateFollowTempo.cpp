@@ -264,6 +264,11 @@ ProjectState::StretchResult ProjectState::refreshStretchedClips()
     }
     if (const auto outcome = makeStretchedFiles (work.jobs); ! outcome.ok)
         return { false, outcome.cancelled, false, outcome.error };
+    // Nothing should change the clips during the wait; if something did, the
+    // whole edit is taken back rather than half of it kept.
+    if (! work.jobs.empty()
+        && std::any_of (plans.begin(), plans.end(), [this] (const StretchPlan& p) { return clip (p.ref.trackID, p.ref.clipID) == nullptr; }))
+        return { false, true, false, {} };
 
     bool changed = false;
     for (const auto& change : changes)

@@ -128,7 +128,7 @@ private:
             else if (! *cancelled && ! stopped)
             {
                 failed = true;
-                error = result.getErrorMessage();
+                error = tr (result.getErrorMessage());   // a file name stays as it is
                 stopped = true;
             }
         }
