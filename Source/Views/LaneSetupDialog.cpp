@@ -84,6 +84,7 @@ LaneSetupDialog::LaneSetupDialog (PianoRollController& c) : controller (c)
         refresh();
     };
     closeButton.setButtonText (tr ("Close"));
+    closeButton.addShortcut (juce::KeyPress (juce::KeyPress::returnKey));
     closeButton.onClick = [this]
     {
         if (auto* window = findParentComponentOfClass<juce::DialogWindow>())

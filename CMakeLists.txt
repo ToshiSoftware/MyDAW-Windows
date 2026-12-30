@@ -314,6 +314,8 @@ target_sources(MyDAW PRIVATE
     Source/Views/MIDIInputIndicator.h
     Source/Views/MIDIMonitorWindow.cpp
     Source/Views/MIDIMonitorWindow.h
+    Source/Views/MyDAWLookAndFeel.cpp
+    Source/Views/MyDAWLookAndFeel.h
     Source/Views/LaneSetupDialog.cpp
     Source/Views/LaneSetupDialog.h
     Source/Views/ColourPalette.cpp

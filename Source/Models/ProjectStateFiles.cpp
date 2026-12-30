@@ -90,6 +90,7 @@ public:
         {
             box->setToggleState (true, juce::dontSendNotification);
             box->setSize (420, 24);
+            box->setMouseClickGrabsKeyboardFocus (false);   // Return stays with Optimize
             addCustomComponent (box);
         }
         note.setText (tr ("Nothing is converted up. Files at or below the current project settings keep their original values."),
@@ -131,6 +132,8 @@ public:
         addProgressBarComponent (fraction);
         addButton (tr ("Cancel"), 0, juce::KeyPress (juce::KeyPress::escapeKey));
         update();
+        getButton (0)->setWantsKeyboardFocus (false);   // a Return meant for the question before must not cancel
+        setWantsKeyboardFocus (true);
         startTimerHz (10);
     }
 

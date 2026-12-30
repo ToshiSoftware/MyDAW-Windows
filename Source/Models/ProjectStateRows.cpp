@@ -559,6 +559,7 @@ void ProjectState::confirmDeletion (const juce::String& name, const juce::String
     window->addButton (tr ("Delete"), 1);
     // Return and Escape both cancel, so a stray key press never deletes.
     window->addButton (tr ("Cancel"), 0, juce::KeyPress (juce::KeyPress::returnKey), juce::KeyPress (juce::KeyPress::escapeKey));
+    window->getButton (0)->setExplicitFocusOrder (2);   // the focus on Cancel: Return presses the button that has it
     window->enterModalState (true, juce::ModalCallbackFunction::create ([onDelete] (int result)
     {
         if (result == 1 && onDelete)

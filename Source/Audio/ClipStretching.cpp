@@ -126,6 +126,8 @@ public:
     {
         addProgressBarComponent (fraction);
         addButton (tr ("Cancel"), 0, juce::KeyPress (juce::KeyPress::escapeKey));
+        getButton (0)->setWantsKeyboardFocus (false);   // a Return meant for the dialog before must not cancel
+        setWantsKeyboardFocus (true);
         startTimerHz (20);
     }
 

@@ -91,8 +91,6 @@ public:
                        choice == suggested ? juce::KeyPress (juce::KeyPress::returnKey) : juce::KeyPress(),
                        choice == Choice::dontOpen ? juce::KeyPress (juce::KeyPress::escapeKey) : juce::KeyPress());
         }
-        if (auto* button = getButton (0))
-            button->setColour (juce::TextButton::buttonColourId, juce::Colour (0xff0a6cd6));
     }
 
     /** MyDAW can be closed without an answer; the report then comes again.

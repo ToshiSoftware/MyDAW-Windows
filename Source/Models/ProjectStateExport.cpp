@@ -232,7 +232,7 @@ void ProjectState::exportMasterMix (double start, double end)
     {
         auto* window = new juce::AlertWindow (trFormat ("%@ already exists. Do you want to replace it?", { fileName }), {},
                                               juce::MessageBoxIconType::WarningIcon);
-        window->addButton (tr ("Replace"), 1);
+        window->addButton (tr ("Replace"), 1, juce::KeyPress (juce::KeyPress::returnKey));
         window->addButton (tr ("Cancel"), 0, juce::KeyPress (juce::KeyPress::escapeKey));
         window->enterModalState (true, juce::ModalCallbackFunction::create (
             [weak = juce::WeakReference<ProjectState> (this), start, end, destination] (int result)

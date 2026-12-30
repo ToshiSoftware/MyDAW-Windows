@@ -31,6 +31,7 @@ void askToContinue (const juce::String& message, const juce::String& detail, con
     auto* window = new juce::AlertWindow (message, detail, juce::MessageBoxIconType::WarningIcon);
     window->addButton (button, 1);
     window->addButton (tr ("Cancel"), 0, juce::KeyPress (juce::KeyPress::returnKey), juce::KeyPress (juce::KeyPress::escapeKey));
+    window->getButton (0)->setExplicitFocusOrder (2);   // the focus on Cancel: Return presses the button that has it
     window->enterModalState (true, juce::ModalCallbackFunction::create ([onContinue] (int result)
     {
         if (result == 1 && onContinue)

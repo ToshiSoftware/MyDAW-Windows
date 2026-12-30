@@ -16,6 +16,7 @@
 #include "Audio/ClipStretching.h"
 #include "Audio/PluginCatalog.h"
 #include "Audio/TrackRenderer.h"
+#include "Views/MyDAWLookAndFeel.h"
 #include "Views/StartupSplash.h"
 #include "Views/WaveformCache.h"
 #include "Models/AppSettings.h"
@@ -82,6 +83,7 @@ public:
         settings = std::make_unique<mydaw::AppSettings>();
         mydaw::Localization::initialise();
 
+        lookAndFeel = std::make_unique<mydaw::MyDAWLookAndFeel>();
         // A font with Japanese glyphs that is on every Windows 10 / 11.
         juce::LookAndFeel::getDefaultLookAndFeel().setDefaultSansSerifTypefaceName ("Yu Gothic UI");
         // Grey scroll bars, as in the track list (JUCE's own colour is cyan).
@@ -202,6 +204,7 @@ public:
     }
 
 private:
+    std::unique_ptr<mydaw::MyDAWLookAndFeel> lookAndFeel;   // outlives every window
     std::unique_ptr<mydaw::AppSettings> settings;
     std::unique_ptr<mydaw::AudioDeviceService> audio;
     std::unique_ptr<mydaw::RecentProjects> recentProjects;

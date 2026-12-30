@@ -12,6 +12,7 @@ Download: [Releases](https://github.com/ToshiSoftware/MyDAW-Windows/releases) (`
 - The chord track is now **shown or hidden** instead of deleted. Hiding it keeps its chords.
 - MIDI files are read and written with their tempo and time signature changes.
 - Copying a range of a take to the track now **places the take's clips as they are** instead of making one clip of them. The copy stays the same as the take when the tempo changes. Only clips are copied, not the silence around or between them.
+- In dialogs, the button that the Enter key presses is now **shown in blue**. When you are asked whether to delete a track or the like, Enter now cancels instead of deleting.
 
 ## Changes in 5.6 (Latest)
 
