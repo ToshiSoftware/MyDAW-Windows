@@ -20,8 +20,9 @@ namespace mydaw
 {
 namespace ClipEdit
 {
-    /** Shortest clip; edits and pieces never go below it. */
-    constexpr double minimumDuration = 0.02;
+    /** Shortest clip and shortest selected range: a few samples, so what is
+        selected at the highest zoom can be cut out as it is. */
+    constexpr double minimumDuration = 0.0001;
     /** AudioClip.silenceGainDB: a gain at or below it becomes -inf (silence). */
     constexpr double silenceGainDB = -72.0;
 

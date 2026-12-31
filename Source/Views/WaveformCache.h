@@ -13,6 +13,8 @@
 
 #pragma once
 
+#include "../Models/WaveformSampleWindows.h"
+
 #include <juce_audio_formats/juce_audio_formats.h>
 #include <juce_events/juce_events.h>
 
@@ -49,23 +51,6 @@ public:
     static std::shared_ptr<const WaveformPeaks> compute (const juce::File& file);
 };
 
-/** Raw samples of a part of a file (frames [startFrame, endFrame)). */
-struct WaveformSampleWindow
-{
-    juce::int64 startFrame = 0;
-    std::vector<std::vector<float>> channels;
-    /** The channel average (a mono track's lane). */
-    std::vector<float> combined;
-    /** The file has no more samples than these. */
-    bool reachesFileEnd = false;
-
-    juce::int64 endFrame() const { return startFrame + (juce::int64) combined.size(); }
-    const std::vector<float>& samples (int channel) const
-    {
-        return channel >= 0 && channel < (int) channels.size() ? channels[(size_t) channel] : combined;
-    }
-};
-
 class WaveformCache : public juce::ChangeBroadcaster
 {
 public:
@@ -79,8 +64,8 @@ public:
         waveform drawn whole never reads a whole file. */
     static constexpr juce::int64 maximumSampleRequest = 4 * 48000;
 
-    /** The raw samples read for the file so far (nullptr when none; they may
-        not cover the range). When they do not cover frames [start, end), that
+    /** The raw samples of the range read so far (nullptr when none; they may
+        not cover all of it). When they do not cover frames [start, end), that
         range is read in the background with a margin of its own length on
         each side, unless it is already on its way; a change message follows.
         Cheap to call on every paint (WaveformCache.swift's requestSamples). */
@@ -105,10 +90,10 @@ private:
 
     struct SampleEntry
     {
-        std::shared_ptr<const WaveformSampleWindow> window;
-        /** The range being read; on failure it stays, so it is not retried on every paint. */
-        juce::int64 pendingStart = 0, pendingEnd = 0;
-        bool pending = false;
+        WaveformSampleWindows windows;
+        /** The ranges being read; on failure one stays, so it is not retried on every paint. */
+        std::vector<juce::Range<juce::int64>> pending;
+        /** Counts up when the file is new or changed. */
         int generation = 0;
     };
     std::map<juce::String, SampleEntry> sampleEntries;   // message thread, by full path

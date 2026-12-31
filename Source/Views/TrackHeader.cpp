@@ -15,7 +15,7 @@ using namespace Theme;
 namespace
 {
 constexpr int colourBarWidth = 6;
-constexpr int buttonSize = 22, buttonRowHeight = 20;
+constexpr int buttonSize = 22, rowHeight = 20;
 
 bool blinkLit() { return (juce::Time::currentTimeMillis() / 500) % 2 == 0; }
 
@@ -398,73 +398,65 @@ void TrackHeader::resized()
     auto* t = track();
     if (t == nullptr)
         return;
-    auto area = getLocalBounds().withTrimmedLeft (colourBarWidth).reduced (8, 6);
-
-    auto nameRow = area.removeFromTop (16);
-    deleteButton.setBounds (nameRow.removeFromRight (12).withSizeKeepingCentre (12, 16));
-    nameRow.removeFromRight (6);
-    const int modeWidth = t->kind == "audio"
-        ? juce::roundToInt (juce::GlyphArrangement::getStringWidth (font (10.0f, true), t->channelMode == "Mono" ? tr ("Mono") : tr ("Stereo"))) + 8
-        : 0;
-    modeButton.setVisible (t->kind == "audio");
-    modeButton.setBounds (nameRow.removeFromRight (modeWidth).withSizeKeepingCentre (modeWidth, 16));
-    // Take mode, before Mono / Stereo (an instrument track has no takes).
+    auto area = getLocalBounds().withTrimmedLeft (colourBarWidth).reduced (8, 0).withTrimmedTop (3);
     const bool audio = t->kind == "audio", takes = audio && projectState.hasTakes (id);
-    takesShownButton.setVisible (takes);
-    takeModeButton.setVisible (audio);
-    addTakeButton.setVisible (takes);
-    if (audio)
+
+    // Top row: name, R / M / S / I and delete. All of it shows at the smallest row height.
+    auto nameRow = area.removeFromTop (rowHeight);
+    deleteButton.setBounds (nameRow.removeFromRight (12).withSizeKeepingCentre (12, 16));
+    nameRow.removeFromRight (7);
+    for (auto* b : { &monitorButton, &soloButton, &muteButton, &armButton })
     {
-        nameRow.removeFromRight (6);
-        if (takes)
-        {
-            addTakeButton.setBounds (nameRow.removeFromRight (16).withSizeKeepingCentre (16, 16));
-            nameRow.removeFromRight (3);
-        }
-        const int takeWidth = juce::roundToInt (juce::GlyphArrangement::getStringWidth (font (10.0f, true), "TAKE")) + 8;
-        takeModeButton.setBounds (nameRow.removeFromRight (takeWidth).withSizeKeepingCentre (takeWidth, 16));
-        if (takes)
-        {
-            nameRow.removeFromRight (3);
-            takesShownButton.setBounds (nameRow.removeFromRight (16).withSizeKeepingCentre (16, 16));
-        }
+        b->setBounds (nameRow.removeFromRight (buttonSize));
+        nameRow.removeFromRight (5);
     }
-    nameRow.removeFromRight (6);
+    // An instrument track has no I; its place keeps R / M / S in line with the audio tracks'.
+    monitorButton.setVisible (audio);
     groupMarkBounds = {};
     if (projectState.groupFolderOf (id) != nullptr)
     {
-        groupMarkBounds = nameRow.removeFromLeft (GroupMark::size);
+        groupMarkBounds = nameRow.removeFromLeft (GroupMark::size).withSizeKeepingCentre (GroupMark::size, 16);
         nameRow.removeFromLeft (GroupMark::gap);
     }
-    nameBounds = nameRow;
-    nameEditor.setBounds (nameRow.translated (-4, 0).withWidth (nameRow.getWidth() + 4));
+    nameBounds = nameRow.withSizeKeepingCentre (nameRow.getWidth(), 16);
+    nameEditor.setBounds (nameBounds.translated (-4, 0).withWidth (nameBounds.getWidth() + 4));
 
+    // Second row: takes, Mono / Stereo, automation and input.
     const bool controls = showsControls();
-    for (auto* b : { &armButton, &muteButton, &soloButton, &monitorButton, &automationButton, &inputButton })
-        b->setVisible (controls);
-    monitorButton.setVisible (controls && t->kind == "audio");
-    instrumentMenuButton.setVisible (controls && t->kind == "instrument");
+    takesShownButton.setVisible (controls && takes);
+    takeModeButton.setVisible (controls && audio);
+    addTakeButton.setVisible (controls && takes);
+    modeButton.setVisible (controls && audio);
+    automationButton.setVisible (controls);
+    inputButton.setVisible (controls);
+    instrumentMenuButton.setVisible (controls && ! audio);
     if (! controls)
     {
         meterBounds = readoutBounds = {};
         return;
     }
     area.removeFromTop (5);
-    auto buttons = area.removeFromTop (22);
-    auto place = [&] (juce::Component& c)
+    auto buttons = area.removeFromTop (rowHeight);
+    auto place = [&] (juce::Component& c, int width, int height, int gap)
     {
-        c.setBounds (buttons.removeFromLeft (buttonSize).withSizeKeepingCentre (buttonSize, buttonRowHeight));
-        buttons.removeFromLeft (5);
+        c.setBounds (buttons.removeFromLeft (width).withSizeKeepingCentre (width, height));
+        buttons.removeFromLeft (gap);
     };
-    place (armButton);
-    place (muteButton);
-    place (soloButton);
-    if (t->kind == "audio")
-        place (monitorButton);
-    place (automationButton);
-    readoutBounds = buttons.removeFromLeft (54).withSizeKeepingCentre (54, buttonRowHeight);
-    buttons.removeFromLeft (5);
-    if (t->kind == "instrument")
+    auto labelWidth = [] (const juce::String& text) { return juce::roundToInt (juce::GlyphArrangement::getStringWidth (font (10.0f, true), text)) + 8; };
+    // An instrument track is stereo and has no takes.
+    if (audio)
+    {
+        if (takes)
+            place (takesShownButton, 16, 16, 2);
+        place (takeModeButton, labelWidth ("TAKE"), 16, takes ? 2 : 4);
+        if (takes)
+            place (addTakeButton, 16, 16, 4);
+        place (modeButton, labelWidth (t->channelMode == "Mono" ? tr ("Mono") : tr ("Stereo")), 16, 4);
+    }
+    place (automationButton, buttonSize, rowHeight, 4);
+    readoutBounds = buttons.removeFromLeft (46);
+    buttons.removeFromLeft (4);
+    if (! audio)
     {
         instrumentMenuButton.setBounds (buttons.removeFromRight (16).withSizeKeepingCentre (16, 18));
         buttons.removeFromRight (2);

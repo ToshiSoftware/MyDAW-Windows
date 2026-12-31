@@ -1200,7 +1200,7 @@ private:
         meterButton.setBounds (stereoOutArea.reduced (3, 0).removeFromRight (24).withSizeKeepingCentre (24, 18));
         stereoOutArea.setRight (meterButton.getX());
         r.removeFromTop (4);
-        auto row = r.removeFromTop (20).withSizeKeepingCentre (22 + 2 + 54, 20);
+        auto row = r.removeFromTop (20).withSizeKeepingCentre (22 + 2 + 46, 20);
         automationButton.setBounds (row.removeFromLeft (22).withSizeKeepingCentre (22, 18));
         row.removeFromLeft (2);
         readoutArea = row;

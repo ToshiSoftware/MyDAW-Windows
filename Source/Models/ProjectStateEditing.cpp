@@ -475,7 +475,8 @@ void ProjectState::updateTimeSelection (double time, double contentY)
     if (anchorIndex < 0 || anchorIndex >= (int) lanes.size() || *index >= (int) lanes.size())
         return;
     std::vector<juce::String> selected;
-    if (end - start >= 0.01)
+    // Shown from the first movement, however short; endTimeSelection() drops one too short to edit.
+    if (end > start)
     {
         // A range stays within one take (number), and one over tracks leaves
         // out the takes between them.
@@ -522,7 +523,14 @@ void ProjectState::updateTimeSelection (double time, double contentY)
 
 void ProjectState::endTimeSelection()
 {
+    const bool wasSelecting = timeAnchor.has_value();
     timeAnchor.reset();
+    if (wasSelecting && timeRange.has_value() && timeRange->end - timeRange->start < ClipEdit::minimumDuration)
+    {
+        timeRange.reset();
+        automationSelection.clear();
+        sendChangeMessage();
+    }
 }
 
 void ProjectState::editTimeSelection (const std::function<void (std::vector<ClipDocument>&, const TimeSelection&)>& edit)
@@ -565,7 +573,7 @@ void ProjectState::splitAtTimeSelection()
         for (const auto& c : t.clips)
         {
             all.insert (c.id);
-            if (before.count (c.id) == 0 && c.startTime >= selection.start - 1e-3 && c.startTime + c.duration <= selection.end + 1e-3)
+            if (before.count (c.id) == 0 && c.startTime >= selection.start - 1e-6 && c.startTime + c.duration <= selection.end + 1e-6)
                 made.insert (c.id);
         }
         // The pieces cut out go on top of their track. Nothing moves, so nothing is faded.
@@ -923,7 +931,7 @@ std::vector<std::pair<juce::String, juce::String>> ProjectState::splittableMenuT
     {
         const auto* c = const_cast<ProjectState*> (this)->clip (target.first, target.second);
         const double offset = time - c->startTime;
-        if (offset > ClipEdit::minimumDuration && offset < c->duration - ClipEdit::minimumDuration)
+        if (offset >= ClipEdit::minimumDuration && offset <= c->duration - ClipEdit::minimumDuration)
             result.push_back (target);
     }
     return result;

@@ -258,6 +258,50 @@ void coveredFades()
     check (! covered ({ low, make ("U", 2.27, 0.4), make ("V", 2.24, 0.02) }, false), "a gap between two");
     const auto ranges = ClipLayering::coveredRanges (ClipLayering::spans ({ low, make ("U", 2.2, 0.4) }), "L");
     check (ranges.size() == 1 && near (ranges[0].first, 0.2) && ranges[0].second >= 0.3 - 1e-6, "covered part, from the clip's start");
+
+    // The fade can be edited while part of it shows beside the upper clip.
+    auto locked = [&] (const Clips& clips, bool atStart, double length) { return ClipLayering::isFadeLocked (ClipLayering::spans (clips), "L", atStart, length); };
+    auto handle = [&] (const Clips& clips, bool atStart) { return ClipLayering::curveHandleProgress (ClipLayering::spans (clips), "L", atStart, 0.05); };
+    check (! locked ({ low, make ("U", 2.27, 0.4) }, false, 0.05) && locked ({ low, make ("U", 2.2, 0.4) }, false, 0.05), "locked only when wholly covered");
+    check (! locked ({ low, make ("U", 1.8, 0.22) }, true, 0.05) && locked ({ low, make ("U", 1.8, 0.25) }, true, 0.05), "at the start too");
+    check (locked ({ low, make ("U", 2.27, 0.4) }, false, 0.0) && ! locked ({ low }, false, 0.0), "no fade: locked under a clip only");
+    check (near (handle ({ low }, true), 0.5) && near (handle ({ low, make ("U", 1.8, 0.22) }, true), 0.5), "handle halfway where that shows");
+    check (near (handle ({ low, make ("U", 1.8, 0.23) }, true), 0.8), "handle in the part that shows, at the start");
+    check (near (handle ({ low, make ("U", 2.26, 0.4) }, false), 0.9), "handle in the part that shows, at the end");
+    check (near (handle ({ low, make ("U", 2.02, 0.02) }, true), 0.2), "handle in the longer of two parts");
+}
+
+/** Short ranges cut out of a clip, near its ends too: no sound may be lost. */
+void shortCuts()
+{
+    const double shortest = ClipEdit::minimumDuration;
+    for (const double length : { 0.0001, 0.0002, 0.0005, 0.001, 0.005, 0.01, 0.015, 0.02, 0.1 })
+        for (const double start : { 1.0, 1.00005, 1.0001, 1.01, 2.0, 4.99, 4.9999 })
+        {
+            const auto original = make ("a", 1.0, 4.0);
+            Clips clips { original };
+            ClipEdit::splitAudio (clips, { start, start + length });
+            std::sort (clips.begin(), clips.end(), [] (const auto& a, const auto& b) { return a.startTime < b.startTime; });
+            const auto what = " (" + juce::String (length, 4) + " s at " + juce::String (start, 5) + ")";
+            double time = original.startTime, source = original.sourceStartTime;
+            bool joined = true, longEnough = true;
+            for (const auto& c : clips)
+            {
+                joined = joined && std::abs (c.startTime - time) < 1e-9 && std::abs (c.sourceStartTime - source) < 1e-9;
+                longEnough = longEnough && c.duration >= shortest - 1e-9;
+                time += c.duration;
+                source += c.duration;
+            }
+            check (joined && longEnough && std::abs (time - 5.0) < 1e-9, "nothing lost" + what);
+            if (start >= 1.0 + shortest && start + length <= 5.0 - shortest)
+                check (clips.size() == 3 && std::abs (clips[1].startTime - start) < 1e-9 && std::abs (clips[1].duration - length) < 1e-6, "the range cut out" + what);
+        }
+
+    Clips clips { make ("a", 1.0, 4.0) };
+    check (! ClipEdit::splitClip (clips, "a", 1.00005).has_value() && ClipEdit::splitClip (clips, "a", 1.0002).has_value() && clips.size() == 2, "split near the start");
+    clips = { make ("a", 1.0, 4.0) };
+    ClipEdit::splitAudio (clips, { 2.0, 2.00005 });
+    check (clips.size() == 2, "too short a range is not cut out");
 }
 } // namespace
 
@@ -270,6 +314,7 @@ int runAutomaticFadeTests()
     existingFades();
     settings();
     coveredFades();
+    shortCuts();
     std::cout << "  automatic fades: " << (failures == 0 ? "OK" : juce::String (failures) + " failure(s)") << std::endl;
     return failures;
 }

@@ -170,8 +170,8 @@ std::shared_ptr<const WaveformPeaks> WaveformCache::peaks (const juce::File& fil
     entry.loading = true;
     // A new or changed file: samples read before are not its own.
     auto& sampleEntry = sampleEntries[file.getFullPathName()];
-    sampleEntry.window = nullptr;
-    sampleEntry.pending = false;
+    sampleEntry.windows.clear();
+    sampleEntry.pending.clear();
     ++sampleEntry.generation;
 
     pool.addJob ([this, file, key]
@@ -200,44 +200,40 @@ std::shared_ptr<const WaveformSampleWindow> WaveformCache::samples (const juce::
 {
     auto& entry = sampleEntries[file.getFullPathName()];
     const auto count = end - start;
-    if (count <= 0 || count > maximumSampleRequest)
-        return entry.window;
-    if (entry.window != nullptr && entry.window->startFrame <= start
-        && (entry.window->endFrame() >= end || entry.window->reachesFileEnd))
-        return entry.window;
-    if (entry.pending && entry.pendingStart <= start && entry.pendingEnd >= end)
-        return entry.window;
+    const auto window = entry.windows.find (start, end, juce::Time::currentTimeMillis());
+    if (count <= 0 || count > maximumSampleRequest || WaveformSampleWindows::covers (window, start, end))
+        return window;
+    if (std::any_of (entry.pending.begin(), entry.pending.end(), [&] (const auto& range) { return range.contains (juce::Range<juce::int64> (start, end)); }))
+        return window;
 
     // A margin on each side for scrolling.
     const auto loadStart = std::max<juce::int64> (0, start - count);
     const auto loadEnd = end + count;
-    entry.pendingStart = loadStart;
-    entry.pendingEnd = loadEnd;
-    entry.pending = true;
-    const int generation = ++entry.generation;
+    entry.pending.push_back ({ loadStart, loadEnd });
+    const int generation = entry.generation;
     const auto path = file.getFullPathName();
     pool.addJob ([this, file, path, loadStart, loadEnd, generation]
     {
-        std::shared_ptr<const WaveformSampleWindow> window;
+        std::shared_ptr<const WaveformSampleWindow> loaded;
         try
         {
-            window = readSamples (file, loadStart, loadEnd);
+            loaded = readSamples (file, loadStart, loadEnd);
         }
         catch (...)
         {
         }
-        juce::MessageManager::callAsync ([this, path, generation, window]
+        juce::MessageManager::callAsync ([this, path, loadStart, loadEnd, generation, loaded]
         {
-            // A newer request or a new file supersedes this one.
+            // Of the file before it changed.
             auto& e = sampleEntries[path];
-            if (e.generation != generation || window == nullptr)
+            if (e.generation != generation || loaded == nullptr)
                 return;
-            e.window = window;
-            e.pending = false;
+            e.windows.add (loaded, juce::Time::currentTimeMillis());
+            e.pending.erase (std::remove (e.pending.begin(), e.pending.end(), juce::Range<juce::int64> (loadStart, loadEnd)), e.pending.end());
             sendChangeMessage();
         });
     });
-    return entry.window;
+    return window;
 }
 
 std::shared_ptr<const WaveformSampleWindow> WaveformCache::readSamples (const juce::File& file, juce::int64 start, juce::int64 end)

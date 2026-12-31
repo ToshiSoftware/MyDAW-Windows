@@ -220,7 +220,7 @@ pre { background: #f3f5f7; padding: 8px 12px; border-radius: 4px; font-size: 9.5
 </table>
 
 <h3>Track header</h3>
-<figure class="shot"><img src="images/track-header.png" alt="Track header" style="width:80%"><figcaption>Figure 3-3 Track header</figcaption></figure>
+<figure><img src="images/track-header.svg" alt="Track header" style="width:80%"><figcaption>Figure 3-3 Track header</figcaption></figure>
 <table style="break-inside:auto;page-break-inside:auto">
 <tr><td class="n">1</td><td><b>Colour bar</b>: click to open a colour palette and change the track colour; “Custom…” lets you pick any colour.</td></tr>
 <tr><td class="n">2</td><td><b>Track name</b>: double-click to rename. The current track's name is shown black on white.</td></tr>
@@ -229,7 +229,7 @@ pre { background: #f3f5f7; padding: 8px 12px; border-radius: 4px; font-size: 9.5
 <tr><td class="n">5</td><td><b>R</b> record arm, <b>M</b> mute, <b>S</b> solo (hear only this track), <b>I</b> input monitoring (chapter 8). M or S lit grey means the track's folder has it on; it cannot be pressed then. R cannot be pressed while recording, and a track being recorded cannot change its input or be deleted. An armed track has a light red background in its header and waveform area, and its R blinks red while it waits to record; while it records, R is lit red.</td></tr>
 <tr><td class="n">6</td><td><b>Input channel</b>: the audio interface input used for recording. With ASIO, the name given by the driver is shown too. An input named "Virtual", "Loopback" or the like is not a jack: it records the sound of the PC, and is silent when the PC plays nothing into it. An input shown in red with a warning mark does not exist on the present audio device; if you try to record, MyDAW asks you to choose another.</td></tr>
 <tr><td class="n">7</td><td><b>Meter</b>: input level while armed, output level otherwise.</td></tr>
-<tr><td class="n">8</td><td><b>Height</b>: drag the bottom edge to change the track height. Making it lower hides the meter first, then the buttons; it can shrink until only the track name shows.</td></tr>
+<tr><td class="n">8</td><td><b>Height</b>: drag the bottom edge to change the track height. Making it lower hides the meter first, then the second row (TAKE, Mono / Stereo, A and the input channel). The track name and R, M, S, I and ✕ stay usable even at the smallest height.</td></tr>
 <tr><td class="n">9</td><td><b>TAKE</b>: turns on takes, for recording several versions on one track. It cannot be turned off again (see “Using takes” in chapter 7).</td></tr>
 <tr><td class="n">10</td><td><b>A</b>: shows the volume automation (a line that changes the volume during the song; chapter 9). The number to its right is the volume at the playhead.</td></tr>
 </table>
@@ -426,7 +426,7 @@ pre { background: #f3f5f7; padding: 8px 12px; border-radius: 4px; font-size: 9.5
 <ul>
 <li>Where clips overlap, <b>only the upper clip (normally the one recorded later) plays</b>. The hidden part of the original clip is darker and shows no waveform.</li>
 <li>The joins automatically get a <b>crossfade</b> (item 3), so there are no gaps or clicks. The default is 10 ms with an equal-power shape. Across the crossfade, one waveform shows both sounds together, as you hear them.</li>
-<li>Moving the fade handles of the upper clip (item 4) changes the crossfade length, and the diamond in the middle of the fade line changes its shape (chapter 6). The lower clip automatically gets the same shape mirrored. The lower clip's fade on the overlapped side cannot be edited, and has no line when all of it is hidden.</li>
+<li>Moving the fade handles of the upper clip (item 4) changes the crossfade length, and the diamond in the middle of the fade line changes its shape (chapter 6). The lower clip automatically gets the same shape mirrored. You can also change the length and shape of the lower clip's fade while part of it shows beside the upper clip. When all of it is hidden, it has no line and no handles.</li>
 <li>If you move or delete the upper clip, the lower clip automatically plays normally again.</li>
 <li>You can punch in as many times as you like over the same place. A new take always starts on top, and every join gets its own crossfade.</li>
 </ul>
@@ -1222,9 +1222,9 @@ pre { background: #f3f5f7; padding: 8px 12px; border-radius: 4px; font-size: 9.5
 <table>
 <tr><th>Adjustment</th><th>How</th></tr>
 <tr><td>Horizontal zoom</td><td>Magnifier buttons, the timeline slider (5–51200 pixels per second), the <b>mouse wheel over the ruler</b>, <span class="key">Ctrl</span>+mouse wheel anywhere, or a <b>touchpad pinch</b></td></tr>
-<tr><td>Height of all tracks</td><td>Track height slider (about 0.16–3×), or <span class="key">Alt</span> + mouse wheel over the tracks. The slider scales around the current track, the wheel around the mouse pointer. Using it returns tracks resized one by one to the standard height, so all tracks scale together. Double-clicking the slider returns to the smallest height that still shows the buttons (about 0.3×).</td></tr>
+<tr><td>Height of all tracks</td><td>Track height slider (about 0.16–3×), or <span class="key">Alt</span> + mouse wheel over the tracks. The slider scales around the current track, the wheel around the mouse pointer. Using it returns tracks resized one by one to the standard height, so all tracks scale together. Double-clicking the slider returns to the smallest height that still shows the second row of buttons (about 0.3×).</td></tr>
 <tr><td>Height of one track</td><td>Drag the bottom edge of its header</td></tr>
-<tr><td>Waveform height</td><td>Waveform slider (1–256×), or <span class="key">Alt+Shift</span> + mouse wheel over the tracks. Does not change the sound.</td></tr>
+<tr><td>Waveform height</td><td>Waveform slider (1–256×), or <span class="key">Ctrl+Shift</span> + mouse wheel over the tracks. Does not change the sound.</td></tr>
 <tr><td>Mixer height</td><td>Drag the mixer's top edge</td></tr>
 </table>
 <p>Zooming with the wheel or a pinch keeps the position under the pointer in place.</p>
@@ -1439,7 +1439,7 @@ pre { background: #f3f5f7; padding: 8px 12px; border-radius: 4px; font-size: 9.5
 <p>The buttons at the top of the chat (point at a button to see its name):</p>
 <table>
 <tr><th>Button</th><th>What it does</th></tr>
-<tr><td>Small A / large A</td><td>Smaller / larger text.</td></tr>
+<tr><td>Small A / large A</td><td>Smaller / larger text (<span class="key">Ctrl+-</span> / <span class="key">Ctrl+=</span>; <span class="key">Ctrl+0</span> for the normal size). On a Japanese keyboard, <span class="key">Ctrl+;</span> also makes it larger.</td></tr>
 <tr><td>Past Conversations (clock)</td><td>Lists earlier conversations. Choose one to read it again and carry on. When the conversation was in another project, Claude starts afresh from there.</td></tr>
 <tr><td>Chat Layout</td><td><b>Overlay</b> (over the right side of the window), <b>Side Panel</b> (beside the arranger and mixer, which get narrower) or <b>Floating Window</b> (a window of its own, which can go on another display). In Overlay and Side Panel, drag the left edge to change the width.</td></tr>
 <tr><td>New Conversation</td><td>Starts a new conversation; the previous one stays in the history.</td></tr>
@@ -1524,7 +1524,7 @@ gemini mcp list</pre>
 <tr><td>Click (time display in the transport bar)</td><td>Switch between beats and time</td></tr>
 <tr><td>Mouse wheel over the ruler / <span class="key">Ctrl</span> + mouse wheel / pinch</td><td>Horizontal zoom</td></tr>
 <tr><td><span class="key">Alt</span> + mouse wheel</td><td>Track height</td></tr>
-<tr><td><span class="key">Alt+Shift</span> + mouse wheel</td><td>Waveform height</td></tr>
+<tr><td><span class="key">Ctrl+Shift</span> + mouse wheel</td><td>Waveform height</td></tr>
 <tr><td><span class="key">Alt</span>-click (mixer)</td><td>Fader / send to 0 dB, pan to centre</td></tr>
 <tr><td><span class="key">Ctrl</span>-drag (mixer)</td><td>Fine adjustment</td></tr>
 <tr><td>Double-click (values, names)</td><td>Type a value / rename</td></tr>

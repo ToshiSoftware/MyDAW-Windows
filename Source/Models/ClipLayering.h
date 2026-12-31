@@ -78,7 +78,7 @@ namespace ClipLayering
     /** Splits a clip into plain / hidden / shaped pieces. */
     std::vector<Segment> segments (const std::vector<ClipLayerSpan>& spans, const juce::String& clipID);
 
-    /** True when the clip's edge lies under an upper clip (its fade handle is locked). */
+    /** True when the clip's edge (start or end) lies under an upper clip. */
     bool isEdgeCovered (const std::vector<ClipLayerSpan>& spans, const juce::String& clipID, bool atStart);
 
     /** The parts of the clip that lie under upper clips, whatever their fades,
@@ -87,6 +87,16 @@ namespace ClipLayering
 
     /** True when the clip's whole fade at one end lies under upper clips, one or several together. */
     bool isFadeCovered (const std::vector<ClipLayerSpan>& spans, const juce::String& clipID, bool atStart, double duration);
+
+    /** True when the clip's fade at one end cannot be edited: its edge lies under an
+        upper clip, and no part of the fade shows beside that clip. What shows is
+        heard with the clip's own fade. */
+    bool isFadeLocked (const std::vector<ClipLayerSpan>& spans, const juce::String& clipID, bool atStart, double duration);
+
+    /** Where on a fade its curve handle goes, as fade progress (0 = silent end,
+        1 = full level): halfway, or in the middle of the longest part that shows
+        when the halfway point lies under an upper clip. */
+    double curveHandleProgress (const std::vector<ClipLayerSpan>& spans, const juce::String& clipID, bool atStart, double duration);
 
     /** The fade shape to draw for a clip edge, with .auto resolved. */
     FadeCurve resolvedCurve (const std::vector<ClipLayerSpan>& spans, const juce::String& clipID, bool atStart);

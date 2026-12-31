@@ -672,6 +672,52 @@ public:
     }
 };
 
+/** Ctrl+- and Ctrl+= change the text size, Ctrl+0 sets the normal one, wherever
+    the keyboard is in the window that shows the chat (as on the Mac). */
+class ChatPanel::TextSizeKeys : private juce::KeyListener
+{
+public:
+    explicit TextSizeKeys (ChatPanel& p) : panel (p) {}
+    ~TextSizeKeys() override { listenTo (nullptr); }
+
+    void listenTo (juce::Component* newWindow)
+    {
+        if (window == newWindow)
+            return;
+        if (window != nullptr)
+            window->removeKeyListener (this);
+        window = newWindow;
+        if (window != nullptr)
+            window->addKeyListener (this);
+    }
+
+private:
+    ChatPanel& panel;
+    juce::Component::SafePointer<juce::Component> window;
+
+    bool keyPressed (const juce::KeyPress& key, juce::Component*) override
+    {
+        const auto modifiers = key.getModifiers();
+        if (! modifiers.isCtrlDown() || modifiers.isAltDown() || ! panel.isShowing())
+            return false;
+
+        const int code = key.getKeyCode();
+        const bool shift = modifiers.isShiftDown();
+        const auto equals = ProcessUtils::keyForCharacter (L'=');
+        // "=" itself, and the key of "+" as in web browsers (";" on a Japanese keyboard).
+        if ((code == equals.code && shift == equals.shift) || code == ProcessUtils::keyForCharacter (L'+').code
+            || code == juce::KeyPress::numberPadAdd)
+            panel.chat.setFontSize (panel.chat.fontSize() + 1.0);
+        else if ((code == '-' && ! shift) || code == juce::KeyPress::numberPadSubtract)
+            panel.chat.setFontSize (panel.chat.fontSize() - 1.0);
+        else if ((code == '0' && ! shift) || code == juce::KeyPress::numberPad0)
+            panel.chat.setFontSize (ChatCenter::defaultFontSize);
+        else
+            return false;
+        return true;
+    }
+};
+
 // ChatPanel ------------------------------------------------------------------------
 
 int ChatPanel::preferredWidth()
@@ -688,10 +734,10 @@ ChatPanel::ChatPanel (ChatCenter& c, bool window) : chat (c), inWindow (window)
         addAndMakeVisible (*edge);
     }
 
-    smallerButton = std::make_unique<Button> (0, tr ("Smaller Text"), 10.0f);
+    smallerButton = std::make_unique<Button> (0, tr ("Smaller Text (Ctrl+-)"), 10.0f);
     smallerButton->text = "A";
     smallerButton->onClick = [this] { chat.setFontSize (chat.fontSize() - 1.0); };
-    largerButton = std::make_unique<Button> (0, tr ("Larger Text"), 14.0f);
+    largerButton = std::make_unique<Button> (0, tr ("Larger Text (Ctrl+=)"), 14.0f);
     largerButton->text = "A";
     largerButton->onClick = [this] { chat.setFontSize (chat.fontSize() + 1.0); };
     historyButton = std::make_unique<Button> (0xE81C, tr ("Past Conversations"));
@@ -777,6 +823,7 @@ ChatPanel::ChatPanel (ChatCenter& c, bool window) : chat (c), inWindow (window)
     chat.addChangeListener (this);
     if (auto* control = control::ControlCenter::instance())
         control->addChangeListener (this);
+    textSizeKeys = std::make_unique<TextSizeKeys> (*this);
     startTimerHz (10);
     refresh();
 }
@@ -786,6 +833,12 @@ ChatPanel::~ChatPanel()
     if (auto* control = control::ControlCenter::instance())
         control->removeChangeListener (this);
     chat.removeChangeListener (this);
+}
+
+void ChatPanel::parentHierarchyChanged()
+{
+    auto* top = getTopLevelComponent();
+    textSizeKeys->listenTo (top != this ? top : nullptr);
 }
 
 void ChatPanel::focusInput()

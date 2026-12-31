@@ -2,10 +2,10 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 //
 // A track's header in the arranger (TrackHeaderView.swift): colour bar (click
-// for the palette), name (double-click to rename), Mono / Stereo, delete,
-// R / M / S / I, A (volume automation) and the automation gain at the playhead,
-// the input, the level meter ("OUT", or "REC IN" while armed) and the resize
-// handle. Dragging it reorders the tracks and right-click opens the header
+// for the palette), name (double-click to rename), R / M / S / I and delete in
+// the top row, always shown; then the takes, Mono / Stereo, A (volume
+// automation), the automation gain at the playhead and the input; the level
+// meter ("OUT", or "REC IN" while armed) and the resize handle. Dragging it reorders the tracks and right-click opens the header
 // menu (both handled by the arranger).
 //
 // Later phases add: the instrument selector (7).

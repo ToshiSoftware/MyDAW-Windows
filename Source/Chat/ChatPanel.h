@@ -34,6 +34,7 @@ public:
 
     void paint (juce::Graphics&) override;
     void resized() override;
+    void parentHierarchyChanged() override;
 
     /** Gives the input field the keyboard. */
     void focusInput();
@@ -48,6 +49,7 @@ private:
     class ResizeEdge;
     class Input;
     class Content;
+    class TextSizeKeys;
 
     std::unique_ptr<ResizeEdge> edge;
     std::unique_ptr<Button> smallerButton, largerButton, historyButton, layoutButton, newButton, closeButton, sendButton;
@@ -58,6 +60,7 @@ private:
     juce::Viewport viewport;
     std::unique_ptr<Content> content;
     std::unique_ptr<Input> input;
+    std::unique_ptr<TextSizeKeys> textSizeKeys;
     juce::Rectangle<int> headerBounds, footerBounds, bannerBounds, inputBounds;
 
     void changeListenerCallback (juce::ChangeBroadcaster*) override;

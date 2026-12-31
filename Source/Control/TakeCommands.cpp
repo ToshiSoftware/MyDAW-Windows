@@ -8,6 +8,7 @@
 
 #include "CommandHelpers.h"
 
+#include "../Models/ClipEditing.h"
 #include "../Models/Takes.h"
 
 namespace mydaw::control
@@ -245,8 +246,8 @@ void registerTakeCommands (CommandRegistry& registry)
                             throw ControlError::missing ("start");
                         if (! end)
                             throw ControlError::missing ("end");
-                        if (*end - *start < 0.02)
-                            throw ControlError::invalid ("end", "at least 20 ms after 'start'");
+                        if (*end - *start < ClipEdit::minimumDuration)
+                            throw ControlError::invalid ("end", "at least 0.1 ms after 'start'");
                         const auto lanes = state.groupLanes (take.id);
                         if (std::none_of (lanes.begin(), lanes.end(), [&] (const juce::String& id) { return Takes::hasSound (*state.track (id), *start, *end); }))
                             throw ControlError (ControlError::Reason::invalidParams,

@@ -422,8 +422,8 @@ void registerClipCommands (CommandRegistry& registry)
                         if (newEnd > fileEnd + 0.0005)
                             throw ControlError::invalid ("end", "at or before " + Units::bbtText (Units::ticksOfSeconds (fileEnd, state), state)
                                                                     + " (the audio ends there)");
-                        if (newEnd - newStart < 0.02)
-                            throw ControlError::invalid ("end", "at least 20 ms after the start");
+                        if (newEnd - newStart < ClipEdit::minimumDuration)
+                            throw ControlError::invalid ("end", "at least 0.1 ms after the start");
                         {
                             EditStep step (state);
                             const double startDelta = newStart - clip.startTime;
@@ -463,8 +463,8 @@ void registerClipCommands (CommandRegistry& registry)
                                 before.insert (existing.id);
                         }
                         for (double time : times)
-                            if (! (time - start > 0.02 && end - time > 0.02))
-                                throw ControlError::invalid ("at", "inside the clip (between its start and end, at least 20 ms from each)");
+                            if (! (time - start >= ClipEdit::minimumDuration && end - time >= ClipEdit::minimumDuration))
+                                throw ControlError::invalid ("at", "inside the clip (between its start and end, at least 0.1 ms from each)");
                         std::sort (times.begin(), times.end(), std::greater<double>());
                         times.erase (std::unique (times.begin(), times.end()), times.end());
                         {

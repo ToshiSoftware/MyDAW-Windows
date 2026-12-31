@@ -2,10 +2,12 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 //
 // Checks of Strip Silence (SilenceStripping): which parts of a clip stay, what
-// is drawn meanwhile, and clips that are cut together.
+// is drawn meanwhile, and clips that are cut together. Also which samples the
+// waveforms keep.
 
 #include "../Source/Models/ClipLayering.h"
 #include "../Source/Models/SilenceStripping.h"
+#include "../Source/Models/WaveformSampleWindows.h"
 
 #include <cmath>
 #include <iostream>
@@ -124,6 +126,44 @@ void preview()
     doc.tracks[0].clips[0].gainDB = 1.0;
     check (! p.isCurrent (doc), "changed meanwhile");
 }
+
+/** Clips on screen that play different places of one file keep their samples side by side. */
+void sampleWindows()
+{
+    auto window = [] (juce::int64 start, juce::int64 length, bool last = false)
+    {
+        auto w = std::make_shared<WaveformSampleWindow>();
+        w->startFrame = start;
+        w->combined.resize ((size_t) length);
+        w->reachesFileEnd = last;
+        return w;
+    };
+    auto covered = [] (WaveformSampleWindows& w, juce::int64 start, juce::int64 end, juce::int64 now)
+    { return WaveformSampleWindows::covers (w.find (start, end, now), start, end); };
+
+    WaveformSampleWindows w;
+    check (w.find (0, 10, 0) == nullptr && ! covered (w, 0, 10, 0), "no samples yet");
+    w.add (window (0, 3000), 0);
+    w.add (window (9000, 3000, true), 0);
+    check (covered (w, 1000, 2000, 1) && covered (w, 10000, 13000, 1) && ! covered (w, 5000, 6000, 1), "two places of a file");
+    check (w.find (2900, 9500, 1)->startFrame == 9000, "the one with the most samples");
+    w.add (window (0, 4000), 2);
+    check (w.size() == 2 && covered (w, 3000, 4000, 2), "a larger one replaces what it holds");
+
+    // Many places on screen at once stay, however much that is; the rest goes.
+    WaveformSampleWindows many;
+    const juce::int64 length = WaveformSampleWindows::maximumFrames / 4;
+    for (int i = 0; i < 8; ++i)
+        many.add (window (i * 2 * length, length), 100);
+    bool all = true;
+    for (int i = 0; i < 8; ++i)
+        all = all && covered (many, i * 2 * length, i * 2 * length + 10, 200);
+    check (many.size() == 8 && all, "everything on screen is kept");
+    const juce::int64 later = 200 + WaveformSampleWindows::inUseTime + 1;
+    check (covered (many, 0, 10, later), "one still drawn");
+    many.add (window (100 * length, length), later);
+    check (many.frames() <= WaveformSampleWindows::maximumFrames && covered (many, 0, 10, later) && covered (many, 100 * length, 100 * length + 10, later), "what is no longer drawn goes");
+}
 } // namespace
 
 /** Returns the number of failures. */
@@ -133,6 +173,7 @@ int runSilenceTests()
     keptPieces();
     together();
     preview();
+    sampleWindows();
     std::cout << "  strip silence: " << (failures == 0 ? "OK" : juce::String (failures) + " failure(s)") << std::endl;
     return failures;
 }

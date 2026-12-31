@@ -364,6 +364,7 @@ target_sources(MyDAW PRIVATE
     Source/Views/VolumeAutomationLane.h
     Source/Views/WaveformCache.cpp
     Source/Views/WaveformCache.h
+    Source/Models/WaveformSampleWindows.h
 )
 
 # The version shown in the GUI with the build time (AppInfo::version), written

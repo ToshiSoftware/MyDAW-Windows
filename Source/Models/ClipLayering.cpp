@@ -282,6 +282,38 @@ bool isFadeCovered (const std::vector<ClipLayerSpan>& spans, const juce::String&
     return reached >= end - tolerance;
 }
 
+bool isFadeLocked (const std::vector<ClipLayerSpan>& spans, const juce::String& clipID, bool atStart, double duration)
+{
+    return isEdgeCovered (spans, clipID, atStart) && (duration <= 0.0 || isFadeCovered (spans, clipID, atStart, duration));
+}
+
+double curveHandleProgress (const std::vector<ClipLayerSpan>& spans, const juce::String& clipID, bool atStart, double duration)
+{
+    const auto index = indexOf (spans, clipID);
+    if (index < 0 || ! (duration > 0.0))
+        return 0.5;
+    const double length = spans[(size_t) index].end - spans[(size_t) index].start;
+    // In fade progress, from the clip's edge inwards.
+    auto covered = coveredRanges (spans, clipID);
+    for (auto& range : covered)
+        range = atStart ? std::make_pair (range.first / duration, range.second / duration)
+                        : std::make_pair ((length - range.second) / duration, (length - range.first) / duration);
+    std::sort (covered.begin(), covered.end());
+    if (std::none_of (covered.begin(), covered.end(), [] (const auto& range) { return range.first < 0.5 && range.second > 0.5; }))
+        return 0.5;
+    covered.push_back ({ 1.0, 1.0 });
+    std::pair<double, double> best { 0.5, 0.5 };
+    double reached = 0.0;
+    for (const auto& range : covered)
+    {
+        const double end = std::min (1.0, range.first);
+        if (end - reached > best.second - best.first)
+            best = { reached, end };
+        reached = std::max (reached, range.second);
+    }
+    return (best.first + best.second) / 2.0;
+}
+
 FadeCurve resolvedCurve (const std::vector<ClipLayerSpan>& spans, const juce::String& clipID, bool atStart)
 {
     const auto index = indexOf (spans, clipID);

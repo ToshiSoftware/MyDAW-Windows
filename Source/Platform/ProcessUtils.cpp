@@ -62,4 +62,12 @@ void setOwnerWindow (void* window, void* owner)
     if (window != nullptr)
         SetWindowLongPtrW (static_cast<HWND> (window), GWLP_HWNDPARENT, reinterpret_cast<LONG_PTR> (owner));
 }
+
+CharacterKey keyForCharacter (wchar_t character)
+{
+    const auto scan = VkKeyScanW (character);
+    if (scan == -1)
+        return {};
+    return { (int) LOWORD (MapVirtualKeyW (LOBYTE (scan), MAPVK_VK_TO_CHAR)), (HIBYTE (scan) & 1) != 0 };
+}
 }

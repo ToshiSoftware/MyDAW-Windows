@@ -671,14 +671,17 @@ public:
                 }
                 break;
             case Mode::pendingTakeRange:
-                if (distance < 3)
+                if (distance < 1)
                     return;
                 state.beginTimeSelection (pressContent.x / pps, pressContent.y);
                 mode = Mode::timeRange;
+                rangePress = RangePress::take;
                 break;
             case Mode::pendingClip:
-                // As SwiftUI's DragGesture: from 10 points.
-                if (distance < 10 || c == nullptr)
+                // A range starts at once; with a key held a click adds to the
+                // selection, so it may shake a little. Moving a clip starts later.
+                if (distance < (e.mods.isCtrlDown() || pressedInLowerHalf ? (e.mods.isCtrlDown() || e.mods.isShiftDown() ? rangeClickDistance : 1) : 10)
+                    || c == nullptr)
                     return;
                 if (e.mods.isCtrlDown() || pressedInLowerHalf)
                 {
@@ -686,6 +689,7 @@ public:
                     // a take), selects a time range instead of moving.
                     state.beginTimeSelection (pressContent.x / pps, pressContent.y);
                     mode = Mode::timeRange;
+                    rangePress = RangePress::clip;
                     break;
                 }
                 state.beginClipEdit();
@@ -729,8 +733,11 @@ public:
                 const double raw = initialStart + (current.x - pressContent.x) / pps;
                 // Shift keeps the clips at their time, to move them straight up or down.
                 state.updateGroupDrag (e.mods.isShiftDown() ? 0.0 : state.snappedTimelineTime (raw) - initialStart);
-                dragTrackDelta = trackDelta (state.trackIDAtY (current.y));
-                state.updateClipDragPreview (current.y - pressContent.y, dragTrackDelta);
+                const auto pointerTrack = state.trackIDAtY (current.y);
+                dragTrackDelta = trackDelta (pointerTrack);
+                // Sideways only until the pointer leaves the clip's own track, as for MIDI clips.
+                const bool isOnOwnTrack = pointerTrack.has_value() && *pointerTrack == hitTrackID;
+                state.updateClipDragPreview (isOnOwnTrack ? 0.0 : current.y - pressContent.y, dragTrackDelta);
                 break;
             }
             case Mode::trimLeft:
@@ -813,6 +820,14 @@ public:
                 break;
             case Mode::timeRange:
                 state.endTimeSelection();
+                // Hardly moved: a click.
+                if (e.getDistanceFromDragStart() < rangeClickDistance)
+                {
+                    if (rangePress == RangePress::clip)
+                        selectOnClick (e.mods);
+                    else if (rangePress == RangePress::take)
+                        state.clearSelection();
+                }
                 break;
             case Mode::clipMove:
                 state.endGroupDrag (dragTrackDelta);
@@ -977,7 +992,11 @@ private:
         double fadeInEnd() const { return left + fadeInWidth; }
         double fadeOutStart() const { return right - fadeOutWidth; }
         bool fadeInHidden = false, fadeOutHidden = false;   // wholly under other clips
-        bool fadeInLocked = false, fadeOutLocked = false;
+        bool fadeInLocked = false, fadeOutLocked = false;   // no handles
+        /** Where the curve handles are on the fades (0 = silent end, 1 = full level). */
+        double fadeInHandle = 0.5, fadeOutHandle = 0.5;
+        double curveInX() const { return left + fadeInWidth * fadeInHandle; }
+        double curveOutX() const { return right - fadeOutWidth * fadeOutHandle; }
         FadeCurve fadeInCurve, fadeOutCurve;
     };
 
@@ -989,6 +1008,10 @@ private:
     juce::Point<double> pressContent;
     juce::String hitTrackID, hitClipID;
     bool handledOnPress = false, pressedInLowerHalf = false;
+    /** Where the press of a range drag landed: released within rangeClickDistance of it, it was a click there. */
+    enum class RangePress { emptyLane, clip, take };
+    RangePress rangePress = RangePress::emptyLane;
+    static constexpr int rangeClickDistance = 3;
     double initialStart = 0.0, initialValue = 0.0;
     float dragBoxHeight = 20.0f;
     std::optional<float> imageOriginX;   // while a lane is painted into an image (paintInverted)
@@ -1071,12 +1094,12 @@ private:
         return present;
     }
 
-    /** Middle of a curve handle, from the clip's top. In a take it stays in the
-        upper half, off the fade line when the curve is low: the lower half
-        selects ranges. */
-    static float curveHandleY (const FadeCurve& curve, float boxHeight, bool isTake)
+    /** Middle of a curve handle at progress on its fade, from the clip's top. In a
+        take it stays in the upper half, off the fade line when the curve is low:
+        the lower half selects ranges. */
+    static float curveHandleY (const FadeCurve& curve, double progress, float boxHeight, bool isTake)
     {
-        const float y = boxHeight * (float) (1.0 - Fade::midpointGain (curve));
+        const float y = boxHeight * (float) (1.0 - Fade::value (curve, progress));
         return isTake ? std::min (y, std::max (0.0f, boxHeight / 2.0f - 8.0f)) : y;
     }
 
@@ -1111,8 +1134,13 @@ private:
         g.fadeOutWidth = c.fadeOutDuration * pps;
         g.fadeInHidden = ClipLayering::isFadeCovered (spans, c.id, true, c.fadeInDuration);
         g.fadeOutHidden = ClipLayering::isFadeCovered (spans, c.id, false, c.fadeOutDuration);
-        g.fadeInLocked = ClipLayering::isEdgeCovered (spans, c.id, true);
-        g.fadeOutLocked = ClipLayering::isEdgeCovered (spans, c.id, false);
+        // Not while the handle is held: it would vanish under the pointer when the
+        // fade gets short enough to lie wholly under the upper clip.
+        const bool isHeld = c.id == hitClipID;
+        g.fadeInLocked = ! (isHeld && mode == Mode::fadeIn) && ClipLayering::isFadeLocked (spans, c.id, true, c.fadeInDuration);
+        g.fadeOutLocked = ! (isHeld && mode == Mode::fadeOut) && ClipLayering::isFadeLocked (spans, c.id, false, c.fadeOutDuration);
+        g.fadeInHandle = ClipLayering::curveHandleProgress (spans, c.id, true, c.fadeInDuration);
+        g.fadeOutHandle = ClipLayering::curveHandleProgress (spans, c.id, false, c.fadeOutDuration);
         g.fadeInCurve = ClipLayering::resolvedCurve (spans, c.id, true);
         g.fadeOutCurve = ClipLayering::resolvedCurve (spans, c.id, false);
         return g;
@@ -1160,9 +1188,9 @@ private:
             hit.lowerHalf = ! isTake && ly > h / 2.0f;
             auto near = [&] (double cx, float cy, float half) { return std::abs (lx - cx) <= half && std::abs (ly - cy) <= half; };
             // From the top of the clip's overlays down.
-            if (! g.fadeOutLocked && g.fadeOutWidth >= 16.0 && near (w - g.fadeOutWidth / 2.0, curveHandleY (g.fadeOutCurve, h, isTake), 10.0f))
+            if (! g.fadeOutLocked && g.fadeOutWidth >= 16.0 && near (g.curveOutX() - g.left, curveHandleY (g.fadeOutCurve, g.fadeOutHandle, h, isTake), 10.0f))
                 hit.target = Target::curveOut;
-            else if (! g.fadeInLocked && g.fadeInWidth >= 16.0 && near (g.fadeInWidth / 2.0, curveHandleY (g.fadeInCurve, h, isTake), 10.0f))
+            else if (! g.fadeInLocked && g.fadeInWidth >= 16.0 && near (g.curveInX() - g.left, curveHandleY (g.fadeInCurve, g.fadeInHandle, h, isTake), 10.0f))
                 hit.target = Target::curveIn;
             else if (! g.fadeOutLocked && near (w - g.fadeOutWidth, 0.0f, 8.0f))
                 hit.target = Target::fadeOut;
@@ -1202,6 +1230,7 @@ private:
         hitTrackID.clear();
         hitClipID.clear();
         handledOnPress = pressedInLowerHalf = false;
+        rangePress = RangePress::emptyLane;
         dragTrackDelta = 0;
     }
 
@@ -1223,9 +1252,13 @@ private:
         unless mouse-down already selected. */
     void pressUp (const juce::ModifierKeys& mods, bool isClick)
     {
+        if (isClick && ! handledOnPress)
+            selectOnClick (mods);
+    }
+
+    void selectOnClick (const juce::ModifierKeys& mods)
+    {
         auto& state = owner.projectState;
-        if (! isClick || handledOnPress)
-            return;
         if (mods.isCtrlDown() || mods.isShiftDown())
             state.toggleClipSelection (hitTrackID, hitClipID);
         else
@@ -1926,17 +1959,17 @@ private:
             dot.addEllipse (juce::Rectangle<float> (10.0f, 10.0f).withCentre ({ x, box.getY() }));
             shadowed (dot);
         }
-        // Curve diamonds in the middle of each fade, at its halfway gain.
+        // Curve diamonds on each fade line, halfway or where the fade shows.
         for (int side = 0; side < 2; ++side)
         {
             const bool in = side == 0;
             const double fadeWidth = in ? geo.fadeInWidth : geo.fadeOutWidth;
-            const double place = in ? geo.left + fadeWidth / 2.0 : geo.right - fadeWidth / 2.0;
+            const double place = in ? geo.curveInX() : geo.curveOutX();
             if ((in ? geo.fadeInLocked : geo.fadeOutLocked) || fadeWidth < 16.0 || ! isOnScreen (place))
                 continue;
             const auto& curve = in ? geo.fadeInCurve : geo.fadeOutCurve;
             const float x = (float) place;
-            const float y = box.getY() + curveHandleY (curve, box.getHeight(), isTake);
+            const float y = box.getY() + curveHandleY (curve, in ? geo.fadeInHandle : geo.fadeOutHandle, box.getHeight(), isTake);
             juce::Path diamond;
             diamond.addRectangle (-4.0f, -4.0f, 8.0f, 8.0f);
             diamond.applyTransform (juce::AffineTransform::rotation (juce::MathConstants<float>::pi / 4.0f).translated (x, y));
@@ -2283,11 +2316,11 @@ private:
                                              ? state.track (laneIDs[(size_t) landing]) : nullptr;
                     landingSpans = laneSpans (target != nullptr ? *target : *track);
                 }
+                g.setColour (trackColour.withAlpha (0.18f));
+                g.fillRoundedRectangle (box, 3.0f);
                 g.saveState();
                 g.beginTransparencyLayer (c.isMuted ? 0.35f : 0.85f);
                 g.reduceClipRegion (box.toNearestInt());
-                g.setColour (trackColour.withAlpha (0.08f));
-                g.fillRoundedRectangle (box, 3.0f);
                 if (fileExists (clipFile (c)))
                 {
                     WaveformParts parts;
@@ -2343,9 +2376,9 @@ private:
             {
                 const bool in = mode == Mode::curveIn;
                 const auto& curve = in ? geo.fadeInCurve : geo.fadeOutCurve;
-                const float handleX = drawable (in ? geo.left + geo.fadeInWidth / 2.0 : geo.right - geo.fadeOutWidth / 2.0);
+                const float handleX = drawable (in ? geo.curveInX() : geo.curveOutX());
                 paintValueTooltip (g, formatCurve (curve),
-                                   { handleX + 12.0f, box.getY() + curveHandleY (curve, box.getHeight(), Takes::isTake (*track)) - 8.0f }, false);
+                                   { handleX + 12.0f, box.getY() + curveHandleY (curve, in ? geo.fadeInHandle : geo.fadeOutHandle, box.getHeight(), Takes::isTake (*track)) - 8.0f }, false);
                 break;
             }
             default:
@@ -2887,7 +2920,7 @@ public:
             titleBounds = { 30, centreY - 8, titleWidth, 16 };
             const int x = titleBounds.getRight() + 4 + 6;
             toggle.setBounds (x, centreY - 10, 22, 20);
-            readoutBounds = { x + 26, centreY - 10, 54, 20 };
+            readoutBounds = { x + 26, centreY - 10, 46, 20 };
         }
         else
         {
@@ -2896,7 +2929,7 @@ public:
             foldButton.setBounds (10, rowY - 22, 16, 16);
             titleBounds = { 30, rowY - 22, titleWidth, 16 };
             toggle.setBounds (10, rowY, 22, 20);
-            readoutBounds = { 36, rowY, 54, 20 };
+            readoutBounds = { 36, rowY, 46, 20 };
         }
     }
 
@@ -3664,6 +3697,12 @@ void ArrangerView::mouseWheelMove (const juce::MouseEvent& e, const juce::MouseW
     const double notches = (std::abs (wheel.deltaY) >= std::abs (wheel.deltaX) ? wheel.deltaY : wheel.deltaX) * 8.0;
     const bool overRuler = local.y < rulerHeight && local.x >= headerColumnWidth;
 
+    // Before Ctrl alone, which zooms the time.
+    if (mods.isCtrlDown() && mods.isShiftDown())
+    {
+        projectState.setWaveformVerticalScale (projectState.document().waveformVerticalScale * std::pow (1.1, notches));
+        return;
+    }
     if (mods.isCtrlDown() || (overRuler && ! mods.isAnyModifierKeyDown() && std::abs (wheel.deltaY) >= std::abs (wheel.deltaX)))
     {
         // Zoom around the pointer (the wheel over the ruler, or Ctrl + wheel anywhere).
@@ -3671,12 +3710,7 @@ void ArrangerView::mouseWheelMove (const juce::MouseEvent& e, const juce::MouseW
         projectState.setPixelsPerSecond (projectState.document().pixelsPerSecond * std::pow (1.1, notches), anchor);
         return;
     }
-    if (mods.isAltDown() && mods.isShiftDown())
-    {
-        projectState.setWaveformVerticalScale (projectState.document().waveformVerticalScale * std::pow (1.1, notches));
-        return;
-    }
-    if (mods.isAltDown())
+    if (mods.isAltDown() && ! mods.isShiftDown())
     {
         // Track height around the pointer (the tracks start below the ruler and the lanes under it).
         const double anchorY = std::max (0.0, (double) local.y - lanes->getY());

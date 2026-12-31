@@ -33,4 +33,10 @@ void initialiseCom();
 /** Makes window (an HWND) an owned window of owner: it stays in front of
     the owner and is minimised with it (the plug-in windows). */
 void setOwnerWindow (void* window, void* owner);
+
+/** The key that types character on the current keyboard layout: the character it
+    types without Shift (which is its juce::KeyPress key code), and whether Shift
+    is needed. On a Japanese keyboard, "=" is Shift and the "-" key. */
+struct CharacterKey { int code = 0; bool shift = false; };
+CharacterKey keyForCharacter (wchar_t character);
 }

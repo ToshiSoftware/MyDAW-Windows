@@ -58,7 +58,7 @@ std::optional<ClipDocument> piece (const ClipDocument& clip, double timelineStar
     const double clipEnd = clip.startTime + clip.duration;
     const double start = std::max (clip.startTime, timelineStart);
     const double end = std::min (clipEnd, timelineEnd);
-    if (end - start < minimumDuration)
+    if (end - start < minimumDuration - 1e-9)
         return std::nullopt;
     ClipDocument copy;
     copy.id = newID();
@@ -107,7 +107,7 @@ std::optional<juce::String> splitClip (std::vector<ClipDocument>& clips, const j
         return std::nullopt;
     auto& source = *it;
     const double splitOffset = timelineTime - source.startTime;
-    if (! (splitOffset > minimumDuration && splitOffset < source.duration - minimumDuration))
+    if (! (splitOffset >= minimumDuration && splitOffset <= source.duration - minimumDuration))
         return std::nullopt;
 
     // As the Mac version builds it: a new clip that takes the gain, the fade
@@ -200,9 +200,11 @@ bool splitAudio (std::vector<ClipDocument>& clips, std::vector<double> times)
     std::sort (times.begin(), times.end());
     auto cuts = [&] (const ClipDocument& clip, double clipEnd)
     {
+        // Every piece must be long enough to be a clip: one that is not would be lost.
+        constexpr double shortest = minimumDuration - 1e-9;
         std::vector<double> result;
         for (double t : times)
-            if (t > clip.startTime + minimumDuration && t < clipEnd - minimumDuration)
+            if (t - (result.empty() ? clip.startTime : result.back()) >= shortest && clipEnd - t >= shortest)
                 result.push_back (t);
         return result;
     };

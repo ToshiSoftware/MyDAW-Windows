@@ -125,7 +125,7 @@ void handles()
     edit.trimEnd (doc, 9);
     check (near (a.duration, 3.5) && near (b.duration, 3.5) && near (a.startTime, 2), "end stops at the first file's limit");
     edit.trimEnd (doc, 0);
-    check (near (a.duration, 0.02) && near (b.duration, 0.02), "20 ms stay");
+    check (near (a.duration, ClipEdit::minimumDuration) && near (b.duration, ClipEdit::minimumDuration), "the shortest clip stays");
     edit.trimEnd (doc, 5);
     edit.setGain (doc, 36);
     check (near (a.gainDB, 36) && near (b.gainDB, 30), "the difference stays");

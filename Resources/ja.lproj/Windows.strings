@@ -63,8 +63,8 @@
 "Copied. Paste it in PowerShell." = "コピーしました。PowerShell に貼り付けてください。";
 "Chat with Claude (Ctrl+Shift+C)" = "Claude とチャット（Ctrl+Shift+C）";
 "Chat with Claude" = "Claude とチャット";
-"Smaller Text" = "文字を小さく";
-"Larger Text" = "文字を大きく";
+"Smaller Text (Ctrl+-)" = "文字を小さく（Ctrl+-）";
+"Larger Text (Ctrl+=)" = "文字を大きく（Ctrl+=）";
 "In PowerShell:" = "PowerShell で：";
 "Open PowerShell" = "PowerShell を開く";
 

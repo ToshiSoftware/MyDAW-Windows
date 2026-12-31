@@ -21,6 +21,14 @@ Released: 2026-12-30
 - Where overlapping clips crossfade, **one waveform shows what is heard**. While a clip or one of its edges is dragged, the plain waveform is shown without fades.
 - The **highest horizontal zoom is now 16 times higher** (Ctrl + mouse wheel or the magnifier buttons).
 - **Strip Silence…** in a clip's right-click menu now shows the result on screen while you move the sliders for threshold, minimum silence, fade time and fade curve. OK applies it.
+- **R, M, S and I are now to the right of the track name** in the track header, so they can be pressed even at the smallest track height. TAKE and Mono / Stereo moved to the row below.
+- Dragging the lower half of a waveform now **starts the range selection at once**, and very short ranges can be selected at high zoom.
+- Fixed Ctrl+T on a range shorter than 20 ms removing that part of the audio, or not cutting at all. Clips can now be as short as 0.1 ms.
+- A clip being moved now goes sideways only while the mouse pointer is within its own track.
+- Where clips overlap, the lower clip's fade can now be changed too.
+- Fixed: at high zoom, waveforms could keep flickering when clips using the same recording were side by side.
+- The keys for changing the waveform height with the mouse wheel are now **Ctrl+Shift** instead of Alt+Shift.
+- The chat's text size can be changed with Ctrl+-, Ctrl+= and Ctrl+0 (normal size).
 - **Note**: MyDAW 5.6 and earlier do not read tempo and time signature changes during the song, and saving there loses them.
 
 ## Changes in 5.6
