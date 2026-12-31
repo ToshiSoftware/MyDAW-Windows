@@ -10,6 +10,7 @@
 #include "../Models/Localization.h"
 #include "../Models/Takes.h"
 #include "../Models/VolumeAutomation.h"
+#include "FadeSettingsDialog.h"
 #include "TakeHeader.h"
 #include "VolumeAutomationLane.h"
 #include "WaveformCache.h"
@@ -87,7 +88,7 @@ public:
             const bool isBarStart = doc.showsBeats && beat.isBarStart();
             if (isBarStart)
             {
-                const float barWidth = (float) (map.seconds (beat.tick + MIDITiming::ticksPerBar (beat.meter)) * pps - scroll) - x;
+                const float barWidth = drawable (map.seconds (beat.tick + MIDITiming::ticksPerBar (beat.meter)) * pps - scroll) - x;
                 g.setColour (orange.withAlpha (beat.bar % 2 == 0 ? 0.055f : 0.025f));
                 g.fillRect (x, 0.0f, barWidth, height);
             }
@@ -135,8 +136,8 @@ public:
             drawFlag (g, false, *end);
 
         // Punch range: blinks while standing by, lit while recording inside.
-        const float startX = (float) (map.secondsAtBeat (doc.punchRange.startBeat) * pps - scroll);
-        const float endX = (float) (map.secondsAtBeat (doc.punchRange.endBeat) * pps - scroll);
+        const float startX = drawable (map.secondsAtBeat (doc.punchRange.startBeat) * pps - scroll);
+        const float endX = drawable (map.secondsAtBeat (doc.punchRange.endBeat) * pps - scroll);
         auto& engine = state.engine();
         const bool enabled = doc.punchRange.enabled;
         const bool lit = ! (enabled && engine.isRecordPass() && ! engine.isPunchRecording()) || blinkLit();
@@ -156,7 +157,7 @@ public:
 
         // The playhead's ball: bounces once per beat while the transport runs.
         const double now = owner.playheadTime();
-        const float ballX = (float) (now * pps - scroll);
+        const float ballX = drawable (now * pps - scroll);
         float lift = 0.0f;
         if (engine.isPlaying())
         {
@@ -175,7 +176,7 @@ public:
             const bool isStart = drag == Drag::songStart;
             if (auto t = isStart ? state.songStartTime() : state.songEndTime())
             {
-                const float x = (float) (*t * pps - scroll);
+                const float x = drawable (*t * pps - scroll);
                 const auto text = positionText (state, *t);
                 const auto f = monoFont (9.0f, true);
                 const float w = juce::GlyphArrangement::getStringWidth (f, text) + 8.0f;
@@ -280,7 +281,7 @@ private:
     double dragStartTime = 0.0;
     std::optional<double> seekTarget;
 
-    float timeToX (double t) const { return (float) (t * owner.pixelsPerSecond() - owner.scrollX()); }
+    float timeToX (double t) const { return drawable (t * owner.pixelsPerSecond() - owner.scrollX()); }
     double xToTime (float x) const { return std::max (0.0, (x + owner.scrollX()) / owner.pixelsPerSecond()); }
 
     float punchHandleX (bool start) const
@@ -290,7 +291,7 @@ private:
         const double t = state.tempoMap().secondsAtBeat (start ? r.startBeat : r.endBeat);
         // Kept inside the ruler at the timeline's left end.
         const double timelineX = std::max (12.0, t * owner.pixelsPerSecond());
-        return (float) (timelineX - owner.scrollX());
+        return drawable (timelineX - owner.scrollX());
     }
 
     bool pennantHit (bool start, double time, juce::Point<float> p) const
@@ -483,7 +484,7 @@ public:
         }
 
         // Playhead line (its ball is in the ruler).
-        const float x = (float) (owner.playheadTime() * pps - scroll);
+        const float x = drawable (owner.playheadTime() * pps - scroll);
         g.setColour (owner.playheadColour());
         g.fillRect (x - 1.0f, 0.0f, 2.0f, (float) std::max (getHeight(), 300));
         lastPlayheadX = x;
@@ -629,6 +630,7 @@ public:
             case Target::body:
             case Target::none:
                 mode = hit.fileMissing ? Mode::missingClip : Mode::pendingClip;
+                pressedInLowerHalf = hit.lowerHalf;
                 pressDown (e.mods);
                 return;
         }
@@ -678,9 +680,10 @@ public:
                 // As SwiftUI's DragGesture: from 10 points.
                 if (distance < 10 || c == nullptr)
                     return;
-                if (e.mods.isCtrlDown())
+                if (e.mods.isCtrlDown() || pressedInLowerHalf)
                 {
-                    // Ctrl-drag on a clip selects a time range instead of moving.
+                    // Ctrl-drag on a clip, or a drag from its lower half (as in
+                    // a take), selects a time range instead of moving.
                     state.beginTimeSelection (pressContent.x / pps, pressContent.y);
                     mode = Mode::timeRange;
                     break;
@@ -705,6 +708,7 @@ public:
                 if (distance < 10 || c == nullptr)
                     return;
                 state.beginClipHandleEdit (hitTrackID, hitClipID);
+                state.markClipsTrimmed();
                 mode = mode == Mode::pendingTrimLeft ? Mode::trimLeft : Mode::trimRight;
                 break;
             default:
@@ -890,8 +894,11 @@ public:
             return;
         }
         const auto* t = hit.onTrack ? owner.projectState.track (hit.trackID) : nullptr;
-        // An open hand over the upper half of a take, where clips are moved.
-        const auto plain = t != nullptr && Takes::isTake (*t) ? Cursor::DraggingHandCursor : Cursor::NormalCursor;
+        // An open hand over the upper half of a clip and of a take, where clips
+        // are moved; the text pointer over a clip's lower half, which selects ranges.
+        const bool isAudioClip = hit.clipID.isNotEmpty() && ! hit.midi && ! hit.fileMissing;
+        const auto plain = isAudioClip && hit.lowerHalf ? Cursor::IBeamCursor
+                         : isAudioClip || (t != nullptr && Takes::isTake (*t)) ? Cursor::DraggingHandCursor : Cursor::NormalCursor;
         switch (hit.target)
         {
             case Target::trimLeft:  setMouseCursor (Cursor::LeftEdgeResizeCursor); break;
@@ -956,12 +963,20 @@ private:
         bool fileMissing = false;
         bool midi = false;   // clipID is a MIDI clip's
         bool takeRange = false;   // the lower half of a take, which selects ranges
+        bool lowerHalf = false;   // of an audio clip, which selects ranges too
     };
 
     struct ClipGeometry
     {
+        /** To draw: an end far off the screen lies just off it. */
         juce::Rectangle<float> box;
-        float fadeInWidth = 0.0f, fadeOutWidth = 0.0f;
+        /** Where the ends are. */
+        double left = 0.0, right = 0.0;
+        double fadeInWidth = 0.0, fadeOutWidth = 0.0;
+        double centre() const { return (left + right) / 2.0; }
+        double fadeInEnd() const { return left + fadeInWidth; }
+        double fadeOutStart() const { return right - fadeOutWidth; }
+        bool fadeInHidden = false, fadeOutHidden = false;   // wholly under other clips
         bool fadeInLocked = false, fadeOutLocked = false;
         FadeCurve fadeInCurve, fadeOutCurve;
     };
@@ -973,7 +988,7 @@ private:
     Mode mode = Mode::none;
     juce::Point<double> pressContent;
     juce::String hitTrackID, hitClipID;
-    bool handledOnPress = false;
+    bool handledOnPress = false, pressedInLowerHalf = false;
     double initialStart = 0.0, initialValue = 0.0;
     float dragBoxHeight = 20.0f;
     std::optional<float> imageOriginX;   // while a lane is painted into an image (paintInverted)
@@ -1045,13 +1060,15 @@ private:
 
     /** The lane's layering: only clips whose files exist take part, as in playback;
         clips dragged to another track already count there. */
-    std::vector<ClipLayerSpan> laneSpans (const TrackDocument& track)
+    std::vector<ClipLayerSpan> laneSpans (const TrackDocument& track) { return ClipLayering::spans (laneClips (track)); }
+
+    std::vector<ClipDocument> laneClips (const TrackDocument& track)
     {
         std::vector<ClipDocument> present;
         for (const auto& c : owner.projectState.layeringClips (track))
             if (fileExists (clipFile (c)))
                 present.push_back (c);
-        return ClipLayering::spans (present);
+        return present;
     }
 
     /** Middle of a curve handle, from the clip's top. In a take it stays in the
@@ -1074,14 +1091,26 @@ private:
 
     static float boxHeightFor (float laneHeight) { return std::max (20.0f, laneHeight - 4.0f); }
 
+    /** A box from left to right whose ends stay near the screen: far off it they
+        would be too large to draw with, and take long to draw dashed. */
+    juce::Rectangle<float> visibleBox (double left, double right, float top, float height) const
+    {
+        const double low = -256.0, high = getWidth() + 256.0;
+        const float x = (float) juce::jlimit (low, high, left);
+        return { x, top, (float) juce::jlimit (low, high, right) - x, height };
+    }
+
     ClipGeometry geometry (const ClipDocument& c, float laneTop, float laneHeight, const std::vector<ClipLayerSpan>& spans) const
     {
         const double pps = owner.pixelsPerSecond();
         ClipGeometry g;
-        g.box = { (float) (c.startTime * pps - owner.scrollX()), laneTop + 2.0f,
-                  std::max (4.0f, (float) (c.duration * pps)), boxHeightFor (laneHeight) };
-        g.fadeInWidth = (float) (c.fadeInDuration * pps);
-        g.fadeOutWidth = (float) (c.fadeOutDuration * pps);
+        g.left = c.startTime * pps - owner.scrollX();
+        g.right = g.left + std::max (4.0, c.duration * pps);
+        g.box = visibleBox (g.left, g.right, laneTop + 2.0f, boxHeightFor (laneHeight));
+        g.fadeInWidth = c.fadeInDuration * pps;
+        g.fadeOutWidth = c.fadeOutDuration * pps;
+        g.fadeInHidden = ClipLayering::isFadeCovered (spans, c.id, true, c.fadeInDuration);
+        g.fadeOutHidden = ClipLayering::isFadeCovered (spans, c.id, false, c.fadeOutDuration);
         g.fadeInLocked = ClipLayering::isEdgeCovered (spans, c.id, true);
         g.fadeOutLocked = ClipLayering::isEdgeCovered (spans, c.id, false);
         g.fadeInCurve = ClipLayering::resolvedCurve (spans, c.id, true);
@@ -1113,6 +1142,9 @@ private:
         // The topmost clip under the pointer (later clips lie on top).
         for (auto it = track->clips.rbegin(); it != track->clips.rend(); ++it)
         {
+            // While Strip Silence shows what will be left of a clip, it takes no clicks.
+            if (const auto* preview = state.silencePreview(); preview != nullptr && preview->cutsOf (it->id) != nullptr)
+                continue;
             const auto g = geometry (*it, laneTop, (float) row->height, spans);
             if (! g.box.contains (p))
                 continue;
@@ -1123,23 +1155,24 @@ private:
                 hit.target = Target::body;
                 return hit;
             }
-            const float lx = p.x - g.box.getX(), ly = p.y - g.box.getY();
-            const float w = g.box.getWidth(), h = g.box.getHeight();
-            auto near = [&] (float cx, float cy, float half) { return std::abs (lx - cx) <= half && std::abs (ly - cy) <= half; };
+            const double lx = p.x - g.left, w = g.right - g.left;
+            const float ly = p.y - g.box.getY(), h = g.box.getHeight();
+            hit.lowerHalf = ! isTake && ly > h / 2.0f;
+            auto near = [&] (double cx, float cy, float half) { return std::abs (lx - cx) <= half && std::abs (ly - cy) <= half; };
             // From the top of the clip's overlays down.
-            if (! g.fadeOutLocked && g.fadeOutWidth >= 16.0f && near (w - g.fadeOutWidth / 2.0f, curveHandleY (g.fadeOutCurve, h, isTake), 10.0f))
+            if (! g.fadeOutLocked && g.fadeOutWidth >= 16.0 && near (w - g.fadeOutWidth / 2.0, curveHandleY (g.fadeOutCurve, h, isTake), 10.0f))
                 hit.target = Target::curveOut;
-            else if (! g.fadeInLocked && g.fadeInWidth >= 16.0f && near (g.fadeInWidth / 2.0f, curveHandleY (g.fadeInCurve, h, isTake), 10.0f))
+            else if (! g.fadeInLocked && g.fadeInWidth >= 16.0 && near (g.fadeInWidth / 2.0, curveHandleY (g.fadeInCurve, h, isTake), 10.0f))
                 hit.target = Target::curveIn;
             else if (! g.fadeOutLocked && near (w - g.fadeOutWidth, 0.0f, 8.0f))
                 hit.target = Target::fadeOut;
             else if (! g.fadeInLocked && near (g.fadeInWidth, 0.0f, 8.0f))
                 hit.target = Target::fadeIn;
-            else if (std::abs (lx - w / 2.0f) <= 12.0f && ly <= 13.0f)
+            else if (std::abs (lx - w / 2.0) <= 12.0 && ly <= 13.0f)
                 hit.target = Target::gain;
-            else if (lx >= w - 10.0f)
+            else if (lx >= w - 10.0)
                 hit.target = Target::trimRight;
-            else if (lx < 10.0f)
+            else if (lx < 10.0)
                 hit.target = Target::trimLeft;
             else
                 hit.target = Target::body;
@@ -1150,14 +1183,13 @@ private:
             return hit;
         for (auto it = track->midiClips.rbegin(); it != track->midiClips.rend(); ++it)
         {
-            auto box = midiBox (*it, laneTop, (float) row->height);
-            box.setWidth (std::max (4.0f, box.getWidth()));
-            if (! box.contains (p))
+            const auto midi = midiBox (*it, laneTop, (float) row->height);
+            const double right = std::max (midi.left + 4.0, midi.right);
+            if (p.x < midi.left || p.x >= right || p.y < midi.box.getY() || p.y >= midi.box.getBottom())
                 continue;
             hit.clipID = it->id;
             hit.midi = true;
-            const float lx = p.x - box.getX();
-            hit.target = lx < 6.0f ? Target::trimLeft : lx >= box.getWidth() - 6.0f ? Target::trimRight : Target::body;
+            hit.target = p.x < midi.left + 6.0 ? Target::trimLeft : p.x >= right - 6.0 ? Target::trimRight : Target::body;
             return hit;
         }
         return hit;
@@ -1169,7 +1201,7 @@ private:
         mode = Mode::none;
         hitTrackID.clear();
         hitClipID.clear();
-        handledOnPress = false;
+        handledOnPress = pressedInLowerHalf = false;
         dragTrackDelta = 0;
     }
 
@@ -1242,12 +1274,21 @@ private:
 
     // MIDI clips (WaveformLaneView's MIDIClipView) ---------------------------------------
 
-    juce::Rectangle<float> midiBox (const MIDIClipDocument& c, float laneTop, float laneHeight) const
+    struct MIDIBox
+    {
+        juce::Rectangle<float> box;   // to draw (visibleBox)
+        double left = 0.0, right = 0.0;
+    };
+
+    MIDIBox midiBox (const MIDIClipDocument& c, float laneTop, float laneHeight) const
     {
         auto& state = owner.projectState;
         const double pps = owner.pixelsPerSecond();
-        return { (float) (state.secondsOfTick (c.startTick) * pps - owner.scrollX()), laneTop + 2.0f,
-                 std::max (2.0f, (float) ((state.secondsOfTick (c.startTick + c.lengthTicks) - state.secondsOfTick (c.startTick)) * pps)), std::max (1.0f, laneHeight - 4.0f) };
+        MIDIBox result;
+        result.left = state.secondsOfTick (c.startTick) * pps - owner.scrollX();
+        result.right = std::max (result.left + 2.0, state.secondsOfTick (c.startTick + c.lengthTicks) * pps - owner.scrollX());
+        result.box = visibleBox (result.left, result.right, laneTop + 2.0f, std::max (1.0f, laneHeight - 4.0f));
+        return result;
     }
 
     /** Mouse-down: a press on an unselected clip selects it (Shift adds). A
@@ -1369,10 +1410,11 @@ private:
 
     /** A MIDI clip drawn as its notes, the pitch range filling its height up to a
         note thickness that still reads as a note (MIDIClipPreview). */
-    static void paintMIDIClip (juce::Graphics& g, const MIDIClipDocument& c, juce::Rectangle<float> box,
+    static void paintMIDIClip (juce::Graphics& g, const MIDIClipDocument& c, const MIDIBox& place,
                                juce::Colour trackColour, const TempoMap& map, bool selected)
     {
         constexpr float maximumNoteHeight = 10.0f;
+        const auto box = place.box;
         g.saveState();
         juce::Path shape;
         shape.addRoundedRectangle (box, 3.0f);
@@ -1397,19 +1439,19 @@ private:
             const float top = box.getY() + 3.0f + std::max (0.0f, (available - rows * rowHeight) / 2.0f);
             // Notes lie where they sound: closer together where it is faster.
             const double clipStart = map.seconds (c.startTick);
-            const double scale = box.getWidth() / std::max (1.0e-9, map.seconds (c.startTick + c.lengthTicks) - clipStart);
-            const auto place = [&] (juce::int64 contentTick)
-            { return box.getX() + (float) ((map.seconds (c.startTick + contentTick - c.contentOffsetTicks) - clipStart) * scale); };
+            const double scale = (place.right - place.left) / std::max (1.0e-9, map.seconds (c.startTick + c.lengthTicks) - clipStart);
+            const auto xOf = [&] (juce::int64 contentTick)
+            { return place.left + (map.seconds (c.startTick + contentTick - c.contentOffsetTicks) - clipStart) * scale; };
             const auto clip = g.getClipBounds().toFloat();
             juce::RectangleList<float> bars;
             for (const auto& n : c.notes)
             {
                 if (n.isMuted || n.startTick < c.contentOffsetTicks || n.startTick >= visibleEnd)
                     continue;
-                const float x = place (n.startTick);
-                const float w = std::max (1.0f, place (n.startTick + n.lengthTicks) - x);
-                if (x > clip.getRight() || x + w < clip.getX())
+                const double left = xOf (n.startTick), right = std::max (left + 1.0, xOf (n.startTick + n.lengthTicks));
+                if (left > clip.getRight() || right < clip.getX())
                     continue;
+                const float x = drawable (left), w = drawable (right) - x;
                 const float y = top + (float) (high - n.pitch) * rowHeight;
                 bars.addWithoutMerging ({ x, y, std::min (w, box.getRight() - x), std::max (1.0f, rowHeight - 0.5f) });
             }
@@ -1487,11 +1529,11 @@ private:
             // While dragged to another track the clips are drawn above every lane.
             if (selected && midiDragOffset != 0.0f)
                 continue;
-            const auto box = midiBox (c, lane.getY(), lane.getHeight());
-            if (box.getX() > width || box.getRight() < 0.0f)
+            const auto place = midiBox (c, lane.getY(), lane.getHeight());
+            if (place.left > width || place.right < 0.0)
                 continue;
-            paintMIDIClip (g, c, box, trackColour, state.tempoMap(), selected);
-            paintBadges (g, box, 3.0f, numbers, c.id);
+            paintMIDIClip (g, c, place, trackColour, state.tempoMap(), selected);
+            paintBadges (g, place.box, 3.0f, numbers, c.id);
         }
     }
 
@@ -1512,9 +1554,12 @@ private:
             {
                 if (! state.isClipSelected (track->id, c.id))
                     continue;
-                const auto box = midiBox (c, (float) rowLocalTop (row) + midiDragOffset, (float) row.height);
+                const auto place = midiBox (c, (float) rowLocalTop (row) + midiDragOffset, (float) row.height);
+                if (place.left > getWidth() || place.right < 0.0)
+                    continue;
+                const auto box = place.box;
                 g.beginTransparencyLayer (c.isMuted ? 0.35f : 0.85f);
-                paintMIDIClip (g, c, box, trackColour, state.tempoMap(), true);
+                paintMIDIClip (g, c, place, trackColour, state.tempoMap(), true);
                 g.endTransparencyLayer();
                 juce::Path outline, dashed;
                 outline.addRoundedRectangle (box.reduced (1.0f), 3.0f);
@@ -1549,24 +1594,204 @@ private:
             centredText (g, tr ("No Audio Recorded - Click [R] to Arm for Recording"), r, white (0.25), font (11.0f));
     }
 
-    /** The waveform of a clip in its box (both channels on a stereo track). */
-    void paintClipWaveform (juce::Graphics& g, const ClipDocument& c, juce::Rectangle<float> box, bool stereo,
-                            const ClipLayering::Envelope* envelope, juce::Colour trackColour)
+    /** A lower clip heard through the fades of the clip being drawn. */
+    struct CrossfadeLayer
+    {
+        juce::File file;
+        std::shared_ptr<const WaveformPeaks> peaks;
+        double rate = 48000.0;
+        /** Seconds in the file at the clip's start. */
+        double sourceStart = 0.0;
+        /** The clip's own gain (linear). */
+        double level = 1.0;
+        ClipLayering::Envelope envelope;
+    };
+
+    /** What a waveform shows besides its samples. */
+    struct WaveformParts
+    {
+        /** Playback gain: the waveform is drawn at the level it will be heard. */
+        std::optional<ClipLayering::Envelope> envelope;
+        /** Left blank, in seconds from the clip's start. */
+        std::vector<std::pair<double, double>> hidden;
+        /** Clips below, added where they are heard with it. */
+        std::vector<CrossfadeLayer> crossfades;
+        /** The parts to draw while silence is being stripped. */
+        const SilenceCuts* cuts = nullptr;
+    };
+
+    /** The clips heard together with the clip while it fades: those under it. */
+    std::vector<CrossfadeLayer> crossfadesUnder (const ClipDocument& c, const std::vector<ClipDocument>& clips, const std::vector<ClipLayerSpan>& spans)
+    {
+        std::vector<CrossfadeLayer> layers;
+        if (c.isMuted || (! (c.fadeInDuration > 0.0) && ! (c.fadeOutDuration > 0.0)))
+            return layers;
+        const auto upper = std::find_if (spans.begin(), spans.end(), [&] (const ClipLayerSpan& s) { return s.id == c.id; });
+        if (upper == spans.end())
+            return layers;
+        for (auto span = spans.begin(); span != upper; ++span)
+        {
+            if (span->isMuted || span->start >= upper->end || span->end <= upper->start)
+                continue;
+            const auto lower = std::find_if (clips.begin(), clips.end(), [&] (const ClipDocument& x) { return x.id == span->id; });
+            if (lower == clips.end())
+                continue;
+            const auto file = clipFile (*lower);
+            auto peaks = peaksFor (file);
+            auto envelope = ClipLayering::Envelope::make (spans, span->id);
+            if (peaks == nullptr || ! envelope.has_value())
+                continue;
+            const double rate = peaks->sampleRate > 0.0 ? peaks->sampleRate : 48000.0;
+            layers.push_back ({ file, std::move (peaks), rate, lower->sourceStartTime, ClipEdit::linearGain (lower->gainDB), std::move (*envelope) });
+        }
+        return layers;
+    }
+
+    /** Reads a lower clip's waveform by timeline position, at the same level of
+        detail as paintWaveform. */
+    struct CrossfadeReader
+    {
+        const CrossfadeLayer& layer;
+        double samplesPerColumn;
+        const WaveformPeaks::Level& level;
+        const std::vector<juce::int16>& data;
+        std::shared_ptr<const WaveformSampleWindow> window;
+        const std::vector<float>* samples = nullptr;
+
+        /** from ... to: the visible part (timeline seconds). */
+        CrossfadeReader (const CrossfadeLayer& l, int channel, double secondsPerColumn, double from, double to)
+            : layer (l), samplesPerColumn (l.rate * secondsPerColumn),
+              level (l.peaks->fine.count() > 0 && samplesPerColumn < WaveformPeaks::samplesPerPeak ? l.peaks->fine : l.peaks->coarse),
+              data (level.data (channel))
+        {
+            from = std::max (from, l.envelope.span().start);
+            to = std::min (to, l.envelope.span().end);
+            if (! (from < to) || &level != &l.peaks->fine || samplesPerColumn >= WaveformPeaks::fineSamplesPerPeak)
+                return;
+            const auto start = std::max<juce::int64> (0, (juce::int64) position (from) - 1);
+            window = WaveformCache::instance().samples (l.file, start, (juce::int64) std::ceil (position (to)));
+            if (window != nullptr && ! window->combined.empty())
+                samples = &window->samples (channel);
+        }
+
+        /** The frame of the file heard at time. */
+        double position (double time) const { return (time - layer.envelope.span().start + layer.sourceStart) * layer.rate; }
+
+        bool hasSamples (double from, double to) const
+        {
+            // The clip's edges may cut a column: the rest of it is silent.
+            const auto first = (juce::int64) position (std::max (from, layer.envelope.span().start));
+            const auto last = (juce::int64) position (std::min (to, layer.envelope.span().end));
+            return samples != nullptr && first >= window->startFrame && last <= window->endFrame();
+        }
+
+        double sample (double time) const
+        {
+            const double place = position (time) - (double) window->startFrame;
+            const auto index = (juce::int64) std::floor (place);
+            if (index < 0 || index >= (juce::int64) samples->size())
+                return 0.0;
+            const double value = (*samples)[(size_t) index];
+            const double next = index + 1 < (juce::int64) samples->size() ? (double) (*samples)[(size_t) index + 1] : value;
+            return value + (next - value) * (place - (double) index);
+        }
+
+        /** Lowest and highest value of the column starting at time. */
+        std::optional<std::pair<double, double>> extremes (double time) const
+        {
+            const double start = std::max (0.0, position (time));
+            const int count = (int) data.size() / 2;
+            const double size = level.samplesPerPeak;
+            if (start / size >= count)
+                return std::nullopt;
+            const int first = (int) (start / size);
+            const int last = std::min (count, std::max (first + 1, (int) std::ceil ((start + samplesPerColumn) / size)));
+            int low = 32767, high = -32767;
+            for (int i = first; i < last; ++i)
+            {
+                low = std::min (low, (int) data[(size_t) i * 2]);
+                high = std::max (high, (int) data[(size_t) i * 2 + 1]);
+            }
+            return std::make_pair (low / 32767.0, high / 32767.0);
+        }
+    };
+
+    /** The waveform of a clip in its box (both channels on a stereo track); clipX: where the clip starts. */
+    void paintClipWaveform (juce::Graphics& g, const ClipDocument& c, double clipX, juce::Rectangle<float> box, bool stereo,
+                            const WaveformParts& parts, juce::Colour trackColour)
     {
         const auto file = clipFile (c);
         auto peaks = peaksFor (file);
         if (peaks == nullptr)
             return;
-        const double scale = owner.projectState.document().waveformVerticalScale * ClipEdit::linearGain (c.gainDB);
-        const double clipStart = c.startTime;
         if (stereo)
         {
             const float half = (box.getHeight() - 1.0f) / 2.0f;
-            paintWaveform (g, file, *peaks, 0, box.withHeight (half), clipStart, c.sourceStartTime, c.duration, scale, envelope, trackColour, box.getX());
-            paintWaveform (g, file, *peaks, 1, box.withTrimmedTop (half + 1.0f), clipStart, c.sourceStartTime, c.duration, scale, envelope, trackColour, box.getX());
+            paintWaveform (g, file, *peaks, 0, box.withHeight (half), c, parts, trackColour, clipX);
+            paintWaveform (g, file, *peaks, 1, box.withTrimmedTop (half + 1.0f), c, parts, trackColour, clipX);
         }
         else
-            paintWaveform (g, file, *peaks, -1, box, clipStart, c.sourceStartTime, c.duration, scale, envelope, trackColour, box.getX());
+            paintWaveform (g, file, *peaks, -1, box, c, parts, trackColour, clipX);
+    }
+
+    /** A clip while Strip Silence is open: the boxes that will be left with their
+        waveform and fades, and the threshold (SilencePreviewClipView). */
+    void paintSilenceCuts (juce::Graphics& g, const ClipDocument& c, const ClipGeometry& geo, const SilenceCuts& cuts, bool stereo, juce::Colour trackColour)
+    {
+        const double pps = owner.pixelsPerSecond();
+        const auto box = geo.box;
+        g.saveState();
+        if (c.isMuted)
+            g.beginTransparencyLayer (0.35f);
+        g.reduceClipRegion (box.toNearestInt());
+
+        std::vector<const SilenceCuts::Piece*> shown;
+        for (const auto& piece : cuts.pieces)
+            if (geo.left + piece.end * pps >= 0.0 && geo.left + piece.start * pps <= getWidth())
+                shown.push_back (&piece);
+        auto boxOf = [&] (const SilenceCuts::Piece& piece)
+        {
+            const double left = geo.left + piece.start * pps;
+            return visibleBox (left, std::max (left + 1.0, geo.left + piece.end * pps), box.getY(), box.getHeight());
+        };
+        g.setColour (trackColour.withAlpha (0.16f));
+        for (const auto* piece : shown)
+            g.fillRoundedRectangle (boxOf (*piece), 3.0f);
+
+        WaveformParts parts;
+        parts.cuts = &cuts;
+        paintClipWaveform (g, c, geo.left, box, stereo, parts, trackColour);
+
+        // The threshold, above and below the centre of each channel.
+        auto thresholdLines = [&] (juce::Rectangle<float> r)
+        {
+            const double level = std::pow (10.0, cuts.thresholdDB / 20.0) * r.getHeight() / 2.0 * 0.92
+                                 * owner.projectState.document().waveformVerticalScale;
+            if (level >= r.getHeight() / 2.0)
+                return;
+            g.setColour (yellow.withAlpha (0.7f));
+            for (const double y : { r.getCentreY() - level, r.getCentreY() + level })
+                g.fillRect (box.getX(), (float) y - 0.5f, box.getWidth(), 1.0f);
+        };
+        if (stereo)
+        {
+            const float half = (box.getHeight() - 1.0f) / 2.0f;
+            thresholdLines (box.withHeight (half));
+            thresholdLines (box.withTrimmedTop (half + 1.0f));
+        }
+        else
+            thresholdLines (box);
+
+        for (const auto* piece : shown)
+        {
+            g.setColour (juce::Colours::white);
+            g.drawRoundedRectangle (boxOf (*piece).reduced (0.75f), 3.0f, 1.5f);
+            paintFadeLine (g, box, geo.left + piece->start * pps, piece->fadeIn * pps, piece->fadeInCurve);
+            paintFadeLine (g, box, geo.left + piece->end * pps, -piece->fadeOut * pps, piece->fadeOutCurve);
+        }
+        if (c.isMuted)
+            g.endTransparencyLayer();
+        g.restoreState();
     }
 
     void paintClips (juce::Graphics& g, const TrackDocument& track, juce::Rectangle<float> lane, const juce::File& folder)
@@ -1578,9 +1803,16 @@ private:
         const float width = (float) getWidth();
         const auto trackColour = colour (track.color);
         const bool stereo = track.channelMode != "Mono";
-        const auto spans = laneSpans (track);
+        const auto clips = laneClips (track);
+        const auto spans = ClipLayering::spans (clips);
         const auto numbers = ClipLayering::layerNumbers (spans);
         const auto& preview = state.clipDragPreview();
+        // While a clip is moved over this lane, or the start or end of one in it
+        // is dragged, its clips show their plain waveforms, and nothing where they
+        // lie under another one, to line up the zero crossings. The fades show
+        // again once it is dropped.
+        const auto& moving = preview.has_value() ? preview->clipIDs : state.trimmedClipIDs();
+        const bool isMoving = std::any_of (spans.begin(), spans.end(), [&] (const ClipLayerSpan& s) { return moving.count (s.id) > 0; });
 
         for (const auto& c : track.clips)
         {
@@ -1589,7 +1821,7 @@ private:
                 continue;
             const auto geo = geometry (c, lane.getY(), lane.getHeight(), spans);
             const auto box = geo.box;
-            if (box.getX() > width || box.getRight() < 0.0f)
+            if (geo.left > width || geo.right < 0.0)
                 continue;
             const auto file = clipFile (c);
             const bool selected = state.isClipSelected (track.id, c.id);
@@ -1600,15 +1832,22 @@ private:
                 g.fillRect (box);
                 g.setColour (red.withAlpha (0.85f));
                 g.drawRect (box, selected ? 2.0f : 1.0f);
-                auto text = box.reduced (8.0f, 0.0f);
+                const auto text = box.withWidth ((float) std::min (4000.0, geo.right - geo.left)).withCentre ({ drawable (geo.centre()), box.getCentreY() }).reduced (8.0f, 0.0f);
                 icon (g, Icons::warning, text.withHeight (box.getHeight() / 2.0f - 2.0f).withY (box.getCentreY() - 30.0f), red.withAlpha (0.9f), 14.0f);
-                centredText (g, tr ("The recording file cannot be found."), text.withHeight (16.0f).withCentre ({ box.getCentreX(), box.getCentreY() }),
+                centredText (g, tr ("The recording file cannot be found."), text.withHeight (16.0f).withCentre (text.getCentre()),
                              white (0.9), font (11.0f, true));
-                centredText (g, file.getFileName(), text.withHeight (14.0f).withCentre ({ box.getCentreX(), box.getCentreY() + 16.0f }),
+                centredText (g, file.getFileName(), text.withHeight (14.0f).withCentre (text.getCentre().translated (0.0f, 16.0f)),
                              white (0.7), monoFont (10.0f));
                 paintBadges (g, box, 8.0f, numbers, c.id, c.sourceTakeNumber, c.isStretched());
                 continue;
             }
+
+            if (const auto* silence = state.silencePreview())
+                if (const auto* cuts = silence->cutsOf (c.id))
+                {
+                    paintSilenceCuts (g, c, geo, *cuts, stereo, trackColour);
+                    continue;
+                }
 
             g.saveState();
             if (c.isMuted)
@@ -1618,15 +1857,24 @@ private:
             g.setColour (trackColour.withAlpha (0.08f));
             g.fillRoundedRectangle (box, 3.0f);
 
-            const auto envelope = ClipLayering::Envelope::make (spans, c.id);
-            paintClipWaveform (g, c, box, stereo, envelope ? &*envelope : nullptr, trackColour);
-            paintFadeLines (g, box, geo);
+            // Where clips overlap, the top one draws what is heard, crossfades
+            // included; the ones below draw nothing.
+            WaveformParts parts;
+            parts.hidden = ClipLayering::coveredRanges (spans, c.id);
+            if (! isMoving)
+            {
+                parts.envelope = ClipLayering::Envelope::make (spans, c.id);
+                parts.crossfades = crossfadesUnder (c, clips, spans);
+            }
+            paintClipWaveform (g, c, geo.left, box, stereo, parts, trackColour);
+            if (! isMoving)
+                paintFadeLines (g, box, geo);
 
             // Parts fully hidden under upper clips.
             for (const auto& s : ClipLayering::segments (spans, c.id))
                 if (s.kind == ClipLayering::SegmentKind::hidden)
                 {
-                    const float x0 = (float) (s.start * pps - scroll), x1 = (float) (s.end * pps - scroll);
+                    const float x0 = drawable (s.start * pps - scroll), x1 = drawable (s.end * pps - scroll);
                     if (x1 > x0)
                     {
                         g.setColour (black (0.55));
@@ -1638,7 +1886,7 @@ private:
             g.drawRoundedRectangle (box.reduced (selected ? 1.0f : 0.5f), 3.0f, selected ? 2.0f : 1.0f);
             // Under the handles, so all of them stay visible.
             paintBadges (g, box, 8.0f, numbers, c.id, c.sourceTakeNumber, c.isStretched());
-            paintHandles (g, geo, Takes::isTake (track));
+            paintHandles (g, geo, Takes::isTake (track), ! isMoving);
             if (c.isMuted)
                 g.endTransparencyLayer();
             g.restoreState();
@@ -1648,7 +1896,7 @@ private:
     }
 
     /** Gain capsule, fade dots and curve diamonds (WaveformLaneView's clip overlays). */
-    void paintHandles (juce::Graphics& g, const ClipGeometry& geo, bool isTake)
+    void paintHandles (juce::Graphics& g, const ClipGeometry& geo, bool isTake, bool withFades)
     {
         const auto box = geo.box;
         auto shadowed = [&g] (const juce::Path& p)
@@ -1660,14 +1908,20 @@ private:
         };
         // Gain: a capsule at the top centre.
         g.setColour (white (0.95));
-        g.fillRoundedRectangle (juce::Rectangle<float> (8.5f, 5.0f).withCentre ({ box.getCentreX(), box.getY() + 6.5f }), 2.5f);
+        g.fillRoundedRectangle (juce::Rectangle<float> (8.5f, 5.0f).withCentre ({ drawable (geo.centre()), box.getY() + 6.5f }), 2.5f);
+        if (! withFades)
+            return;
+        auto isOnScreen = [this] (double x) { return x > -20.0 && x < getWidth() + 20.0; };
         // Fade dots, centred on the top edge (half shown).
         for (int side = 0; side < 2; ++side)
         {
             const bool in = side == 0;
             if (in ? geo.fadeInLocked : geo.fadeOutLocked)
                 continue;
-            const float x = in ? box.getX() + geo.fadeInWidth : box.getRight() - geo.fadeOutWidth;
+            const double place = in ? geo.fadeInEnd() : geo.fadeOutStart();
+            if (! isOnScreen (place))
+                continue;
+            const float x = (float) place;
             juce::Path dot;
             dot.addEllipse (juce::Rectangle<float> (10.0f, 10.0f).withCentre ({ x, box.getY() }));
             shadowed (dot);
@@ -1676,11 +1930,12 @@ private:
         for (int side = 0; side < 2; ++side)
         {
             const bool in = side == 0;
-            const float fadeWidth = in ? geo.fadeInWidth : geo.fadeOutWidth;
-            if ((in ? geo.fadeInLocked : geo.fadeOutLocked) || fadeWidth < 16.0f)
+            const double fadeWidth = in ? geo.fadeInWidth : geo.fadeOutWidth;
+            const double place = in ? geo.left + fadeWidth / 2.0 : geo.right - fadeWidth / 2.0;
+            if ((in ? geo.fadeInLocked : geo.fadeOutLocked) || fadeWidth < 16.0 || ! isOnScreen (place))
                 continue;
             const auto& curve = in ? geo.fadeInCurve : geo.fadeOutCurve;
-            const float x = in ? box.getX() + fadeWidth / 2.0f : box.getRight() - fadeWidth / 2.0f;
+            const float x = (float) place;
             const float y = box.getY() + curveHandleY (curve, box.getHeight(), isTake);
             juce::Path diamond;
             diamond.addRectangle (-4.0f, -4.0f, 8.0f, 8.0f);
@@ -1705,12 +1960,11 @@ private:
         return { scale > 0.0f ? scale : 1.0f, origin };
     }
 
-    /** One rectangle per pixel column, from its lowest to its highest sample, at the level it is heard. */
+    /** One rectangle per pixel column, from its lowest to its highest sample, at the level it is heard.
+        clipX: where the clip starts (zoomed in, far off the screen). */
     void paintWaveform (juce::Graphics& g, const juce::File& file, const WaveformPeaks& peaks, int channel, juce::Rectangle<float> r,
-                        double clipStart, double sourceStart, double duration, double verticalScale,
-                        const ClipLayering::Envelope* envelope, juce::Colour c, float clipX)
+                        const ClipDocument& clip, const WaveformParts& parts, juce::Colour c, double clipX)
     {
-        juce::ignoreUnused (clipStart);
         const double pps = owner.pixelsPerSecond();
         const double rate = peaks.sampleRate > 0 ? peaks.sampleRate : 48000.0;
         const double samplesPerColumn = rate / pps;
@@ -1719,30 +1973,37 @@ private:
         const auto& data = level.data (channel);
         const int count = (int) data.size() / 2;
         const double samplesPerPeak = level.samplesPerPeak;
+        const double laneScale = owner.projectState.document().waveformVerticalScale;
+        const double verticalScale = laneScale * ClipEdit::linearGain (clip.gainDB);
 
         const float centreY = r.getCentreY();
-        const double maxAmplitude = r.getHeight() / 2.0 * 0.92 * verticalScale;
-        g.setColour (white (0.12));
-        g.fillRect (r.getX(), centreY - 0.5f, r.getWidth(), 1.0f);
+        const double unit = r.getHeight() / 2.0 * 0.92;
+        if (parts.cuts == nullptr)
+        {
+            g.setColour (white (0.12));
+            g.fillRect (r.getX(), centreY - 0.5f, r.getWidth(), 1.0f);
+        }
 
-        const int firstColumn = std::max (0, (int) std::floor (std::max (0.0, -(double) clipX)));
-        const int lastColumn = (int) std::ceil (std::min (duration * pps, (double) getWidth() - clipX));
-        const bool shaped = envelope != nullptr && envelope->hasShape();
-        const double envelopeOrigin = shaped ? envelope->span().start : 0.0;
+        // Columns are counted from the clip's start; those on screen.
+        const auto firstColumn = (juce::int64) std::floor (std::max (0.0, -clipX));
+        const auto lastColumn = (juce::int64) std::ceil (std::min (clip.duration * pps, (double) getWidth() - clipX));
+        if (firstColumn >= lastColumn)
+            return;
+        const bool shaped = parts.envelope.has_value() && parts.envelope->hasShape();
 
         juce::RectangleList<float> bars;
         const auto snapped = pixelColumns (g);
-        const double startSample = sourceStart * rate;
+        const double startSample = clip.sourceStartTime * rate;
 
         // Zoomed in past the fine level, the raw samples of the visible part
         // (read in the background; the fine level until then).
         std::shared_ptr<const WaveformSampleWindow> window;
         const std::vector<float>* samples = nullptr;
         juce::int64 samplesStart = 0;
-        if (useFine && samplesPerColumn < WaveformPeaks::fineSamplesPerPeak && firstColumn < lastColumn)
+        if (useFine && samplesPerColumn < WaveformPeaks::fineSamplesPerPeak)
         {
-            const auto neededStart = (juce::int64) (startSample + firstColumn * samplesPerColumn);
-            const auto neededEnd = (juce::int64) std::ceil (startSample + lastColumn * samplesPerColumn);
+            const auto neededStart = (juce::int64) (startSample + (double) firstColumn * samplesPerColumn);
+            const auto neededEnd = (juce::int64) std::ceil (startSample + (double) lastColumn * samplesPerColumn);
             window = WaveformCache::instance().samples (file, std::max<juce::int64> (0, neededStart - 1), neededEnd);
             if (window != nullptr)
             {
@@ -1751,15 +2012,40 @@ private:
             }
         }
 
-        for (int column = firstColumn; column < lastColumn; ++column)
+        std::vector<CrossfadeReader> readers;
+        for (const auto& layer : parts.crossfades)
         {
-            const double columnStart = startSample + column * samplesPerColumn;
+            const double from = clip.startTime + (double) firstColumn / pps, to = clip.startTime + (double) lastColumn / pps;
+            if (std::max (from, layer.envelope.span().start) < std::min (to, layer.envelope.span().end))
+                readers.emplace_back (layer, channel, 1.0 / pps, from, to);
+        }
+        std::vector<std::pair<const CrossfadeReader*, double>> heard;
+
+        // Only what is painted again (the playhead moves a few pixels at a time).
+        const auto painted = g.getClipBounds();
+        const auto paintFirst = std::max (firstColumn, (juce::int64) std::floor (painted.getX() - clipX) - 2);
+        const auto paintLast = std::min (lastColumn, (juce::int64) std::ceil (painted.getRight() - clipX) + 2);
+        for (auto column = paintFirst; column < paintLast; ++column)
+        {
+            const double middleTime = ((double) column + 0.5) / pps;
+            if (std::any_of (parts.hidden.begin(), parts.hidden.end(), [&] (const auto& range) { return middleTime >= range.first && middleTime <= range.second; }))
+                continue;
+            double gain = 1.0;
+            if (parts.cuts != nullptr)
+            {
+                const auto cutGain = parts.cuts->gain (middleTime);
+                if (! cutGain.has_value())
+                    continue;
+                gain = *cutGain;
+            }
+            const double columnStart = startSample + (double) column * samplesPerColumn;
             float lowValue = 1.0f, highValue = -1.0f;
             // Frames of this column in the sample window; the previous sample
             // is included so neighbouring columns join.
             const auto sampleFirst = (juce::int64) columnStart - 1 - samplesStart;
             const auto sampleLast = (juce::int64) std::ceil (columnStart + samplesPerColumn) - samplesStart;
-            if (samples != nullptr && ! samples->empty() && sampleFirst >= 0 && sampleLast <= (juce::int64) samples->size())
+            const bool hasSamples = samples != nullptr && ! samples->empty() && sampleFirst >= 0 && sampleLast <= (juce::int64) samples->size();
+            if (hasSamples)
             {
                 lowValue = std::numeric_limits<float>::infinity();
                 highValue = -std::numeric_limits<float>::infinity();
@@ -1784,11 +2070,52 @@ private:
                 lowValue = (float) (low / 32767.0);
                 highValue = (float) (high / 32767.0);
             }
-            double gain = 1.0;
             if (shaped)
-                gain = envelope->gain (envelopeOrigin + (column + 0.5) / pps);
-            float top = centreY - (float) (highValue * maxAmplitude * gain);
-            float bottom = centreY - (float) (lowValue * maxAmplitude * gain);
+                gain = parts.envelope->gain (parts.envelope->span().start + middleTime);
+            const double ownLevel = verticalScale * gain;
+            double lowest = lowValue * ownLevel, highest = highValue * ownLevel;
+
+            // In a crossfade, the sum of what is heard.
+            heard.clear();
+            const double columnTime = clip.startTime + (double) column / pps;
+            for (const auto& reader : readers)
+                if (const double lower = reader.layer.envelope.gain (clip.startTime + middleTime) * reader.layer.level * laneScale; lower > 0.0)
+                    heard.push_back ({ &reader, lower });
+            if (! heard.empty())
+            {
+                if (hasSamples && std::all_of (heard.begin(), heard.end(), [&] (const auto& h)
+                                               { return h.first->hasSamples (columnTime - 1.0 / rate, columnTime + 1.0 / pps); }))
+                {
+                    lowest = std::numeric_limits<double>::infinity();
+                    highest = -lowest;
+                    for (auto i = sampleFirst; i < std::max (sampleFirst + 1, sampleLast); ++i)
+                    {
+                        const double time = clip.startTime + ((double) (i + samplesStart) - startSample) / rate;
+                        double value = (*samples)[(size_t) i] * ownLevel;
+                        for (const auto& [reader, lower] : heard)
+                            value += reader->sample (time) * lower;
+                        lowest = std::min (lowest, value);
+                        highest = std::max (highest, value);
+                    }
+                }
+                else
+                {
+                    // Only extremes are known: the middles add up, the widths as unrelated sounds do.
+                    double middle = (lowest + highest) / 2.0;
+                    double square = std::pow ((highest - lowest) / 2.0, 2.0);
+                    for (const auto& [reader, lower] : heard)
+                        if (const auto peak = reader->extremes (columnTime))
+                        {
+                            middle += (peak->first + peak->second) / 2.0 * lower;
+                            square += std::pow ((peak->second - peak->first) / 2.0 * lower, 2.0);
+                        }
+                    lowest = middle - std::sqrt (square);
+                    highest = middle + std::sqrt (square);
+                }
+            }
+
+            float top = centreY - (float) (highest * unit);
+            float bottom = centreY - (float) (lowest * unit);
             if (bottom - top < 1.0f)
             {
                 const float middle = (top + bottom) / 2.0f;
@@ -1799,43 +2126,44 @@ private:
             bottom = juce::jlimit (r.getY(), r.getBottom(), bottom);
             if (bottom > top)
             {
-                const float left = snapped (clipX + (float) column);
-                bars.addWithoutMerging ({ left, top, snapped (clipX + (float) (column + 1)) - left, bottom - top });
+                const float left = snapped ((float) (clipX + (double) column));
+                bars.addWithoutMerging ({ left, top, snapped ((float) (clipX + (double) (column + 1))) - left, bottom - top });
             }
         }
         g.setGradientFill (juce::ColourGradient (c.withAlpha (0.95f), 0.0f, r.getY(), c.withAlpha (0.6f), 0.0f, r.getBottom(), false));
         g.fillRectList (bars);
     }
 
-    void paintFadeLines (juce::Graphics& g, juce::Rectangle<float> box, const ClipGeometry& geo)
+    /** One fade line from the silent end at edge over width pixels (to the left when negative). */
+    void paintFadeLine (juce::Graphics& g, juce::Rectangle<float> box, double edge, double width, const FadeCurve& curve)
     {
         constexpr int steps = 32;
+        if (std::abs (width) < 1.0e-6)
+            return;
+        // Only the part on screen: zoomed in, a fade is many screens wide.
+        const double low = -20.0, high = getWidth() + 20.0;
+        double from = (juce::jlimit (low, high, edge) - edge) / width, to = (juce::jlimit (low, high, edge + width) - edge) / width;
+        if (! (to > from))
+            return;
+        juce::Path p;
+        for (int i = 0; i <= steps; ++i)
+        {
+            const double ramp = from + (to - from) * i / steps;
+            const juce::Point<float> pt ((float) (edge + width * ramp), box.getY() + box.getHeight() * (float) (1.0 - Fade::value (curve, ramp)));
+            i == 0 ? p.startNewSubPath (pt) : p.lineTo (pt);
+        }
         g.setColour (white (0.85));
-        if (geo.fadeInWidth > 0.0f)
-        {
-            const float w = std::min (box.getWidth(), geo.fadeInWidth);
-            juce::Path p;
-            for (int i = 0; i <= steps; ++i)
-            {
-                const double ramp = (double) i / steps;
-                const juce::Point<float> pt (box.getX() + w * (float) ramp, box.getY() + box.getHeight() * (float) (1.0 - Fade::value (geo.fadeInCurve, ramp)));
-                i == 0 ? p.startNewSubPath (pt) : p.lineTo (pt);
-            }
-            g.strokePath (p, juce::PathStrokeType (1.5f));
-        }
-        if (geo.fadeOutWidth > 0.0f)
-        {
-            const float startX = std::max (box.getX(), box.getRight() - geo.fadeOutWidth);
-            juce::Path p;
-            for (int i = 0; i <= steps; ++i)
-            {
-                const double progress = (double) i / steps;
-                const juce::Point<float> pt (startX + (box.getRight() - startX) * (float) progress,
-                                             box.getY() + box.getHeight() * (float) (1.0 - Fade::value (geo.fadeOutCurve, 1.0 - progress)));
-                i == 0 ? p.startNewSubPath (pt) : p.lineTo (pt);
-            }
-            g.strokePath (p, juce::PathStrokeType (1.5f));
-        }
+        g.strokePath (p, juce::PathStrokeType (1.5f));
+    }
+
+    /** A fade lying wholly under other clips has no line: it would show through them. */
+    void paintFadeLines (juce::Graphics& g, juce::Rectangle<float> box, const ClipGeometry& geo)
+    {
+        const double length = geo.right - geo.left;
+        if (geo.fadeInWidth > 0.0 && ! geo.fadeInHidden)
+            paintFadeLine (g, box, geo.left, std::min (length, geo.fadeInWidth), geo.fadeInCurve);
+        if (geo.fadeOutWidth > 0.0 && ! geo.fadeOutHidden)
+            paintFadeLine (g, box, geo.right, -std::min (length, geo.fadeOutWidth), geo.fadeOutCurve);
     }
 
     /** The range selected in a take, shown inverted. JUCE has no blend mode for
@@ -1879,8 +2207,8 @@ private:
         if (! selection.has_value())
             return;
         const double pps = owner.pixelsPerSecond();
-        const float x = (float) (selection->start * pps - owner.scrollX());
-        const float w = std::max (1.0f, (float) ((selection->end - selection->start) * pps));
+        const float x = drawable (selection->start * pps - owner.scrollX());
+        const float w = std::max (1.0f, drawable (selection->end * pps - owner.scrollX()) - x);
         for (const auto& row : owner.rows)
         {
             if (row.row.isFolder
@@ -1904,7 +2232,8 @@ private:
         const auto& rect = owner.projectState.marqueeRect();
         if (! rect.has_value())
             return;
-        const auto r = rect->translated (-owner.scrollX(), -owner.scrollY).toFloat();
+        // Its sides far off the screen lie just off it.
+        const auto r = rect->translated (-owner.scrollX(), -owner.scrollY).getIntersection (getLocalBounds().toDouble().expanded (256.0)).toFloat();
         g.setColour (white (0.08));
         g.fillRect (r);
         juce::Path outline;
@@ -1926,6 +2255,7 @@ private:
         if (! preview.has_value())
             return;
         const double pps = owner.pixelsPerSecond();
+        const auto laneIDs = state.visibleTrackIDs();
         for (const auto& row : owner.rows)
         {
             if (row.row.isFolder)
@@ -1934,20 +2264,36 @@ private:
             if (track == nullptr)
                 continue;
             const auto trackColour = colour (track->color);
+            // The plain waveform, to line up the zero crossings; the fades show once
+            // it is dropped. Blank where it would lie under another clip.
+            std::optional<std::vector<ClipLayerSpan>> landingSpans;
             for (const auto& c : track->clips)
             {
                 if (preview->clipIDs.count (c.id) == 0)
                     continue;
-                const auto box = juce::Rectangle<float> ((float) (c.startTime * pps - owner.scrollX()),
-                                                         (float) rowLocalTop (row) + 2.0f + (float) preview->verticalOffset,
-                                                         std::max (4.0f, (float) (c.duration * pps)), boxHeightFor ((float) row.height));
+                const double left = c.startTime * pps - owner.scrollX(), right = left + std::max (4.0, c.duration * pps);
+                if (left > getWidth() || right < 0.0)
+                    continue;
+                const auto box = visibleBox (left, right, (float) rowLocalTop (row) + 2.0f + (float) preview->verticalOffset, boxHeightFor ((float) row.height));
+                if (! landingSpans.has_value())
+                {
+                    const auto own = std::find (laneIDs.begin(), laneIDs.end(), track->id);
+                    const auto landing = own - laneIDs.begin() + preview->trackDelta;
+                    const auto* target = own != laneIDs.end() && landing >= 0 && landing < (std::ptrdiff_t) laneIDs.size()
+                                             ? state.track (laneIDs[(size_t) landing]) : nullptr;
+                    landingSpans = laneSpans (target != nullptr ? *target : *track);
+                }
                 g.saveState();
                 g.beginTransparencyLayer (c.isMuted ? 0.35f : 0.85f);
                 g.reduceClipRegion (box.toNearestInt());
                 g.setColour (trackColour.withAlpha (0.08f));
                 g.fillRoundedRectangle (box, 3.0f);
                 if (fileExists (clipFile (c)))
-                    paintClipWaveform (g, c, box, track->channelMode != "Mono", nullptr, trackColour);
+                {
+                    WaveformParts parts;
+                    parts.hidden = ClipLayering::coveredRanges (*landingSpans, c.id);
+                    paintClipWaveform (g, c, left, box, track->channelMode != "Mono", parts, trackColour);
+                }
                 g.endTransparencyLayer();
                 g.restoreState();
 
@@ -1982,23 +2328,22 @@ private:
         switch (mode)
         {
             case Mode::gain:
-                paintValueTooltip (g, formatGain (c->gainDB), { box.getCentreX() + 50.0f - 30.0f, box.getY() + 2.0f }, false);
+                paintValueTooltip (g, formatGain (c->gainDB), { drawable (geo.centre()) + 50.0f - 30.0f, box.getY() + 2.0f }, false);
                 break;
             case Mode::fadeIn:
                 paintValueTooltip (g, trFormat ("Fade In %@", { formatFadeTime (c->fadeInDuration) }),
-                                   { box.getX() + geo.fadeInWidth + 8.0f, box.getY() + 2.0f }, false);
+                                   { drawable (geo.fadeInEnd()) + 8.0f, box.getY() + 2.0f }, false);
                 break;
             case Mode::fadeOut:
                 paintValueTooltip (g, trFormat ("Fade Out %@", { formatFadeTime (c->fadeOutDuration) }),
-                                   { box.getRight() - geo.fadeOutWidth - 8.0f, box.getY() + 2.0f }, true);
+                                   { drawable (geo.fadeOutStart()) - 8.0f, box.getY() + 2.0f }, true);
                 break;
             case Mode::curveIn:
             case Mode::curveOut:
             {
                 const bool in = mode == Mode::curveIn;
                 const auto& curve = in ? geo.fadeInCurve : geo.fadeOutCurve;
-                const float fadeWidth = in ? geo.fadeInWidth : geo.fadeOutWidth;
-                const float handleX = in ? box.getX() + fadeWidth / 2.0f : box.getRight() - fadeWidth / 2.0f;
+                const float handleX = drawable (in ? geo.left + geo.fadeInWidth / 2.0 : geo.right - geo.fadeOutWidth / 2.0);
                 paintValueTooltip (g, formatCurve (curve),
                                    { handleX + 12.0f, box.getY() + curveHandleY (curve, box.getHeight(), Takes::isTake (*track)) - 8.0f }, false);
                 break;
@@ -2026,9 +2371,11 @@ private:
         const double displayStart = punch.has_value() ? std::max (punch->first, *fileStart) : *fileStart;
         if (liveEnd <= displayStart)
             return;   // waiting for the punch-in
-        const float x = (float) (displayStart * pps - scroll);
-        const float w = std::max (4.0f, (float) ((liveEnd - displayStart) * pps));
-        const auto box = juce::Rectangle<float> (x, lane.getY() + 2.0f, w, boxHeight);
+        const double x = displayStart * pps - scroll;
+        const double w = std::max (4.0, (liveEnd - displayStart) * pps);
+        if (x > getWidth() || x + w < 0.0)
+            return;
+        const auto box = visibleBox (x, x + w, lane.getY() + 2.0f, boxHeight);
 
         g.saveState();
         g.reduceClipRegion (box.toNearestInt());
@@ -2047,7 +2394,7 @@ private:
             juce::RectangleList<float> bars;
             const auto snapped = pixelColumns (g);
             const int firstColumn = std::max (0, (int) std::floor (-x));
-            const int lastColumn = (int) std::ceil (std::min ((double) w, getWidth() - (double) x));
+            const int lastColumn = (int) std::ceil (std::min (w, getWidth() - x));
             for (int column = firstColumn; column < lastColumn; ++column)
             {
                 const double t0 = displayStart + column / pps - *fileStart;
@@ -2076,8 +2423,8 @@ private:
                 bottom = juce::jlimit (r.getY(), r.getBottom(), bottom);
                 if (bottom > top)
                 {
-                    const float left = snapped (x + (float) column);
-                    bars.addWithoutMerging ({ left, top, snapped (x + (float) (column + 1)) - left, bottom - top });
+                    const float left = snapped ((float) (x + column));
+                    bars.addWithoutMerging ({ left, top, snapped ((float) (x + column + 1)) - left, bottom - top });
                 }
             }
             g.setGradientFill (juce::ColourGradient (c.withAlpha (0.95f), 0.0f, r.getY(), c.withAlpha (0.6f), 0.0f, r.getBottom(), false));
@@ -2156,6 +2503,8 @@ private:
                 menu.addSeparator();
             }
             addEditItems (menu);
+            menu.addSeparator();
+            addFadeSettingsItem (menu);
         }
         menu.showMenuAsync (juce::PopupMenu::Options().withTargetScreenArea (
             juce::Rectangle<int> (1, 1).withPosition (juce::Desktop::getMousePosition())));
@@ -2169,6 +2518,17 @@ private:
         i.setAction (std::move (action));
         i.shortcutKeyDescription = shortcut;
         return i;
+    }
+
+    /** The fades clips get by themselves. A clip's own fades are set with its handles. */
+    void addFadeSettingsItem (juce::PopupMenu& menu)
+    {
+        menu.addItem (item (tr ("Fade Shape Settings\xe2\x80\xa6"), ! owner.projectState.isEditLocked(),
+                            [weak = juce::Component::SafePointer<ArrangerView> (&owner)]
+                            {
+                                if (weak != nullptr)
+                                    FadeSettingsDialog::show (weak->getTopLevelComponent(), weak->projectState);
+                            }));
     }
 
     /** Clipboard commands, plus the range commands when a range is selected. */
@@ -2300,8 +2660,8 @@ private:
                                 [s, trackID, clipID] { s->normalizeClips (trackID, clipID); }));
             menu.addItem (item (isMulti ? trFormat ("Reverse (%lld)", { n }) : tr ("Reverse"), ! isRecording,
                                 [s, trackID, clipID] { s->reverseClips (trackID, clipID); }));
-            menu.addItem (item (isMulti ? trFormat ("Strip Silence\xe2\x80\xa6 (%lld)", { n }) : tr ("Strip Silence\xe2\x80\xa6"), ! isRecording,
-                                [s, trackID, clipID] { s->stripSilenceClips (trackID, clipID); }));
+            menu.addItem (item (isMulti ? trFormat ("Strip Silence\xe2\x80\xa6 (%lld)", { n }) : tr ("Strip Silence\xe2\x80\xa6"),
+                                state.canStripSilence (trackID, clipID), [s, trackID, clipID] { s->showStripSilence (trackID, clipID); }));
             const auto following = std::count_if (targets.begin(), targets.end(),
                                                   [s] (const auto& t) { return s->clip (t.first, t.second)->followsTempo(); });
             menu.addItem (item (isMulti ? trFormat ("Stretch to Follow the Tempo (%lld)", { n }) : tr ("Stretch to Follow the Tempo"),
@@ -2326,6 +2686,8 @@ private:
         menu.addSeparator();
         if (! isMissingOnly)
         {
+            addFadeSettingsItem (menu);
+            menu.addSeparator();
             menu.addItem (item (isMulti ? trFormat ("Duplicate Recordings (%lld)", { n }) : tr ("Duplicate Recording"), ! isRecording,
                                 [s, trackID, clipID] { s->duplicateMenuTargets (trackID, clipID); }, "Ctrl+D"));
             const int splitCount = (int) state.splittableMenuTargets (trackID, clipID).size();
@@ -2504,7 +2866,7 @@ public:
         {
             juce::Graphics::ScopedSaveState saved (g);
             g.reduceClipRegion (lane);
-            const float x = (float) lane.getX() + (float) (owner.playheadTime() * owner.pixelsPerSecond() - owner.scrollX());
+            const float x = (float) lane.getX() + drawable (owner.playheadTime() * owner.pixelsPerSecond() - owner.scrollX());
             g.setColour (owner.playheadColour());
             g.fillRect (x - 1.0f, 0.0f, 2.0f, (float) getHeight());
             lastPlayheadX = x;
@@ -3224,7 +3586,7 @@ void ArrangerView::timerCallback()
 
     // The playhead: only the strips it leaves and enters are drawn again.
     const double pps = pixelsPerSecond();
-    const float x = (float) (drawnPlayheadTime * pps - scrollX());
+    const float x = drawable (drawnPlayheadTime * pps - scrollX());
     if (std::abs (x - lanes->lastPlayheadX) >= 0.5f)
     {
         const float from = std::min (x, lanes->lastPlayheadX), to = std::max (x, lanes->lastPlayheadX);

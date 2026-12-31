@@ -699,7 +699,8 @@ void TransportBar::paint (juce::Graphics& g)
     };
     const auto& doc = projectState.document();
     icon (g, Icons::timeline, zoomIconBounds.toFloat(), white (0.6), 10.0f);
-    valueText (juce::String (juce::roundToInt (doc.pixelsPerSecond)), zoomValueBounds);
+    // Five digits when zoomed in all the way: they reach into the gap after the slider.
+    valueText (juce::String (juce::roundToInt (doc.pixelsPerSecond)), zoomValueBounds.withTrimmedLeft (-5));
     icon (g, Icons::rows, heightIconBounds.toFloat(), white (0.6), 10.0f);
     valueText (juce::String::charToString ((juce::juce_wchar) 0xD7) + juce::String (doc.trackHeightScale, 1), heightValueBounds);
     icon (g, Icons::waveform, waveformIconBounds.toFloat(), white (0.6), 10.0f);

@@ -254,45 +254,6 @@ juce::String duplicateName (const juce::String& name, const std::set<juce::Strin
     return base + " " + juce::String (number);
 }
 
-std::vector<ClipDocument> stripSilencePieces (const ClipDocument& clip, const std::vector<std::pair<double, double>>& silences,
-                                              double fadeDuration, double minimumSilence, std::optional<double> givenLength)
-{
-    const double length = givenLength.value_or (clip.duration);
-    // The fades lie outside the detected sound, reaching into the silence.
-    // Each silence is at least the minimum length, so at most half of it on
-    // each side keeps neighbouring pieces apart.
-    const double fade = std::min (fadeDuration, minimumSilence / 2.0);
-    const double clipEnd = clip.startTime + clip.duration;
-    std::vector<std::pair<double, double>> sound;
-    double soundStart = 0.0;
-    for (const auto& [silenceStart, silenceEnd] : silences)
-    {
-        if (silenceStart > soundStart)
-            sound.push_back ({ soundStart, silenceStart });
-        soundStart = silenceEnd;
-    }
-    if (soundStart < length)
-        sound.push_back ({ soundStart, length });
-
-    std::vector<ClipDocument> pieces;
-    for (const auto& [rangeStart, rangeEnd] : sound)
-    {
-        const double start = rangeStart > 0.0 ? clip.startTime + std::max (0.0, rangeStart - fade) : clip.startTime;
-        const double end = rangeEnd < length ? std::min (clipEnd, clip.startTime + rangeEnd + fade) : clipEnd;
-        auto p = piece (clip, start, end);
-        if (! p.has_value())
-            continue;
-        // Edges shared with the original clip keep its fades.
-        const double pieceFade = std::min (fade, p->duration / 2.0);
-        if (start > clip.startTime)
-            setFadeIn (*p, pieceFade);
-        if (end < clipEnd)
-            setFadeOut (*p, pieceFade);
-        pieces.push_back (*p);
-    }
-    return pieces;
-}
-
 bool sameCurve (const FadeCurve& a, const FadeCurve& b)
 {
     return a.kind == b.kind && (a.kind != FadeCurve::Kind::bend || a.midpoint == b.midpoint);

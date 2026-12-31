@@ -307,11 +307,11 @@ pre { background: #f3f5f7; padding: 8px 12px; border-radius: 4px; font-size: 9.5
 <tr><td class="n">2</td><td><b>Fade in</b>: drag the white dot at the top left to the right so the sound starts gradually. Over the dot, the pointer turns into a pointing hand.</td></tr>
 <tr><td class="n">3</td><td><b>Fade out</b>: drag the white dot at the top right to the left so the sound ends gradually (the pointer turns into a pointing hand, as for the fade in).</td></tr>
 <tr><td class="n">4</td><td><b>Gain</b>: drag the short bar at the top centre up or down to change the clip volume (−∞ to +36 dB; below −72 dB it becomes −∞, silence). Over the bar, the pointer turns into an up-down arrow.</td></tr>
-<tr><td class="n">5</td><td><b>Body</b>: click to select (thick white frame), drag to move — also onto another track.</td></tr>
+<tr><td class="n">5</td><td><b>Body</b>: click to select (thick white frame). Drag the <b>upper half</b> to move the clip, also onto another track. Drag the <b>lower half</b> to select a time range (see “Selecting a time range” below). The pointer is a hand over the upper half and a text cursor over the lower half.</td></tr>
 <tr><td class="n">6</td><td><b>Fade curve</b>: the white diamond in the middle of each fade line (the pointer turns into a pointing hand over it). Drag it up or down to change the fade's shape (see “Shaping a fade” below).</td></tr>
 <tr><td class="n">7</td><td><b>Value readout</b>: while you hold handle 2, 3, 4 or 6, a small box shows the fade length, the clip volume (dB) or the curve shape.</td></tr>
 </table>
-<p>Waveforms are drawn at the level you will actually hear: they shrink along the fade curves, and raising or lowering the gain makes them taller or shorter.</p>
+<p>Waveforms are drawn at the level you will actually hear: they shrink along the fade curves, and raising or lowering the gain makes them taller or shorter. While you move a clip or drag one of its edges, the plain waveform is shown without fades, so that you can line it up.</p>
 
 <h3>Shaping a fade</h3>
 <p>Drag the diamond in the middle of a fade line (figure 6-1, item 6) up or down to bend the fade. The readout shows the level at the exact middle of the fade.</p>
@@ -322,7 +322,16 @@ pre { background: #f3f5f7; padding: 8px 12px; border-radius: 4px; font-size: 9.5
 <tr><td>Middle at -6.0 dB (<b>Linear</b>)</td><td>A straight line. The diamond snaps here when close.</td></tr>
 <tr><td>Moved down</td><td>Sagging: a fade-in rises slowly; a fade-out drops early.</td></tr>
 </table>
-<p><b>Double-click</b> the diamond to return to <b>Auto</b>: linear for a fade against silence, equal power for a crossfade over another clip. If a fade is too short to show its diamond, zoom in horizontally.</p>
+<p><b>Double-click</b> the diamond to return to the shape that suits the place: linear for a fade against silence, equal power for a crossfade over another clip. Once a clip has a fade, moving or overlapping clips does not change its length or shape. If a fade is too short to show its diamond, zoom in horizontally.</p>
+
+<h3>Automatic fades</h3>
+<p>A clip that breaks off in the middle of a sound can click. MyDAW prevents this by adding a short fade:</p>
+<ul>
+<li>When you move a clip onto another one: at both ends of the clip you moved.</li>
+<li>When you pull joined clips apart, or delete a clip or a range between others: at the ends where the sound breaks off, also on the neighbouring clip you did not move.</li>
+</ul>
+<p>Splitting alone adds no fades, and an end that already has a fade is not changed. To remove a fade, drag its white dot back to the edge.</p>
+<p>Set the length (10 ms at first) and the shape with <b>Fade Shape Settings…</b> in the right-click menu. The settings are saved with the project and used for the fades added from then on. With 0 ms, no fades are added.</p>
 
 <h3>Selecting clips</h3>
 <figure><img src="images/selection.svg" alt="Marquee and range selection"><figcaption>Figure 6-2 Marquee (1), the clips it selected (2), and a range selection (3)</figcaption></figure>
@@ -340,7 +349,7 @@ pre { background: #f3f5f7; padding: 8px 12px; border-radius: 4px; font-size: 9.5
 <h3>Selecting a time range</h3>
 <p>Instead of whole clips, you can select “from this second to that second”. Use it to remove or keep just part of a clip.</p>
 <ol class="steps">
-<li>Hold <span class="key">Ctrl</span> and drag from where the range should start to where it should end. You can start on a clip or on an empty spot.</li>
+<li>Drag in the <b>lower half</b> of a clip from where the range should start to where it should end. With <span class="key">Ctrl</span> held down, you can also start in the upper half of a clip or on an empty spot.</li>
 <li>The range is shown as a white band (figure 6-2, item 3). Drag up or down to extend it over several tracks. Volume automation dots in the range are selected with it and turn white (chapter 9). <span class="key">Shift</span>-click inside the range to deselect only the range; the dots stay selected.</li>
 <li>Then use one of these:</li>
 </ol>
@@ -348,7 +357,7 @@ pre { background: #f3f5f7; padding: 8px 12px; border-radius: 4px; font-size: 9.5
 <tr><th>Action</th><th>Result</th></tr>
 <tr><td><span class="key">Delete</span> (or right-click → <b>Delete Range</b>)</td><td>Removes the audio inside the range (leaving silence). Clips are split at the range edges. <span class="key">Delete</span> also deletes the automation dots that are selected (chapter 9).</td></tr>
 <tr><td>Right-click → <b>Crop to Range</b></td><td>Keeps only the audio inside the range and removes what is before and after it.</td></tr>
-<tr><td>Right-click → <b>Split at Range Edges</b></td><td>Splits clips at both ends of the range.</td></tr>
+<tr><td><span class="key">Ctrl+T</span> (or right-click → <b>Split at Range Edges</b>)</td><td>Splits clips at both ends of the range. The piece cut out goes to the top layer (chapter 7).</td></tr>
 <tr><td><span class="key">Ctrl+C</span> / <span class="key">Ctrl+X</span></td><td>Copies / cuts the audio inside the range, along with the automation dots that are selected (chapter 9).</td></tr>
 </table>
 
@@ -370,7 +379,8 @@ pre { background: #f3f5f7; padding: 8px 12px; border-radius: 4px; font-size: 9.5
 <li><b>Delete Range / Crop to Range / Split at Range Edges</b>: shown only while a range is selected.</li>
 <li><b>Normalize</b>: sets the clip's gain so its loudest sample reaches 0 dBFS (the 24-bit maximum). The whole recording is measured, including parts hidden by trimming. The audio file is not changed (the gain limit is +36 dB).</li>
 <li><b>Reverse</b>: plays the clip backwards. A reversed WAV file (such as <code>Reverse_Bass_001.wav</code>) is written to <code>Recordings</code> and the clip switches to it. Fade lengths and shapes swap ends as well.</li>
-<li><b>Strip Silence…</b>: removes the parts where the audio stays at or below the silence level for at least the given number of seconds. Useful for clearing the unrecorded parts of stems exported from another DAW. In the dialog, set the silence level (dB, −72 dB at first), the minimum silence length (seconds) and the fade in/out (ms, 10 ms at first). Any single sample above the silence level counts as sound, so for stems with dither or faint noise, set the level above it. To remove only digital zero, use −144 dB. The clips are split around the silent parts, the silent pieces are deleted, and the new clip edges get fades. The fades sit outside the sound (in the silence), so the starts and ends of the sound are not cut into. A fade longer than half the minimum silence length is shortened to half of it. The audio files are not changed.</li>
+<li><b>Strip Silence…</b>: cuts out the parts without sound, showing the result while you adjust it (see “Strip Silence” below).</li>
+<li><b>Fade Shape Settings…</b>: sets the length and shape of the fades that are added automatically (see “Automatic fades” below).</li>
 <li><b>Choose Recording File…</b>: picks the file again if it cannot be found. Available when a single clip is selected.</li>
 <li><b>Mute / Unmute Recording</b>: silences the clips. If any of them is not muted the item mutes them all; when all are muted it unmutes them.</li>
 <li><b>Duplicate Recording</b>: copies the selected clips as one block whose start lands on the playhead (spacing and tracks kept). The copies become the selection.</li>
@@ -379,6 +389,23 @@ pre { background: #f3f5f7; padding: 8px 12px; border-radius: 4px; font-size: 9.5
 <li><b>Bring Hidden Clip to Top</b>: shown only when a clip lies completely hidden under the one you right-clicked. Choose it from the list (“[number] file name” and start position) to put it on top.</li>
 <li><b>Delete Recording</b>: deletes it.</li>
 </ul>
+
+<h3>Strip Silence</h3>
+<p>Cuts out all the parts without sound at once. Useful for removing noise between vocal phrases, or the unrecorded parts of stems exported from another DAW.</p>
+<figure><img src="images/strip-silence.svg" alt="Strip Silence"><figcaption>Figure 6-3 Strip Silence: the threshold lines (1), a clip that stays (2), a fade outside the sound (3) and a part that is cut out (4)</figcaption></figure>
+<ol class="steps">
+<li>Right-click a clip and choose <b>Strip Silence…</b>. Select several clips first to treat them together.</li>
+<li>Move the sliders. The clips on screen show the result at once. While the dialog is open you can still scroll, zoom and play (the sound is still the original).</li>
+<li>Click <b>OK</b> to apply it. <b>Cancel</b> changes nothing.</li>
+</ol>
+<table>
+<tr><th>Slider</th><th>What it does</th></tr>
+<tr><td><b>Threshold</b></td><td>Anything at or below this level counts as silence. Yellow lines show it on the waveform. Raise it if noise remains; lower it if quiet sounds disappear.</td></tr>
+<tr><td><b>Minimum Silence</b></td><td>Only silence at least this long is cut out. With a longer time, short pauses stay joined.</td></tr>
+<tr><td><b>Fade Time</b></td><td>Length of the fades at the cuts. They lie outside the sound, so its starts and ends are not cut into. A silence so short that the fades would fill it is not cut out.</td></tr>
+<tr><td><b>Fade Curve</b></td><td>Shape of the fades, shown to the right of the slider.</td></tr>
+</table>
+<p>The values are remembered when you click OK and used the next time. The recording files are not changed.</p>
 
 <h3>Snap</h3>
 <p>With Snap on (figure 3-2, item 14), clip moves, trims, range selections, moving the playhead by clicking the ruler, and moving the song start / end flags snap to whole beats. Turn it off for fine positioning.</p>
@@ -397,9 +424,9 @@ pre { background: #f3f5f7; padding: 8px 12px; border-radius: 4px; font-size: 9.5
 </ol>
 <h3>How overlapping clips play</h3>
 <ul>
-<li>Where clips overlap, <b>only the upper clip (normally the one recorded later) plays</b>. The hidden part of the original clip is shown darker, with a flat (silent) waveform.</li>
-<li>The joins automatically get a <b>crossfade</b> (item 3), so there are no gaps or clicks. The default is 10 ms with an equal-power shape. Across the crossfade the upper clip's waveform grows while the lower clip's shrinks.</li>
-<li>Moving the fade handles of the upper clip (item 4) changes the crossfade length, and the diamond in the middle of the fade line changes its shape (chapter 6). The lower clip automatically gets the same shape mirrored. The lower clip's fade on the overlapped side cannot be edited.</li>
+<li>Where clips overlap, <b>only the upper clip (normally the one recorded later) plays</b>. The hidden part of the original clip is darker and shows no waveform.</li>
+<li>The joins automatically get a <b>crossfade</b> (item 3), so there are no gaps or clicks. The default is 10 ms with an equal-power shape. Across the crossfade, one waveform shows both sounds together, as you hear them.</li>
+<li>Moving the fade handles of the upper clip (item 4) changes the crossfade length, and the diamond in the middle of the fade line changes its shape (chapter 6). The lower clip automatically gets the same shape mirrored. The lower clip's fade on the overlapped side cannot be edited, and has no line when all of it is hidden.</li>
 <li>If you move or delete the upper clip, the lower clip automatically plays normally again.</li>
 <li>You can punch in as many times as you like over the same place. A new take always starts on top, and every join gets its own crossfade.</li>
 </ul>
@@ -407,11 +434,11 @@ pre { background: #f3f5f7; padding: 8px 12px; border-radius: 4px; font-size: 9.5
 <div class="note"><b>This rule applies to every overlap</b>Not only punch takes: whenever clips overlap after moving or duplicating, the clip on the higher layer wins.</div>
 <h3>Clip layers (which clip is on top)</h3>
 <ul>
-<li>At first the layer order is <b>the order in which clips were added to the track</b>: the later a clip was recorded, the higher it is. After a split, the right part is on top.</li>
+<li>At first the layer order is <b>the order in which clips were added to the track</b>: the later a clip was recorded, the higher it is. After a split, the right part is on top; after a split at the edges of a range, the piece cut out is on top of all.</li>
 <li>Each clip shows a small number at its top left for its layer order, counted through the whole track: <b>1 is the bottom, and higher layers have higher numbers</b>.</li>
 <li>To change it, right-click the clip you want on top and choose <b>Bring This Clip to Top</b>. The crossfade lies at the edge of the clip that is on top. For example, where the end of one clip overlaps the start of the next, the change comes at the end of the overlap with the first clip on top, and at its start with the second on top.</li>
 <li>With several clips selected, they all move up together and the one you right-clicked ends on top.</li>
-<li>When clips newly overlap because you moved one, extended an edge or changed the order, a join without a fade automatically gets a 10 ms fade. Existing fades are not changed.</li>
+<li>When clips newly overlap because you moved one, extended an edge or changed the order, a join without a fade automatically gets one (10 ms at first; see “Automatic fades” in chapter 6). Existing fades are not changed.</li>
 <li>Dragging a clip within the same track does <b>not</b> change its layer.</li>
 <li>Clips made with <b>Duplicate Recording</b> or paste (<span class="key">Ctrl+V</span>), and clips moved to another track, are placed on <b>top</b> of that track.</li>
 <li>With <span class="key">Alt</span>-drag, the copy left behind sits directly below the clip you moved.</li>
@@ -1194,7 +1221,7 @@ pre { background: #f3f5f7; padding: 8px 12px; border-radius: 4px; font-size: 9.5
 <h2 class="chapter" id="ch14">14. Adjusting the view</h2>
 <table>
 <tr><th>Adjustment</th><th>How</th></tr>
-<tr><td>Horizontal zoom</td><td>Magnifier buttons, the timeline slider (5–3200 pixels per second), the <b>mouse wheel over the ruler</b>, <span class="key">Ctrl</span>+mouse wheel anywhere, or a <b>touchpad pinch</b></td></tr>
+<tr><td>Horizontal zoom</td><td>Magnifier buttons, the timeline slider (5–51200 pixels per second), the <b>mouse wheel over the ruler</b>, <span class="key">Ctrl</span>+mouse wheel anywhere, or a <b>touchpad pinch</b></td></tr>
 <tr><td>Height of all tracks</td><td>Track height slider (about 0.16–3×), or <span class="key">Alt</span> + mouse wheel over the tracks. The slider scales around the current track, the wheel around the mouse pointer. Using it returns tracks resized one by one to the standard height, so all tracks scale together. Double-clicking the slider returns to the smallest height that still shows the buttons (about 0.3×).</td></tr>
 <tr><td>Height of one track</td><td>Drag the bottom edge of its header</td></tr>
 <tr><td>Waveform height</td><td>Waveform slider (1–256×), or <span class="key">Alt+Shift</span> + mouse wheel over the tracks. Does not change the sound.</td></tr>
@@ -1492,8 +1519,8 @@ gemini mcp list</pre>
 <tr><td><span class="key">Shift</span>-click (in the selected range)</td><td>Deselect only the range (on a dot: add or take out the dot)</td></tr>
 <tr><td><span class="key">Alt</span>-drag (clip)</td><td>Duplicate while moving</td></tr>
 <tr><td><span class="key">Shift</span>-drag (clip)</td><td>Move to a track above or below without changing the time (with <span class="key">Alt</span>: copy)</td></tr>
-<tr><td>Drag (lower half of a take)</td><td>Select a range in the take</td></tr>
-<tr><td>Double-click (fade diamond)</td><td>Reset the fade shape to Auto</td></tr>
+<tr><td>Drag (lower half of an audio clip)</td><td>Select a time range (also in a take)</td></tr>
+<tr><td>Double-click (fade diamond)</td><td>Reset the fade to the shape that suits the place</td></tr>
 <tr><td>Click (time display in the transport bar)</td><td>Switch between beats and time</td></tr>
 <tr><td>Mouse wheel over the ruler / <span class="key">Ctrl</span> + mouse wheel / pinch</td><td>Horizontal zoom</td></tr>
 <tr><td><span class="key">Alt</span> + mouse wheel</td><td>Track height</td></tr>

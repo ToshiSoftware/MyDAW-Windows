@@ -1,0 +1,275 @@
+// MyDAW for Windows — Copyright (C) 2026 ToshiSoftware
+// SPDX-License-Identifier: AGPL-3.0-only
+//
+// Checks of the fades clip edges get by themselves (AutomaticFades), of fades
+// lying under other clips, and of the settings in the project file.
+
+#include "../Source/Models/AutomaticFades.h"
+#include "../Source/Models/ClipEditing.h"
+#include "../Source/Models/ClipLayering.h"
+
+#include <algorithm>
+#include <cmath>
+#include <functional>
+#include <iostream>
+
+namespace
+{
+using namespace mydaw;
+using Clips = std::vector<ClipDocument>;
+using Kind = FadeCurve::Kind;
+
+int failures = 0;
+
+void check (bool condition, const juce::String& what)
+{
+    if (! condition)
+    {
+        ++failures;
+        std::cout << "  FAIL " << what << std::endl;
+    }
+}
+
+bool near (double a, double b) { return std::abs (a - b) < 1e-6; }
+
+/** A part of a 10 s recording. */
+ClipDocument make (const char* id, double start, double duration, const char* file = "a.wav", double source = 1.0)
+{
+    ClipDocument c;
+    c.id = id;
+    c.filePath = file;
+    c.startTime = start;
+    c.sourceStartTime = source;
+    c.duration = duration;
+    c.originalDuration = 10.0;
+    return c;
+}
+
+/** Two tracks, and edits as ProjectState makes them. */
+struct Song
+{
+    ProjectDocument doc;
+
+    explicit Song (Clips first, Clips second = {})
+    {
+        doc.tracks.resize (2);
+        doc.tracks[0].id = "T1";
+        doc.tracks[1].id = "T2";
+        doc.tracks[0].clips = std::move (first);
+        doc.tracks[1].clips = std::move (second);
+    }
+
+    Clips& lane (int track = 0) { return doc.tracks[(size_t) track].clips; }
+
+    /** The clips of a track by time. */
+    Clips sorted (int track = 0)
+    {
+        auto clips = lane (track);
+        std::sort (clips.begin(), clips.end(), [] (const auto& a, const auto& b) { return a.startTime < b.startTime; });
+        return clips;
+    }
+
+    ClipDocument& find (const juce::String& id)
+    {
+        for (auto& t : doc.tracks)
+            for (auto& c : t.clips)
+                if (c.id == id)
+                    return c;
+        jassertfalse;
+        return doc.tracks[0].clips[0];
+    }
+
+    void edit (const std::function<void()>& change, std::vector<std::set<juce::String>> wanted = {}, std::set<juce::String> chosen = {}, bool tempo = false)
+    {
+        std::map<juce::String, Clips> before;
+        for (const auto& t : doc.tracks)
+            before[t.id] = t.clips;
+        change();
+        AutomaticFades::settle (doc, { before, std::move (wanted), std::move (chosen), tempo });
+    }
+
+    /** Cuts 2 ... 3 s out of the clip, as Split at Range Edges does; the pieces by time. */
+    Clips cutMiddle()
+    {
+        edit ([this]
+        {
+            std::set<juce::String> old, made;
+            for (const auto& c : lane())
+                old.insert (c.id);
+            ClipEdit::splitAudio (lane(), { 2.0, 3.0 });
+            for (const auto& c : lane())
+                if (old.count (c.id) == 0 && c.startTime >= 1.999 && c.startTime + c.duration <= 3.001)
+                    made.insert (c.id);
+            ClipLayering::raiseClips (lane(), made, {});
+        });
+        return sorted();
+    }
+
+    void move (const juce::String& id, double by) { edit ([&] { find (id).startTime += by; }); }
+    void toOtherTrack (const juce::String& id)
+    {
+        edit ([&]
+        {
+            const auto c = find (id);
+            remove (id);
+            lane (1).push_back (c);
+        });
+    }
+    void remove (const juce::String& id)
+    {
+        lane().erase (std::remove_if (lane().begin(), lane().end(), [&] (const auto& c) { return c.id == id; }), lane().end());
+    }
+    bool noFades()
+    {
+        for (const auto& t : doc.tracks)
+            for (const auto& c : t.clips)
+                if (c.fadeInDuration != 0.0 || c.fadeOutDuration != 0.0)
+                    return false;
+        return true;
+    }
+};
+
+bool fades (const ClipDocument& c, double in, double out) { return near (c.fadeInDuration, in) && near (c.fadeOutDuration, out); }
+bool isLinear (const FadeCurve& c) { return Fade::equal (c, Fade::linear()); }
+bool isEqualPower (const FadeCurve& c) { return Fade::equal (c, Fade::equalPower()); }
+
+void movingACutPiece()
+{
+    Song song ({ make ("A", 0, 6) });
+    const auto p = song.cutMiddle();
+    check (p.size() == 3 && song.lane().back().id == p[1].id && song.noFades(), "cut out: three pieces, the middle one on top, no fades");
+    const auto left = p[0].id, middle = p[1].id, right = p[2].id;
+
+    song.move (middle, -0.3);
+    auto m = song.find (middle);
+    check (fades (m, 0.01, 0.01) && isEqualPower (m.fadeInCurve) && isLinear (m.fadeOutCurve), "moved left: a crossfade, and a fade over nothing");
+    check (fades (song.find (left), 0, 0) && fades (song.find (right), 0.01, 0) && isLinear (song.find (right).fadeInCurve), "the neighbour it left fades in");
+
+    song.move (middle, 0.8);
+    m = song.find (middle);
+    check (fades (m, 0.01, 0.01) && isEqualPower (m.fadeInCurve) && isLinear (m.fadeOutCurve), "moved on: its fades stay as they are");
+    check (fades (song.find (left), 0, 0.01) && fades (song.find (right), 0.01, 0), "the other neighbour fades out");
+    song.toOtherTrack (middle);
+    check (isEqualPower (song.find (middle).fadeInCurve), "on another track too");
+
+    Song away ({ make ("A", 0, 6) });
+    const auto q = away.cutMiddle();
+    away.toOtherTrack (q[1].id);
+    check (fades (away.find (q[0].id), 0, 0.01) && fades (away.find (q[1].id), 0.01, 0.01) && fades (away.find (q[2].id), 0.01, 0), "to another track: every cut end");
+
+    Song together ({ make ("A", 0, 6) });
+    together.cutMiddle();
+    together.edit ([&] { for (auto& c : together.lane()) c.startTime += 1.0; });
+    check (together.noFades(), "moved together: nothing");
+    together.edit ([&] { for (auto& c : together.lane()) c.startTime *= 1.1; }, {}, {}, true);
+    check (together.noFades(), "a new tempo: nothing");
+}
+
+void deleting()
+{
+    Song song ({ make ("A", 0, 6) });
+    const auto p = song.cutMiddle();
+    song.edit ([&] { song.remove (p[1].id); });
+    check (fades (song.find (p[0].id), 0, 0.01) && fades (song.find (p[2].id), 0.01, 0), "deleted: both neighbours");
+
+    Song range ({ make ("A", 0, 6) });
+    range.edit ([&] { ClipEdit::removeAudio (range.lane(), 2, 3); });
+    const auto r = range.sorted();
+    check (r.size() == 2 && fades (r[0], 0, 0.01) && fades (r[1], 0.01, 0), "a range deleted: both cuts");
+
+    Song start ({ make ("A", 0, 2), make ("B", 2, 2, "b.wav", 0) });
+    start.edit ([&] { start.remove ("A"); });
+    check (start.noFades(), "the start of a recording is no cut");
+    Song apart ({ make ("A", 0, 2), make ("B", 3, 2, "b.wav") });
+    apart.edit ([&] { apart.remove ("A"); });
+    check (apart.noFades(), "a clip that did not touch");
+    Song over ({ make ("A", 0, 6), make ("B", 2, 1, "b.wav") });
+    over.edit ([&] { over.remove ("B"); });
+    check (over.noFades(), "a clip lying on another");
+
+    Song own ({ make ("A", 0, 6) });
+    const auto o = own.cutMiddle();
+    own.find (o[2].id).fadeInDuration = 0.2;
+    own.edit ([&] { own.remove (o[1].id); });
+    check (fades (own.find (o[2].id), 0.2, 0), "an own fade is kept");
+}
+
+void existingFades()
+{
+    Song song ({ make ("A", 0, 2), make ("B", 3, 2, "b.wav") });
+    song.move ("B", 1.0);
+    check (song.noFades(), "a free move adds nothing");
+    song.find ("B").fadeInDuration = 0.05;
+    song.move ("B", -2.5);
+    check (fades (song.find ("B"), 0.05, 0.01) && isLinear (song.find ("B").fadeInCurve), "a fade that was linear stays so in a crossfade");
+    song.find ("B").fadeInDuration = song.find ("B").fadeOutDuration = 0.0;
+    song.move ("B", 0.1);
+    check (fades (song.find ("B"), 0, 0), "a hard cut that was there stays");
+
+    Song wanted ({ make ("A", 0, 4) });
+    wanted.edit ([&] { wanted.lane().push_back (make ("B", 2, 1, "b.wav")); }, { { "A", "B" } });
+    check (wanted.noFades(), "wanted cuts");
+    Song chosen ({ make ("A", 0, 6) });
+    const auto p = chosen.cutMiddle();
+    chosen.edit ([&] { chosen.remove (p[1].id); }, {}, { p[0].id, p[2].id });
+    check (chosen.noFades(), "fades chosen in the edit itself");
+}
+
+void settings()
+{
+    Song song ({ make ("A", 0, 6) });
+    song.doc.fadeSettings.inDuration = 0.03;
+    song.doc.fadeSettings.outDuration = 0.05;
+    song.doc.fadeSettings.inCurve = { Kind::bend, 0.8 };
+    song.doc.fadeSettings.outCurve = Fade::equalPower();
+    const auto p = song.cutMiddle();
+    song.edit ([&] { song.find (p[2].id).fadeOutDuration = 0.2; });
+    check (fades (song.find (p[2].id), 0, 0.2) && isLinear (song.find (p[2].id).fadeOutCurve), "a fade made by hand does not take them");
+    song.move (p[1].id, -0.3);
+    const auto m = song.find (p[1].id);
+    check (fades (m, 0.03, 0.05) && Fade::equal (m.fadeInCurve, { Kind::bend, 0.8 }) && isEqualPower (m.fadeOutCurve), "length and shape");
+
+    juce::StringArray errors;
+    ProjectDocument saved;
+    saved.fadeSettings = song.doc.fadeSettings;
+    const auto read = ProjectDocument::fromJSON (saved.toJSON(), errors);
+    check (read.has_value() && near (read->fadeSettings.inDuration, 0.03) && near (read->fadeSettings.outDuration, 0.05)
+               && Fade::equal (read->fadeSettings.inCurve, { Kind::bend, 0.8 }) && isEqualPower (read->fadeSettings.outCurve), "saved and read");
+    check (! ProjectDocument().toJSON().contains ("fadeSettings"), "the defaults are not saved");
+
+    Song off ({ make ("A", 0, 6) });
+    off.doc.fadeSettings.inDuration = off.doc.fadeSettings.outDuration = 0.0;
+    const auto q = off.cutMiddle();
+    off.move (q[1].id, -0.3);
+    off.edit ([&] { off.remove (q[1].id); });
+    check (off.noFades(), "0 ms: none");
+}
+
+void coveredFades()
+{
+    auto low = make ("L", 2.0, 0.3);
+    low.fadeInDuration = low.fadeOutDuration = 0.05;
+    auto covered = [&] (const Clips& clips, bool atStart) { return ClipLayering::isFadeCovered (ClipLayering::spans (clips), "L", atStart, 0.05); };
+    check (covered ({ low, make ("U", 2.2, 0.4) }, false) && ! covered ({ low, make ("U", 2.2, 0.4) }, true), "wholly covered");
+    check (covered ({ low, make ("U", 2.25, 0.4) }, false), "exactly covered");
+    check (! covered ({ low, make ("U", 2.27, 0.4) }, false), "partly covered");
+    check (! covered ({ make ("U", 2.2, 0.4), low }, false), "on top");
+    check (covered ({ low, make ("U", 2.27, 0.4), make ("V", 2.24, 0.035) }, false), "by two together");
+    check (! covered ({ low, make ("U", 2.27, 0.4), make ("V", 2.24, 0.02) }, false), "a gap between two");
+    const auto ranges = ClipLayering::coveredRanges (ClipLayering::spans ({ low, make ("U", 2.2, 0.4) }), "L");
+    check (ranges.size() == 1 && near (ranges[0].first, 0.2) && ranges[0].second >= 0.3 - 1e-6, "covered part, from the clip's start");
+}
+} // namespace
+
+/** Returns the number of failures. */
+int runAutomaticFadeTests()
+{
+    failures = 0;
+    movingACutPiece();
+    deleting();
+    existingFades();
+    settings();
+    coveredFades();
+    std::cout << "  automatic fades: " << (failures == 0 ? "OK" : juce::String (failures) + " failure(s)") << std::endl;
+    return failures;
+}

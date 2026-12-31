@@ -195,6 +195,25 @@ FadeCurve readFadeCurve (const juce::var& v)
     return curve;
 }
 
+/** Swift reads the settings with try?: anything unreadable is the defaults. */
+ClipFadeSettings readFadeSettings (const juce::var& v)
+{
+    ClipFadeSettings settings;
+    const auto in = Reader::get (v, "inDuration"), out = Reader::get (v, "outDuration");
+    auto isNumber = [] (const juce::var& n) { return n.isDouble() || n.isInt() || n.isInt64(); };
+    if (! isNumber (in) || ! isNumber (out))
+        return settings;
+    auto limited = [] (double seconds)
+    {
+        return std::isfinite (seconds) ? juce::jlimit (0.0, ClipFadeSettings::maximumDuration, seconds) : ClipFadeSettings::defaultDuration;
+    };
+    settings.inDuration = limited ((double) in);
+    settings.outDuration = limited ((double) out);
+    settings.inCurve = readFadeCurve (Reader::get (v, "inCurve"));
+    settings.outCurve = readFadeCurve (Reader::get (v, "outCurve"));
+    return settings;
+}
+
 /** The list of tempos under "tempos". */
 std::vector<TempoPoint> readTempos (const Reader& r, const juce::var& v)
 {
@@ -585,6 +604,7 @@ std::optional<ProjectDocument> ProjectDocument::fromJSON (const juce::String& te
         d.masterExportSettings = readExportSettings (r.child ("masterExportSettings"), *settings);
     d.masterExportFolderPath = r.optionalString (root, "masterExportFolderPath");
     d.sampleRate = ProjectFileLimits::sampleRate (r.optionalDouble (root, "sampleRate"));
+    d.fadeSettings = readFadeSettings (Reader::get (root, "fadeSettings"));
     d.autosaveOf = r.optionalString (root, "autosaveOf");
 
     if (r.hasFailed())
@@ -982,6 +1002,15 @@ juce::var ProjectDocument::toVar() const
     if (masterExportSettings) set (o, "masterExportSettings", exportSettingsVar (*masterExportSettings));
     if (masterExportFolderPath) set (o, "masterExportFolderPath", *masterExportFolderPath);
     if (sampleRate) set (o, "sampleRate", *sampleRate);
+    if (! fadeSettings.isDefault())
+    {
+        auto fades = json::object();
+        set (fades, "inDuration", fadeSettings.inDuration);
+        set (fades, "outDuration", fadeSettings.outDuration);
+        set (fades, "inCurve", fadeCurveVar (fadeSettings.inCurve));
+        set (fades, "outCurve", fadeCurveVar (fadeSettings.outCurve));
+        set (o, "fadeSettings", fades);
+    }
     if (autosaveOf) set (o, "autosaveOf", *autosaveOf);
     return o;
 }

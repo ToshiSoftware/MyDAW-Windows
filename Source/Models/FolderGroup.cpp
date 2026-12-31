@@ -252,70 +252,6 @@ void normalizeGains (const std::vector<ClipDocument*>& clipList, const std::vect
         ClipEdit::setGainDB (*m.clip, m.gainDB + change);
 }
 
-std::vector<Range> commonRanges (const std::vector<Range>& first, const std::vector<Range>& second)
-{
-    std::vector<Range> result;
-    for (size_t i = 0, j = 0; i < first.size() && j < second.size();)
-    {
-        const double lower = std::max (first[i].first, second[j].first);
-        const double upper = std::min (first[i].second, second[j].second);
-        if (upper > lower)
-            result.push_back ({ lower, upper });
-        if (first[i].second < second[j].second)
-            ++i;
-        else
-            ++j;
-    }
-    return result;
-}
-
-std::vector<Range> commonSilences (const std::vector<std::vector<Range>>& found, const std::vector<double>& clipDurations,
-                                   double length, double minimumDuration)
-{
-    if (found.empty())
-        return {};
-    std::vector<Range> common;
-    for (size_t i = 0; i < found.size(); ++i)
-    {
-        auto silences = found[i];
-        for (auto& range : silences)
-            if (range.second >= clipDurations[i] - clipTolerance)
-                range.second = std::max (range.first, length);
-        common = i == 0 ? silences : commonRanges (common, silences);
-    }
-    common.erase (std::remove_if (common.begin(), common.end(),
-                                  [&] (const Range& r) { return r.second - r.first < minimumDuration - 1e-6; }), common.end());
-    return common;
-}
-
-void addSeamFades (const std::map<juce::String, std::vector<ClipDocument>>& before, ProjectDocument& doc,
-                   const std::vector<std::set<juce::String>>& wanted)
-{
-    static const std::vector<ClipDocument> none;
-    struct Found { ClipRef ref; ClipLayering::Seam seam; };
-    std::vector<Found> found;
-    for (const auto& t : doc.tracks)
-    {
-        const auto it = before.find (t.id);
-        const auto& old = it != before.end() ? it->second : none;
-        if (t.clips.size() < 2 || ClipEdit::sameClips (old, t.clips))
-            continue;
-        for (const auto& seam : ClipLayering::seamsNeedingFade (old, t.clips, wanted))
-            found.push_back ({ { t.id, seam.clipID }, seam });
-    }
-    for (const auto& f : found)
-    {
-        // Clips that go together in a group fade alike.
-        const auto together = clips (doc, f.ref);
-        const bool isLinear = std::all_of (found.begin(), found.end(), [&] (const Found& other)
-        {
-            return other.seam.isContinuous || other.seam.atStart != f.seam.atStart
-                || std::find (together.begin(), together.end(), other.ref) == together.end();
-        });
-        ClipLayering::applySeamFade (*clip (doc, f.ref), f.seam.atStart, isLinear);
-    }
-}
-
 std::optional<ClipboardPlace> place (const ProjectDocument& doc, const TrackDocument& t)
 {
     const auto* folder = folderOf (doc, t);
@@ -377,6 +313,14 @@ HandleEdit::HandleEdit (const ProjectDocument& doc, const std::vector<ClipRef>& 
     for (const auto& ref : clipRefs)
         if (const auto* c = clip (doc, ref))
             members.push_back ({ ref, c->startTime, c->sourceStartTime, c->duration, c->originalDuration, c->gainDB });
+}
+
+std::set<juce::String> HandleEdit::clipIDs() const
+{
+    std::set<juce::String> ids;
+    for (const auto& m : members)
+        ids.insert (m.ref.clipID);
+    return ids;
 }
 
 void HandleEdit::setFade (ProjectDocument& doc, bool atStart, double duration) const

@@ -37,6 +37,8 @@ public:
     static constexpr const char* stripSilenceThresholdKey = "MyDAW.stripSilenceThresholdDB";       // default -72
     static constexpr const char* stripSilenceMinimumKey = "MyDAW.stripSilenceMinimumDuration";     // seconds, default 1
     static constexpr const char* stripSilenceFadeKey = "MyDAW.stripSilenceFadeMilliseconds";       // default 10
+    static constexpr const char* stripSilenceMidpointKey = "MyDAW.stripSilenceFadeMidpoint";       // 0.05-0.95, default 0.5
+    static constexpr const char* stripSilenceWindowKey = "MyDAWStripSilenceWindow";                // the window's place
     static constexpr const char* mixerHeightKey = "mixer.height";                                  // default 460
     static constexpr const char* mixerPluginSectionHeightKey = "mixer.pluginSectionHeight";        // default 110
     static constexpr const char* mixerSendSectionHeightKey = "mixer.sendSectionHeight";            // default 80

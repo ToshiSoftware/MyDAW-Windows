@@ -19,6 +19,7 @@
 #include "MixerView.h"
 #include "PluginWindow.h"
 #include "ProjectSelectionView.h"
+#include "SilenceStripWindow.h"
 #include "TransportBar.h"
 #include "TunerWindow.h"
 
@@ -109,6 +110,7 @@ private:
     std::unique_ptr<TunerHost> tuner;
     void toggleTuner();
     std::unique_ptr<MIDIMonitorHost> midiMonitor;
+    std::unique_ptr<SilenceStripHost> silenceStrip;
     // The chat: over or beside the arranger, or in its own window.
     std::unique_ptr<ChatPanel> chatPanel;
     std::unique_ptr<ChatWindow> chatWindow;

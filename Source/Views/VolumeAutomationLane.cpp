@@ -45,30 +45,48 @@ juce::String curveText (double curve)
 
 std::vector<juce::Point<float>> VolumeAutomationLane::linePoints (const std::vector<VolumeAutomationPoint>& points, const Geometry& geo)
 {
-    const double unity = VolumeAutomationScale::unityLevel();
+    // Only the part around the lane: zoomed in, the line is millions of pixels long.
+    const double left = geo.lane.getX() - 1000.0, right = geo.lane.getRight() + 1000.0;
+    auto place = [&] (double time) { return geo.lane.getX() + time * geo.pixelsPerSecond - geo.scrollX; };
     std::vector<juce::Point<float>> line;
-    line.emplace_back (std::min (geo.lane.getX(), geo.x (0.0)) - 1000.0f, geo.y (points.empty() ? unity : points.front().level));
+    const double unity = VolumeAutomationScale::unityLevel();
+    if (points.empty() || place (points.front().time) > left)
+        line.emplace_back ((float) left, geo.y (points.empty() ? unity : points.front().level));
     for (size_t i = 0; i < points.size(); ++i)
     {
-        const float x = geo.x (points[i].time);
+        const double x = place (points[i].time);
         if (i > 0)
         {
             const auto& previous = points[i - 1];
-            if (previous.curve != 0.0 && previous.level != points[i].level)
+            const double startX = place (previous.time);
+            if (x > left && startX < right && x > startX)
             {
-                const float startX = geo.x (previous.time);
-                const int pieces = (int) std::min (96.0f, std::max (8.0f, (x - startX) / 3.0f));
-                for (int piece = 1; piece < pieces; ++piece)
+                const double first = std::max (0.0, (left - startX) / (x - startX)), last = std::min (1.0, (right - startX) / (x - startX));
+                const bool isCurved = previous.curve != 0.0 && previous.level != points[i].level;
+                const float startY = geo.y (previous.level), endY = geo.y (points[i].level);
+                auto add = [&] (double fraction)
                 {
-                    const double fraction = (double) piece / pieces;
-                    line.emplace_back (startX + (x - startX) * (float) fraction,
-                                       geo.y (VolumeAutomationScale::segmentLevel (previous, points[i], fraction)));
+                    line.emplace_back ((float) (startX + (x - startX) * fraction),
+                                       isCurved ? geo.y (VolumeAutomationScale::segmentLevel (previous, points[i], fraction))
+                                                : startY + (endY - startY) * (float) fraction);
+                };
+                if (first > 0.0)
+                    add (first);
+                if (isCurved)
+                {
+                    const int pieces = (int) std::min (first > 0.0 || last < 1.0 ? 400.0 : 96.0, std::max (8.0, (x - startX) * (last - first) / 3.0));
+                    for (int piece = 1; piece < pieces; ++piece)
+                        add (first + (last - first) * piece / pieces);
                 }
+                if (last < 1.0)
+                    add (last);
             }
         }
-        line.emplace_back (x, geo.y (points[i].level));
+        if (x >= left && x <= right)
+            line.emplace_back ((float) x, geo.y (points[i].level));
     }
-    line.emplace_back (std::max (geo.lane.getRight(), line.back().x) + 1000.0f, line.back().y);
+    if (points.empty() || place (points.back().time) < right)
+        line.emplace_back ((float) right, geo.y (points.empty() ? unity : points.back().level));
     return line;
 }
 
@@ -106,7 +124,8 @@ void VolumeAutomationLane::paint (juce::Graphics& g, const juce::String& ownerID
     // in short straight pieces of its own shape.
     const auto line = linePoints (*points, geo);
     juce::Path path;
-    path.startNewSubPath (line.front());
+    if (! line.empty())
+        path.startNewSubPath (line.front());
     for (size_t i = 1; i < line.size(); ++i)
         path.lineTo (line[i]);
     g.setColour (blueAutomation);

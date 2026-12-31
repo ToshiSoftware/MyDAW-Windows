@@ -32,6 +32,11 @@ inline const juce::Colour cyan { 0xff64d2ff };
 inline const juce::Colour blueAutomation = rgb (0.25, 0.62, 1.0);
 inline const juce::Colour flagBlue = rgb (0.35, 0.65, 1.00);
 
+/** A place on the timeline as a coordinate to draw at. Zoomed in, an hour is
+    180 million pixels, more than the drawing takes: far off the screen it is
+    any place off the screen. */
+inline float drawable (double x) { return (float) juce::jlimit (-60000.0, 60000.0, x); }
+
 /** The thumbs of the horizontal scroll bars. */
 inline const juce::Colour scrollThumb { 0x66ffffff };
 

@@ -56,6 +56,8 @@ struct WaveformSampleWindow
     std::vector<std::vector<float>> channels;
     /** The channel average (a mono track's lane). */
     std::vector<float> combined;
+    /** The file has no more samples than these. */
+    bool reachesFileEnd = false;
 
     juce::int64 endFrame() const { return startFrame + (juce::int64) combined.size(); }
     const std::vector<float>& samples (int channel) const

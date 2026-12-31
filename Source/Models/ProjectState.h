@@ -15,6 +15,7 @@
 #pragma once
 
 #include "FolderGroup.h"
+#include "SilenceStripping.h"
 #include "MIDIRecording.h"
 #include "ProjectDocument.h"
 #include "RecentProjects.h"
@@ -251,7 +252,7 @@ public:
     // View --------------------------------------------------------------------
 
     static constexpr double minimumPixelsPerSecond = 5.0;
-    static constexpr double maximumPixelsPerSecond = 3200.0;
+    static constexpr double maximumPixelsPerSecond = 51200.0;   // about one sample per pixel at 48 kHz
     static constexpr double maximumWaveformVerticalScale = 256.0;
     static constexpr double minimumRowHeight = 28.0;    // TrackHeaderView.minimumRowHeight
     static constexpr double controlsRowHeight = 56.0;   // TrackHeaderView.controlsRowHeight
@@ -502,7 +503,37 @@ public:
     void bringHiddenClipToTop (const juce::String& trackID, const juce::String& clipID);
     void normalizeClips (const juce::String& trackID, const juce::String& clipID);
     void reverseClips (const juce::String& trackID, const juce::String& clipID);
-    void stripSilenceClips (const juce::String& trackID, const juce::String& clipID);
+
+    // Strip Silence (ProjectStateSilence.cpp) -------------------------------------
+    /** Whether the menu's clips hold one whose waveform is there. */
+    bool canStripSilence (const juce::String& trackID, const juce::String& clipID) const;
+    /** Opens the preview that cuts the silence out of the menu's clips. Clips that go
+        together in a group folder are cut alike, where all of them are silent. */
+    void showStripSilence (const juce::String& trackID, const juce::String& clipID);
+    /** Set while the Strip Silence window is open. */
+    const SilencePreview* silencePreview() const { return preview.has_value() ? &*preview : nullptr; }
+    /** Another number for each preview: the window's sign to open anew. */
+    int silencePreviewSerial() const { return previewSerial; }
+    void setSilenceSettings (const SilenceSettings& settings);
+    /** Closes the window; the clips were never changed. */
+    void cancelStripSilence();
+    /** OK: puts the pieces in place of the clips, as one undo step. They become
+        the selection. The audio files are not changed. */
+    void applyStripSilence();
+    /** The values last confirmed. */
+    static SilenceSettings rememberedSilenceSettings();
+
+    // Automatic fades -----------------------------------------------------------------
+    /** Length and shape of the fades added from now on (saved with the project). */
+    const ClipFadeSettings& fadeSettings() const { return doc.fadeSettings; }
+    void setFadeSettings (const ClipFadeSettings& settings);
+
+    /** Clips whose start or end is being dragged: their lanes show plain waveforms
+        meanwhile, as while a clip is moved. */
+    const std::set<juce::String>& trimmedClipIDs() const { return trimmedClips; }
+    /** The handle dragged is a start or an end (after beginClipHandleEdit). */
+    void markClipsTrimmed();
+
     void locateClipFile (const juce::String& trackID, const juce::String& clipID);
 
     /** A WAV dropped on a lane: copied (or converted to 24-bit at the current rate) into Recordings. */
@@ -540,8 +571,10 @@ public:
         (the piano roll, when its clip did not change) the engine is left as it
         is, so notes sounding are not cut. */
     void endClipEdit (bool syncEngine = true);
-    /** The same, keeping the hard cuts between clips of one set: they are wanted. */
-    void endClipEdit (bool syncEngine, const std::vector<std::set<juce::String>>& wantedSeams);
+    /** The same, keeping the hard cuts between clips of one set: they are wanted.
+        keepingFadesOf: clips whose fades, or having none, were chosen in this edit. */
+    void endClipEdit (bool syncEngine, const std::vector<std::set<juce::String>>& wantedSeams,
+                      const std::set<juce::String>& keepingFadesOf = {});
     /** Edits taken back so far because their recordings could not be fitted to
         the tempo, or the user cancelled that. What such an edit made is gone. */
     int takenBackEditCount() const { return takenBackEdits; }
@@ -953,6 +986,9 @@ private:
     std::set<juce::String> dragCopyIDs;
     std::optional<ClipDragPreview> dragPreview;
     std::optional<FolderGroup::HandleEdit> clipHandleEdit;   // the drag of a clip handle in progress
+    std::set<juce::String> trimmedClips;
+    std::optional<SilencePreview> preview;
+    int previewSerial = 0;
     std::vector<EditSnapshot> undoStack, redoStack;
     std::optional<EditSnapshot> activeEdit;
     std::set<juce::String> chordSelection;
@@ -1044,11 +1080,6 @@ private:
     std::vector<TrackDocument> makeTakeCopies (const juce::String& trackID, const TrackDocument& trackCopy) const;
     /** Asks before a deletion that cannot be undone; Return and Escape both cancel. */
     static void confirmDeletion (const juce::String& name, const juce::String& detail, std::function<void()> onDelete);
-    void finishStripSilence (std::vector<std::pair<juce::String, juce::String>> targets,
-                             double thresholdDB, double minimumDuration, double fadeDuration);
-    /** Strip Silence for one clip, or for clips of a group that go together. */
-    void stripSilence (const std::vector<FolderGroup::ClipRef>& set, double thresholdDB, double minimumDuration, double fadeDuration);
-
     // Phase 4 state.
     struct MixerGroupEdit
     {

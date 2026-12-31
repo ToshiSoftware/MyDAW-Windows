@@ -28,6 +28,7 @@ MainDAWView::MainDAWView (AudioDeviceService& audioService, ProjectState& state,
     tuner->onClose = [this] { if (transportBar != nullptr) transportBar->refreshTunerButton(); };
     channelMeter = std::make_unique<ChannelMeterHost> (projectState, commands, *this);
     midiMonitor = std::make_unique<MIDIMonitorHost> (projectState.engine().midiInputs().monitorFeed(), commands, *this);
+    silenceStrip = std::make_unique<SilenceStripHost> (projectState, commands, *this);
     projectState.engine().midiInputs().onStatusChanged = [this]
     {
         if (midiIndicator != nullptr)
@@ -52,6 +53,7 @@ MainDAWView::~MainDAWView()
     pluginWindows = nullptr;
     tuner = nullptr;
     midiMonitor = nullptr;
+    silenceStrip = nullptr;
     projectState.removeChangeListener (this);
 }
 

@@ -202,7 +202,8 @@ std::shared_ptr<const WaveformSampleWindow> WaveformCache::samples (const juce::
     const auto count = end - start;
     if (count <= 0 || count > maximumSampleRequest)
         return entry.window;
-    if (entry.window != nullptr && entry.window->startFrame <= start && entry.window->endFrame() >= end)
+    if (entry.window != nullptr && entry.window->startFrame <= start
+        && (entry.window->endFrame() >= end || entry.window->reachesFileEnd))
         return entry.window;
     if (entry.pending && entry.pendingStart <= start && entry.pendingEnd >= end)
         return entry.window;
@@ -254,6 +255,7 @@ std::shared_ptr<const WaveformSampleWindow> WaveformCache::readSamples (const ju
 
     auto window = std::make_shared<WaveformSampleWindow>();
     window->startFrame = start;
+    window->reachesFileEnd = start + frames >= reader->lengthInSamples;
     window->channels.resize ((size_t) channels);
     for (int ch = 0; ch < channels; ++ch)
         window->channels[(size_t) ch].assign (buffer.getReadPointer (ch), buffer.getReadPointer (ch) + frames);

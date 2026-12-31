@@ -12,6 +12,7 @@
 #include "ProjectState.h"
 #include "PianoRollController.h"
 #include "AppSettings.h"
+#include "AutomaticFades.h"
 #include "ClipEditing.h"
 #include "ClipLayering.h"
 #include "MIDITiming.h"
@@ -67,50 +68,6 @@ std::optional<float> peakAmplitude (const juce::File& file, double sourceStartTi
             peak = std::max (peak, buffer.getMagnitude (c, 0, frames));
     }
     return peak;
-}
-
-/** Runs of silence at least minimumDuration long, in seconds from the range's start:
-    every channel's sample at or below thresholdDB. nullopt when the file cannot be read. */
-std::optional<std::vector<std::pair<double, double>>> silenceRanges (const juce::File& file, double sourceStartTime, double duration,
-                                                                     double thresholdDB, double minimumDuration)
-{
-    auto reader = openReader (file);
-    if (reader == nullptr)
-        return std::nullopt;
-    const double rate = reader->sampleRate;
-    const auto [start, end] = frameRange (*reader, sourceStartTime, duration);
-    const float threshold = (float) std::pow (10.0, thresholdDB / 20.0);
-    const auto minimumFrames = std::max<juce::int64> (1, (juce::int64) std::round (std::min (minimumDuration * rate, 9.0e18)));
-    std::vector<std::pair<double, double>> runs;
-    std::optional<juce::int64> runStart;
-    auto closeRun = [&] (juce::int64 at)
-    {
-        if (runStart.has_value() && at - *runStart >= minimumFrames)
-            runs.push_back ({ (double) (*runStart - start) / rate, (double) (at - start) / rate });
-        runStart.reset();
-    };
-    const int channels = (int) reader->numChannels;
-    juce::AudioBuffer<float> buffer (channels, chunkFrames);
-    for (auto position = start; position < end; position += chunkFrames)
-    {
-        const int frames = (int) std::min<juce::int64> (chunkFrames, end - position);
-        reader->read (&buffer, 0, frames, position, true, true);
-        for (int f = 0; f < frames; ++f)
-        {
-            bool silent = true;
-            for (int c = 0; c < channels && silent; ++c)
-                silent = std::abs (buffer.getSample (c, f)) <= threshold;
-            if (silent)
-            {
-                if (! runStart.has_value())
-                    runStart = position + f;
-            }
-            else if (runStart.has_value())
-                closeRun (position + f);
-        }
-    }
-    closeRun (end);
-    return runs;
 }
 
 std::unique_ptr<juce::AudioFormatWriter> createWavWriter (const juce::File& destination, double rate, int channels, int bits)
@@ -244,19 +201,6 @@ juce::Result writeConverted (const juce::File& source, const juce::File& destina
     return juce::Result::ok();
 }
 
-juce::String formatSetting (double value)
-{
-    return value == std::round (value) ? juce::String ((juce::int64) value) : juce::String (value);
-}
-
-std::optional<double> parseSetting (juce::String text)
-{
-    text = text.trim().replaceCharacter (',', '.');
-    if (text.isEmpty() || ! text.containsOnly ("0123456789.-+eE"))
-        return std::nullopt;
-    const double value = text.getDoubleValue();
-    return std::isfinite (value) ? std::optional<double> (value) : std::nullopt;
-}
 } // namespace
 
 //==============================================================================
@@ -605,7 +549,31 @@ void ProjectState::cropToTimeSelection()
 
 void ProjectState::splitAtTimeSelection()
 {
-    editTimeSelection ([] (std::vector<ClipDocument>& clips, const TimeSelection& s) { ClipEdit::splitAudio (clips, { s.start, s.end }); });
+    if (isEditLocked() || ! timeRange.has_value())
+        return;
+    const auto selection = *timeRange;
+    beginClipEdit();
+    std::vector<std::set<juce::String>> wantedSeams;
+    for (auto& t : doc.tracks)
+    {
+        if (std::find (selection.trackIDs.begin(), selection.trackIDs.end(), t.id) == selection.trackIDs.end())
+            continue;
+        std::set<juce::String> before, all, made;
+        for (const auto& c : t.clips)
+            before.insert (c.id);
+        ClipEdit::splitAudio (t.clips, { selection.start, selection.end });
+        for (const auto& c : t.clips)
+        {
+            all.insert (c.id);
+            if (before.count (c.id) == 0 && c.startTime >= selection.start - 1e-3 && c.startTime + c.duration <= selection.end + 1e-3)
+                made.insert (c.id);
+        }
+        // The pieces cut out go on top of their track. Nothing moves, so nothing is faded.
+        if (! made.empty())
+            ClipLayering::raiseClips (t.clips, made, {});
+        wantedSeams.push_back (std::move (all));
+    }
+    endClipEdit (true, wantedSeams);
 }
 
 //==============================================================================
@@ -1181,125 +1149,6 @@ juce::Result ProjectState::reverseClip (const juce::String& trackID, ClipDocumen
     return juce::Result::ok();
 }
 
-namespace
-{
-/** The Strip Silence settings dialog; asks again (after a beep) until the values are valid. */
-void askStripSilenceSettings (juce::String threshold, juce::String minimum, juce::String fade,
-                              std::function<void (double thresholdDB, double minimumDuration, double fadeSeconds)> done)
-{
-    auto* window = new juce::AlertWindow (tr ("Strip Silence"),
-                                          tr ("Removes parts where every sample stays at or below the silence level for at least the given length, such as the unrecorded parts of stems from another DAW. The clips are split there and the silent pieces are deleted."),
-                                          juce::MessageBoxIconType::NoIcon);
-    window->addTextEditor ("threshold", threshold, tr ("Silence level:") + " (" + tr ("dB or lower") + ")");
-    window->addTextEditor ("minimum", minimum, tr ("Minimum silence length:") + " (" + tr ("seconds") + ")");
-    window->addTextEditor ("fade", fade, tr ("Fade in/out:") + " (" + tr ("ms") + ")");
-    window->addButton (tr ("Strip Silence"), 1, juce::KeyPress (juce::KeyPress::returnKey));
-    window->addButton (tr ("Cancel"), 0, juce::KeyPress (juce::KeyPress::escapeKey));
-    window->enterModalState (true, juce::ModalCallbackFunction::create ([window, done] (int result)
-    {
-        if (result != 1)
-            return;
-        const auto t = window->getTextEditorContents ("threshold");
-        const auto m = window->getTextEditorContents ("minimum");
-        const auto f = window->getTextEditorContents ("fade");
-        const auto thresholdDB = parseSetting (t);
-        const auto minimumDuration = parseSetting (m);
-        const auto fadeMs = parseSetting (f);
-        if (! thresholdDB || *thresholdDB < -144.0 || *thresholdDB > 0.0
-            || ! minimumDuration || *minimumDuration < 0.01
-            || ! fadeMs || *fadeMs < 0.0 || *fadeMs > 10000.0)
-        {
-            juce::LookAndFeel::getDefaultLookAndFeel().playAlertSound();
-            juce::MessageManager::callAsync ([t, m, f, done] { askStripSilenceSettings (t, m, f, done); });
-            return;
-        }
-        auto& props = AppSettings::get().properties();
-        props.setValue (AppSettings::stripSilenceThresholdKey, *thresholdDB);
-        props.setValue (AppSettings::stripSilenceMinimumKey, *minimumDuration);
-        props.setValue (AppSettings::stripSilenceFadeKey, *fadeMs);
-        done (*thresholdDB, *minimumDuration, *fadeMs / 1000.0);
-    }), true);
-    // As in the NSAlert, the first field takes the keys, its text selected.
-    if (auto* first = window->getTextEditor ("threshold"))
-    {
-        first->grabKeyboardFocus();
-        first->selectAll();
-    }
-}
-} // namespace
-
-void ProjectState::stripSilenceClips (const juce::String& trackID, const juce::String& clipID)
-{
-    if (isEditLocked())
-        return;
-    selectForMenu (trackID, clipID);
-    const auto folder = projectOpen ? projectFolder() : juce::File();
-    std::vector<std::pair<juce::String, juce::String>> targets;
-    for (const auto& target : menuTargets (trackID, clipID))
-        if (resolvePath (clip (target.first, target.second)->filePath, folder).existsAsFile())
-            targets.push_back (target);
-    if (targets.empty())
-        return;
-    auto& props = AppSettings::get().properties();
-    askStripSilenceSettings (formatSetting (props.getDoubleValue (AppSettings::stripSilenceThresholdKey, -72.0)),
-                             formatSetting (props.getDoubleValue (AppSettings::stripSilenceMinimumKey, 1.0)),
-                             formatSetting (props.getDoubleValue (AppSettings::stripSilenceFadeKey, 10.0)),
-                             [weak = juce::WeakReference<ProjectState> (this), targets] (double threshold, double minimum, double fade)
-                             {
-                                 if (auto* self = weak.get())
-                                     self->finishStripSilence (targets, threshold, minimum, fade);
-                             });
-}
-
-void ProjectState::finishStripSilence (std::vector<std::pair<juce::String, juce::String>> targets,
-                                       double thresholdDB, double minimumDuration, double fadeDuration)
-{
-    if (isEditLocked())
-        return;
-    std::vector<FolderGroup::ClipRef> refs;
-    for (const auto& [t, c] : targets)
-        if (clip (t, c) != nullptr)   // the dialog was open: the clip may be gone
-            refs.push_back ({ t, c });
-    const auto sets = FolderGroup::clipSets (doc, refs);
-    beginClipEdit();
-    for (const auto& set : sets)
-        stripSilence (set, thresholdDB, minimumDuration, fadeDuration);
-    endClipEdit();
-}
-
-void ProjectState::stripSilence (const std::vector<FolderGroup::ClipRef>& set, double thresholdDB, double minimumDuration, double fadeDuration)
-{
-    const auto folder = projectOpen ? projectFolder() : juce::File();
-    // Clips that go together are cut alike, where all of them are silent.
-    std::vector<std::vector<FolderGroup::Range>> found;
-    std::vector<double> durations;
-    for (const auto& ref : set)
-    {
-        const auto& c = *clip (ref.trackID, ref.clipID);
-        const auto file = resolvePath (c.filePath, folder);
-        if (! file.existsAsFile())
-            continue;
-        const auto silences = silenceRanges (file, c.sourceStartTime, c.duration, thresholdDB, minimumDuration);
-        if (! silences.has_value())
-            return;
-        found.push_back (*silences);
-        durations.push_back (c.duration);
-    }
-    if (found.empty())
-        return;
-    const double length = clip (set.front().trackID, set.front().clipID)->duration;
-    const auto silences = set.size() == 1 ? found.front() : FolderGroup::commonSilences (found, durations, length, minimumDuration);
-    if (silences.empty())
-        return;
-    for (const auto& ref : set)
-    {
-        const auto pieces = ClipEdit::stripSilencePieces (*clip (ref.trackID, ref.clipID), silences, fadeDuration, minimumDuration, length);
-        ClipEdit::replaceClip (track (ref.trackID)->clips, ref.clipID, pieces);
-        for (const auto& p : pieces)
-            clipSelection[ref.trackID].insert (p.id);
-    }
-}
-
 //==============================================================================
 // Files
 
@@ -1575,10 +1424,10 @@ void ProjectState::endGroupDrag (int trackDelta)
 
 void ProjectState::beginClipDragPreview()
 {
-    ClipDragPreview preview;
+    ClipDragPreview dragged;
     for (const auto& [id, start] : groupDragStarts)
-        preview.clipIDs.insert (id);
-    dragPreview = preview;
+        dragged.clipIDs.insert (id);
+    dragPreview = std::move (dragged);
 }
 
 void ProjectState::updateClipDragPreview (double verticalOffset, int trackDelta)
@@ -1700,6 +1549,7 @@ void ProjectState::beginClipEdit()
 {
     if (activeEdit.has_value())
         return;
+    cancelStripSilence();   // its preview is of the clips as they are now
     noteRecordedTempos();
     activeEdit = makeSnapshot();
 }
@@ -1709,7 +1559,8 @@ void ProjectState::endClipEdit (bool syncEngineAfter)
     endClipEdit (syncEngineAfter, {});
 }
 
-void ProjectState::endClipEdit (bool syncEngineAfter, const std::vector<std::set<juce::String>>& wantedSeams)
+void ProjectState::endClipEdit (bool syncEngineAfter, const std::vector<std::set<juce::String>>& wantedSeams,
+                                const std::set<juce::String>& keepingFadesOf)
 {
     if (clipEditHoldDepth > 0 && activeEdit.has_value())
     {
@@ -1744,8 +1595,8 @@ void ProjectState::endClipEdit (bool syncEngineAfter, const std::vector<std::set
             return;
         }
         syncEngineAfter = syncEngineAfter || stretched.changed;
-        // Clips that newly overlap get a short crossfade, in the same undo step.
-        FolderGroup::addSeamFades (snapshot.clips, doc, wantedSeams);
+        // Edges that now need one get a short fade, in the same undo step.
+        AutomaticFades::settle (doc, { snapshot.clips, wantedSeams, keepingFadesOf, snapshot.restoresTempoMap });
         // A press on a handle without moving it changes nothing: no undo step.
         if (snapshot.restoresTempoMap || ! sameContent (snapshot, makeSnapshot()))
         {
@@ -1763,12 +1614,15 @@ void ProjectState::recordClipEdit()
 {
     if (clipEditHoldDepth > 0 && activeEdit.has_value())
         return;   // the batch's undo step holds it
+    cancelStripSilence();
     undoStack.push_back (makeSnapshot());
     redoStack.clear();
 }
 
 void ProjectState::resetHistory()
 {
+    cancelStripSilence();
+    trimmedClips.clear();
     undoStack.clear();
     redoStack.clear();
     activeEdit.reset();
@@ -1779,6 +1633,8 @@ void ProjectState::resetHistory()
 
 bool ProjectState::canUndo() const
 {
+    if (preview.has_value())
+        return true;   // undo closes the Strip Silence window
     return ! undoStack.empty() && ! audioEngine->isPlaying() && ! isRecordingLocked();
 }
 
@@ -1789,6 +1645,11 @@ bool ProjectState::canRedo() const
 
 void ProjectState::undo()
 {
+    if (preview.has_value())
+    {
+        cancelStripSilence();   // nothing was done yet: undoing is not doing it
+        return;
+    }
     // Not until the takes are in: the snapshot has no take yet.
     if (! canUndo())
         return;
@@ -1801,6 +1662,7 @@ void ProjectState::undo()
 
 void ProjectState::redo()
 {
+    cancelStripSilence();
     if (! canRedo())
         return;
     auto snapshot = std::move (redoStack.back());

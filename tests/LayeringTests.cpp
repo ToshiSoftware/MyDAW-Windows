@@ -89,19 +89,18 @@ void fades()
 {
     const auto a = make ("A", 0, 10, "f"), b = make ("B", 8, 20, "g");
     Clips clips { b, a };
-    ClipLayering::addSeamFades ({ a, b }, clips);
-    check (clips[1].fadeOutDuration == ClipLayering::seamFadeDuration && clips[0].fadeInDuration == 0.0, "10 ms at the end of A only");
+    clips[1].fadeOutDuration = 0.01;
     const auto spans = ClipLayering::spans (clips);
     const auto ga = ClipLayering::gain (spans, "A", 9.995), gb = ClipLayering::gain (spans, "B", 9.995);
     check (std::abs (ga * ga + gb * gb - 1.0) < 1e-6, "equal power in the crossfade");
     check (ClipLayering::gain (spans, "B", 9.0) == 0.0 && ClipLayering::gain (spans, "B", 11.0) == 1.0, "B sounds from 10 s");
 
-    // Pieces of one recording: linear, so the level does not bump.
+    // Pieces of one recording crossfade linearly, so the level does not bump.
     Clips pieces { make ("B", 8, 20, "f"), make ("A", 0, 10, "f") };
-    ClipLayering::addSeamFades ({ make ("B", 8, 20, "f"), make ("A", 0, 8, "f") }, pieces);
+    pieces[1].fadeOutDuration = 0.01;
+    pieces[1].fadeOutCurve = Fade::linear();
     const auto same = ClipLayering::spans (pieces);
-    check (pieces[1].fadeOutDuration > 0.0
-               && std::abs (ClipLayering::gain (same, "A", 9.995) + ClipLayering::gain (same, "B", 9.995) - 1.0) < 1e-6,
+    check (std::abs (ClipLayering::gain (same, "A", 9.995) + ClipLayering::gain (same, "B", 9.995) - 1.0) < 1e-6,
            "constant level where the audio goes on");
 }
 } // namespace

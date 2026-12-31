@@ -113,6 +113,10 @@ set(MYDAW_MODEL_SOURCES
     Source/Models/ClipLayering.h
     Source/Models/ClipEditing.cpp
     Source/Models/ClipEditing.h
+    Source/Models/AutomaticFades.cpp
+    Source/Models/AutomaticFades.h
+    Source/Models/SilenceStripping.cpp
+    Source/Models/SilenceStripping.h
     Source/Models/Takes.cpp
     Source/Models/Takes.h
     Source/Models/FolderGroup.cpp
@@ -280,6 +284,7 @@ target_sources(MyDAW PRIVATE
     Source/Models/ProjectStateExport.cpp
     Source/Models/ProjectStateFiles.cpp
     Source/Models/ProjectStateFolderGroup.cpp
+    Source/Models/ProjectStateSilence.cpp
     Source/Models/ProjectStateMIDI.cpp
     Source/Models/ProjectStateMixer.cpp
     Source/Models/ProjectStatePlugins.cpp
@@ -320,6 +325,8 @@ target_sources(MyDAW PRIVATE
     Source/Views/LaneSetupDialog.h
     Source/Views/ColourPalette.cpp
     Source/Views/ColourPalette.h
+    Source/Views/FadeSettingsDialog.cpp
+    Source/Views/FadeSettingsDialog.h
     Source/Views/FolderHeader.cpp
     Source/Views/FolderHeader.h
     Source/Views/MainDAWView.cpp
@@ -338,6 +345,8 @@ target_sources(MyDAW PRIVATE
     Source/Views/ProjectSelectionView.h
     Source/Views/SettingsDialog.cpp
     Source/Views/SettingsDialog.h
+    Source/Views/SilenceStripWindow.cpp
+    Source/Views/SilenceStripWindow.h
     Source/Views/StartupSplash.cpp
     Source/Views/StartupSplash.h
     Source/Views/Theme.h
@@ -446,7 +455,7 @@ target_link_libraries(MyDAW
 # ---------------------------------------------------------------------------
 juce_add_console_app(MyDAWTests PRODUCT_NAME "MyDAWTests")
 target_sources(MyDAWTests PRIVATE ${MYDAW_MODEL_SOURCES} ${MYDAW_DSP_SOURCES}
-    tests/ProjectDocumentRoundTrip.cpp tests/MixingTests.cpp tests/PluginTests.cpp tests/BuiltInTests.cpp tests/MIDITests.cpp tests/ExportTests.cpp tests/LayeringTests.cpp tests/TakeTests.cpp tests/FolderGroupTests.cpp tests/RecoveryTests.cpp Source/Platform/ProcessUtils.cpp
+    tests/ProjectDocumentRoundTrip.cpp tests/MixingTests.cpp tests/PluginTests.cpp tests/BuiltInTests.cpp tests/MIDITests.cpp tests/ExportTests.cpp tests/LayeringTests.cpp tests/AutomaticFadeTests.cpp tests/SilenceTests.cpp tests/TakeTests.cpp tests/FolderGroupTests.cpp tests/RecoveryTests.cpp Source/Platform/ProcessUtils.cpp
     tests/ChannelMeterTests.cpp Source/Audio/ChannelMeterAnalyzer.cpp
     tests/TempoMapTests.cpp Source/Audio/TimeStretch.cpp)
 target_include_directories(MyDAWTests SYSTEM PRIVATE ThirdParty/signalsmith)

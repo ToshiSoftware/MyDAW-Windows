@@ -25,6 +25,8 @@ int runMIDITests();     // MIDITests.cpp
 int runBuiltInTests (const juce::Array<juce::File>& projects);  // BuiltInTests.cpp
 int runExportTests();    // ExportTests.cpp
 int runLayeringTests();
+int runAutomaticFadeTests();
+int runSilenceTests();
 int runTakeTests();
 int runFolderGroupTests();
 int runChannelMeterTests();
@@ -192,6 +194,8 @@ int main (int argc, char* argv[])
     failures += runBuiltInTests (files);
     failures += runExportTests();
     failures += runLayeringTests();
+    failures += runAutomaticFadeTests();
+    failures += runSilenceTests();
     failures += runTakeTests();
     failures += runFolderGroupTests();
     failures += runChannelMeterTests();

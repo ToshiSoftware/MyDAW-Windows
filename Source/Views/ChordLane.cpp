@@ -41,7 +41,7 @@ juce::Rectangle<float> ChordLane::laneArea() const
 float ChordLane::xOfBeat (double beat) const
 {
     return (float) ArrangerView::headerColumnWidth
-         + (float) (projectState.tempoMap().secondsAtBeat (beat) * owner.pixelsPerSecond() - owner.scrollX());
+         + drawable (projectState.tempoMap().secondsAtBeat (beat) * owner.pixelsPerSecond() - owner.scrollX());
 }
 
 double ChordLane::beatAtX (float x) const
@@ -147,7 +147,7 @@ void ChordLane::paint (juce::Graphics& g)
     }
 
     // The playhead.
-    const float x = (float) ArrangerView::headerColumnWidth + (float) (owner.playheadTime() * pps - owner.scrollX());
+    const float x = (float) ArrangerView::headerColumnWidth + drawable (owner.playheadTime() * pps - owner.scrollX());
     g.setColour (owner.playheadColour());
     g.fillRect (x - 1.0f, 0.0f, 2.0f, height);
     lastPlayheadX = x;

@@ -351,6 +351,7 @@ void ProjectState::editClipHandle (const std::function<void (const FolderGroup::
 void ProjectState::endClipHandleEdit()
 {
     clipHandleEdit.reset();
+    trimmedClips.clear();
     endClipEdit();
 }
 } // namespace mydaw

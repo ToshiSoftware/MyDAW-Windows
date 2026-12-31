@@ -4,6 +4,7 @@
 // Checks of group folders (FolderGroup): which rows and clips go together,
 // clips of the same length, handle drags, gains, pasting and the file format.
 
+#include "../Source/Models/AutomaticFades.h"
 #include "../Source/Models/ClipEditing.h"
 #include "../Source/Models/FolderGroup.h"
 #include "../Source/Models/Takes.h"
@@ -149,10 +150,6 @@ void gainsAndSilences()
     check (ClipEdit::isSilentGain (b.gainDB) && std::abs (a.gainDB - 6.0206) < 1e-3, "a silenced one stays silent");
     FolderGroup::normalizeGains ({ &a, &b }, { 0.0, 0.0 });
     check (std::abs (a.gainDB - 6.0206) < 1e-3, "nothing to hear: unchanged");
-
-    const auto common = FolderGroup::commonSilences ({ { { 0, 1 }, { 2, 4 } }, { { 0.5, 3 }, { 3.9, 4.0005 } } }, { 4, 4.0005 }, 4, 0.5);
-    check (common.size() == 2 && near (common[0].first, 0.5) && near (common[0].second, 1) && near (common[1].first, 2) && near (common[1].second, 3),
-           "common silences, short ones left out");
 }
 
 void seams()
@@ -167,10 +164,10 @@ void seams()
     upperB.filePath = lane (doc, B).clips[0].filePath;
     lane (doc, A).clips.push_back (upperA);
     lane (doc, B).clips.push_back (upperB);
-    FolderGroup::addSeamFades (before, doc);
+    AutomaticFades::settle (doc, { before, {}, {}, false });
     const auto &a = lane (doc, A).clips[1], &b = lane (doc, B).clips[1];
     check (near (a.fadeInDuration, 0.01) && near (b.fadeInDuration, 0.01), "a fade on both");
-    check (a.fadeInCurve.kind == FadeCurve::Kind::automatic && b.fadeInCurve.kind == FadeCurve::Kind::automatic, "the same curve on both");
+    check (a.fadeInCurve.kind == FadeCurve::Kind::equalPower && b.fadeInCurve.kind == FadeCurve::Kind::equalPower, "the same curve on both");
 }
 
 void pasting()

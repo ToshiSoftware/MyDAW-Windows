@@ -91,6 +91,28 @@ struct FadeCurve
     double midpoint = 0.5;           // bend only
 };
 
+/** Length (seconds; 0: none) and shape of the fades clips get by themselves
+    (ClipFadeSettings in ClipLayering.swift, AutomaticFades.h). */
+struct ClipFadeSettings
+{
+    static constexpr double defaultDuration = 0.01;   // as for punch-in takes
+    /** Longest fade the dialog or a project file can ask for. */
+    static constexpr double maximumDuration = 10.0;
+
+    double inDuration = defaultDuration;
+    double outDuration = defaultDuration;
+    /** .automatic: worked out from what the fade crosses. */
+    FadeCurve inCurve, outCurve;
+
+    double duration (bool atStart) const { return atStart ? inDuration : outDuration; }
+    const FadeCurve& curve (bool atStart) const { return atStart ? inCurve : outCurve; }
+    bool isDefault() const
+    {
+        return inDuration == defaultDuration && outDuration == defaultDuration
+            && inCurve.kind == FadeCurve::Kind::automatic && outCurve.kind == FadeCurve::Kind::automatic;
+    }
+};
+
 struct ClipDocument
 {
     static constexpr double maximumGainDB = 36.0;   // AudioClip.maximumGainDB
@@ -303,6 +325,8 @@ struct ProjectDocument
     std::optional<ExportSettings> masterExportSettings;
     std::optional<juce::String> masterExportFolderPath;
     std::optional<double> sampleRate;
+    /** The fades given to clip edges from now on; absent in the file when they are the defaults (6.0). */
+    ClipFadeSettings fadeSettings;
     /** In an autosave only: the file name of the project it was made from. */
     std::optional<juce::String> autosaveOf;
 

@@ -16,6 +16,7 @@
 
 #include <map>
 #include <optional>
+#include <set>
 #include <vector>
 
 namespace mydaw
@@ -85,20 +86,6 @@ namespace FolderGroup
         unless they all are: then they count as 0 dB, as a clip alone does. */
     void normalizeGains (const std::vector<ClipDocument*>& clips, const std::vector<double>& peaks);
 
-    /** The parts two lists of ranges, each in order, have in common. */
-    std::vector<Range> commonRanges (const std::vector<Range>& first, const std::vector<Range>& second);
-    /** Where all the clips of a set are silent (from the clip start), from what
-        was found in each: ends that differ by less than the tolerance are one
-        place, and what is shorter than minimumDuration is left out. */
-    std::vector<Range> commonSilences (const std::vector<std::vector<Range>>& found, const std::vector<double>& clipDurations,
-                                       double length, double minimumDuration);
-
-    /** Gives the clip edges that came to lie inside another clip a short
-        crossfade (ClipLayering::addSeamFades), alike on clips that go together.
-        before: each track's clips before the edit. */
-    void addSeamFades (const std::map<juce::String, std::vector<ClipDocument>>& before, ProjectDocument& doc,
-                       const std::vector<std::set<juce::String>>& wanted = {});
-
     /** Where a copied clip was in a group folder. */
     struct ClipboardPlace
     {
@@ -138,6 +125,9 @@ namespace FolderGroup
         /** Moves the end edges to time: no further than the last sample any of
             the files has, nor closer than 20 ms to a start. */
         void trimEnd (ProjectDocument& doc, double time) const;
+
+        /** The clips edited. */
+        std::set<juce::String> clipIDs() const;
 
     private:
         struct Member
