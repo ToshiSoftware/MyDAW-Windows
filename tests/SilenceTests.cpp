@@ -104,6 +104,33 @@ void together()
     check (isAt (both.keptPieces ({ -50, 0.3, 0, 0.5 }), { { 1, 2.5 }, { 3, 3.5 }, { 5, 7 } }), "silent only where both are");
 }
 
+/** Values only a damaged project has must not end MyDAW or reach the loudspeakers. */
+void damagedProjects()
+{
+    try
+    {
+        // Three years long: a value for every block of it would need 300 GB.
+        const auto huge = levels (clipOf ("a", 0, 1e8), first).keptPieces ({ -50, 0.3, 0.05, 0.5 });
+        check (isAt (huge, { { 0.95, 2.05 }, { 2.95, 3.55 }, { 4.95, 7.05 } }), "a clip far longer than its file");
+        check (levels (clipOf ("a", 0, 10, 1e8), first).keptPieces ({ -50, 0.3, 0.05, 0.5 }).empty(), "a clip that starts far past its file");
+    }
+    catch (const std::exception& e)
+    {
+        check (false, juce::String ("a clip far longer than its file: ") + e.what());
+    }
+    // The first clip's file ends after 2 s, the other one's goes on.
+    auto both = levels (clipOf ("a", 0, 10, 8), { { 8.5, 9, 0.6 } });
+    both.merge (levels (clipOf ("b", 0, 10), { { 5, 6, 0.6 } }));
+    check (isAt (both.keptPieces ({ -50, 0.3, 0, 0.5 }), { { 0.5, 1 }, { 5, 6 } }), "a longer file in the group is still heard");
+
+    for (const double midpoint : { -1.0, 0.0, 1.0, 1.5, 1e300 })
+        for (const double ramp : { 0.0, 0.001, 0.5, 1.0 })
+        {
+            const double gain = Fade::value ({ FadeCurve::Kind::bend, midpoint }, ramp);
+            check (std::isfinite (gain) && gain >= 0.0 && gain <= 1.0, "a fade of shape " + juce::String (midpoint) + " at " + juce::String (ramp));
+        }
+}
+
 void preview()
 {
     ProjectDocument doc;
@@ -172,6 +199,7 @@ int runSilenceTests()
     failures = 0;
     keptPieces();
     together();
+    damagedProjects();
     preview();
     sampleWindows();
     std::cout << "  strip silence: " << (failures == 0 ? "OK" : juce::String (failures) + " failure(s)") << std::endl;

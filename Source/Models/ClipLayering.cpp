@@ -53,7 +53,8 @@ double value (const FadeCurve& curve, double ramp)
         case FadeCurve::Kind::bend:
         {
             // r^p passes through (0.5, midpoint).
-            const auto exponent = std::log (curve.midpoint) / std::log (0.5);
+            // Out of range (a damaged project) it would be no number, or endlessly loud.
+            const auto exponent = std::log (juce::jlimit (minimumMidpoint, maximumMidpoint, curve.midpoint)) / std::log (0.5);
             return std::pow (r, exponent);
         }
     }

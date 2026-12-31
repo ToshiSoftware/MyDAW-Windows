@@ -54,10 +54,13 @@ struct ClipLevels
     /** Seconds from the clip's start to the first block (0 or less). */
     double offset = 0.0;
     double step = 0.0;
-    /** The largest absolute sample of any channel, with the clip's gain. */
+    /** The largest absolute sample of any channel, with the clip's gain. The last
+        value goes on to the clip's end (where the file ends before the clip). */
     std::vector<float> values;
     /** The clip's length in seconds. */
     double length = 0.0;
+    /** Blocks from the first one to the clip's end. */
+    size_t blockCount() const;
 
     /** channels: for each the lowest and highest sample of every block, as pairs scaled to ±32767. */
     static std::optional<ClipLevels> make (const ClipDocument& clip, const std::vector<std::vector<juce::int16>>& channels,

@@ -26,8 +26,12 @@ std::optional<ClipLevels> ClipLevels::make (const ClipDocument& clip, const std:
     const auto first = (size_t) std::max (0.0, clip.sourceStartTime / levels.step);
     levels.offset = (double) first * levels.step - clip.sourceStartTime;
     const float gain = (float) ClipEdit::linearGain (clip.gainDB);
-    // Past the end of the file: silent.
-    levels.values.assign ((size_t) std::max (0.0, std::ceil ((levels.length - levels.offset) / levels.step)), 0.0f);
+    size_t blocks = 0;
+    for (const auto& channel : channels)
+        blocks = std::max (blocks, channel.size() / 2);
+    // Past the end of the file: silent. One block stands for all of it: a damaged
+    // project can hold a clip of years, too long for a value per block.
+    levels.values.assign (std::min (levels.blockCount(), (blocks > first ? blocks - first : 0) + 1), 0.0f);
     for (const auto& channel : channels)
         for (size_t i = 0; i < levels.values.size() && (first + i) * 2 + 1 < channel.size(); ++i)
         {
@@ -37,8 +41,15 @@ std::optional<ClipLevels> ClipLevels::make (const ClipDocument& clip, const std:
     return levels;
 }
 
+size_t ClipLevels::blockCount() const { return (size_t) std::max (0.0, std::ceil ((length - offset) / step)); }
+
 void ClipLevels::merge (const ClipLevels& other)
 {
+    // The other file may go on after this one's end; again a silent block for the rest.
+    const double otherEnd = other.offset + (double) other.values.size() * other.step;
+    const auto needed = std::min (blockCount(), (size_t) std::max (0.0, std::ceil ((otherEnd - offset) / step)) + 1);
+    if (needed > values.size())
+        values.resize (needed, 0.0f);
     for (size_t i = 0; i < values.size(); ++i)
     {
         const double start = offset + (double) i * step;
