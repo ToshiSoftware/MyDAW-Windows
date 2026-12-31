@@ -301,6 +301,9 @@ pre { background: #f3f5f7; padding: 8px 12px; border-radius: 4px; font-size: 9.5
 
 <h2 class="chapter" id="ch6">6. Editing clips</h2>
 <p>One recording is called a <b>clip</b>. Editing never changes the original recording file (non-destructive editing), so feel free to experiment.</p>
+
+<h3>Working with audio clips</h3>
+<p>What you can do with a clip depends on where you take hold of it with the mouse.</p>
 <figure><img src="images/clip.svg" alt="Parts of a clip"><figcaption>Figure 6-1 Clip handles</figcaption></figure>
 <table>
 <tr><td class="n">1</td><td><b>Left / right edges (trim)</b>: move the pointer onto the clip&#8217;s left or right edge line and it turns into an arrow (pointing right → at the left edge, left ← at the right edge); drag to shorten or lengthen the audible part.</td></tr>
@@ -312,6 +315,19 @@ pre { background: #f3f5f7; padding: 8px 12px; border-radius: 4px; font-size: 9.5
 <tr><td class="n">7</td><td><b>Value readout</b>: while you hold handle 2, 3, 4 or 6, a small box shows the fade length, the clip volume (dB) or the curve shape.</td></tr>
 </table>
 <p>Waveforms are drawn at the level you will actually hear: they shrink along the fade curves, and raising or lowering the gain makes them taller or shorter. While you move a clip or drag one of its edges, the plain waveform is shown without fades, so that you can line it up.</p>
+
+<h4>Using the mouse wheel</h4>
+<p>Over the area with the clips, the mouse wheel does the following, depending on the key you hold. It does not change the sound or the position of any clip.</p>
+<table>
+<tr><th>Key held</th><th>Turning the wheel</th></tr>
+<tr><td>None</td><td>Scrolls up and down.</td></tr>
+<tr><td><span class="key">Shift</span></td><td>Scrolls left and right (in time).</td></tr>
+<tr><td><span class="key">Ctrl</span></td><td>Zooms in time, around the position under the pointer.</td></tr>
+<tr><td><span class="key">Alt</span></td><td>Changes the height of all tracks, around the position under the pointer.</td></tr>
+<tr><td><span class="key">Ctrl+Shift</span></td><td>Changes the height of the waveforms. The volume stays the same.</td></tr>
+<tr><td>None, over the ruler</td><td>Zooms in time, as with <span class="key">Ctrl</span>.</td></tr>
+</table>
+<p>Chapter 14 describes the sliders and other ways to adjust the view.</p>
 
 <h3>Shaping a fade</h3>
 <p>Drag the diamond in the middle of a fade line (figure 6-1, item 6) up or down to bend the fade. The readout shows the level at the exact middle of the fade.</p>
