@@ -7,6 +7,7 @@
 #include "ProjectState.h"
 #include "../Audio/ARAClipEditor.h"
 #include "../Audio/ARAClipHost.h"
+#include "../Audio/ARATempoBridge.h"
 #include "../Audio/AudioEngine.h"
 
 namespace mydaw
@@ -75,6 +76,7 @@ void ProjectState::setUsesARA (bool on)
     if (on == ARAClipHost::isOn())
         return;
     ARAClipHost::setOn (on);
+    audioEngine->araTempoBridge().settingChanged();
     if (! on || ! projectOpen || audioEngine->isPlaying() || ! canEditWithARA())
         return;
     settleARAClips();

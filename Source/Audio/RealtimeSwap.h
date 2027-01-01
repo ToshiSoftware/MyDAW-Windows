@@ -34,6 +34,9 @@ public:
         collect();
     }
 
+    /** Message thread: whether the audio thread has not taken the last value yet. */
+    bool isPending() const { return pending.load() != nullptr; }
+
     /** Audio thread: the current value (nullptr before the first publish). */
     T* acquire() noexcept
     {

@@ -61,8 +61,14 @@ InstrumentSlot::InstrumentSlot (juce::String pluginID, std::unique_ptr<juce::Aud
 
 InstrumentSlot::~InstrumentSlot()
 {
-    if (rate.load() > 0.0)
+    takePlugin();
+}
+
+std::unique_ptr<juce::AudioPluginInstance> InstrumentSlot::takePlugin()
+{
+    if (instance != nullptr && rate.exchange (0.0) > 0.0)
         guardedPluginCall ("releaseResources", false, [&] { instance->releaseResources(); return true; });
+    return std::move (instance);
 }
 
 bool InstrumentSlot::prepare (double sampleRate)

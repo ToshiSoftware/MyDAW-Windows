@@ -46,6 +46,11 @@ public:
 
     const juce::String id;
     juce::AudioPluginInstance& plugin() { return *instance; }
+    /** The plug-in for another slot; this one is only to be deleted then.
+        While nobody else has the slot. */
+    std::unique_ptr<juce::AudioPluginInstance> takePlugin();
+    /** The settings the plug-in had when it was new, for one that is used again. */
+    std::optional<juce::MemoryBlock> blankState;
 
     // Message thread ------------------------------------------------------------
 

@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 #include "PluginHost.h"
+#include "ARATempoBridge.h"
 #include "InstrumentHost.h"
 #include "PluginGuard.h"
 #include "../BuiltIn/BuiltInProcessor.h"
@@ -378,6 +379,8 @@ std::shared_ptr<InstrumentSlot> PluginHost::makeInstrumentSlot (const TrackPlugi
     }
     instance->setPlayHead (&enginePlayHead);
     auto slot = std::make_shared<InstrumentSlot> (d.id, std::move (instance), instrumentStateFormat (d));
+    if ((uid.has_value() && ARATempoPair::ofInstrumentUID (*uid).has_value()) || ARATempoPair::ofInstrument (chosen->name).has_value())
+        slot->blankState = slot->captureState();
     if (state != nullptr && state->getSize() > 0 && ! slot->restoreState (*state))
         juce::Logger::writeToLog ("Instrument " + d.name + ": the saved settings could not be restored");
     if (! slot->prepare (sampleRate))
@@ -385,6 +388,17 @@ std::shared_ptr<InstrumentSlot> PluginHost::makeInstrumentSlot (const TrackPlugi
         error = "could not be prepared";
         return nullptr;
     }
+    return slot;
+}
+
+std::shared_ptr<InstrumentSlot> PluginHost::reuseInstrument (InstrumentSlot& old, const TrackPluginDescriptor& d,
+                                                             const juce::MemoryBlock* state, double sampleRate)
+{
+    auto slot = std::make_shared<InstrumentSlot> (d.id, old.takePlugin(), instrumentStateFormat (d));
+    slot->blankState = old.blankState;
+    if (state != nullptr && state->getSize() > 0 && ! slot->restoreState (*state))
+        juce::Logger::writeToLog ("Instrument " + d.name + ": the saved settings could not be restored");
+    slot->prepare (sampleRate);   // one that throws is silent
     return slot;
 }
 } // namespace mydaw

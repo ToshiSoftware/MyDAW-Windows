@@ -110,6 +110,8 @@ struct RecordedTake
     std::optional<double> songEndCut;
 };
 
+class ARATempoBridge;
+
 class AudioEngine : public juce::AudioIODeviceCallback,
                     private juce::Timer
 {
@@ -186,12 +188,16 @@ public:
     /** Drops every loaded plug-in: the next syncTracks loads them anew with
         the document's saved settings (a project being opened). */
     void releasePlugins();
+    /** Called in it: windows that hold on to a plug-in close. */
+    std::function<void()> onPluginsReleased;
     PluginCatalog& pluginCatalog() { return host.catalog(); }
     /** The master plug-ins' latency in seconds (heard later than played). */
     double masterPluginLatency() const;
 
     /** The clicks and the plug-ins' bars and beats; the MIDI clips follow at syncTracks. */
     void setTempoMap (const TempoMap& tempoMap);
+    /** Passes the song's tempos to instruments that take them through ARA. */
+    ARATempoBridge& araTempoBridge() { return *tempoBridge; }
     void setMetronome (bool enabled, double timingOffsetMs, double volume);
     void setMasterVolume (float volume);
     void setManualRecordingCompensationMs (double ms);
@@ -525,6 +531,15 @@ private:
     std::map<juce::String, int> failedPlugins;   // plug-in ID → catalog generation it failed at
     std::atomic<int> masterLatencyFrames { 0 };
     std::map<juce::String, std::shared_ptr<InstrumentSlot>> instrumentSlots;   // by track ID
+    // Out of the engine, for the next track that wants one (parkInstrument).
+    std::vector<std::shared_ptr<InstrumentSlot>> parkedInstruments;
+    double lastParked = 0.0;   // Time::getMillisecondCounterHiRes
+    void parkInstrument (const std::shared_ptr<InstrumentSlot>& slot);
+    std::shared_ptr<InstrumentSlot> takeParkedInstrument (const TrackPluginDescriptor& descriptor, const juce::MemoryBlock* state, double sampleRate);
+    void disposeOfParkedInstruments();
+    void emptyGraph();
+    std::unique_ptr<ARATempoBridge> tempoBridge;
+    void instrumentsChanged();
     // The keyboard (MIDI input thread) under midiTargetsLock: the instruments
     // of the armed instrument tracks, and the recording's capture.
     juce::SpinLock midiTargetsLock;

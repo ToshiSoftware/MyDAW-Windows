@@ -9,9 +9,13 @@
 #ifndef WIN32_LEAN_AND_MEAN
  #define WIN32_LEAN_AND_MEAN
 #endif
+#include <winsock2.h>
 #include <windows.h>
+#include <iphlpapi.h>
 #include <commctrl.h>
 #include <objbase.h>
+
+#include <vector>
 
 namespace mydaw::ProcessUtils
 {
@@ -84,6 +88,63 @@ void giveFrontToOwner (void* window)
         return;
     if (const auto owner = GetWindow (handle, GW_OWNER))
         SetForegroundWindow (owner);
+}
+
+void dispatchPluginMessages()
+{
+    // A plug-in's windows, hidden ones too, belong to its own DLL.
+    std::vector<HWND> windows;
+    const auto add = [] (HWND window, LPARAM list) -> BOOL
+    {
+        if (reinterpret_cast<HINSTANCE> (GetWindowLongPtrW (window, GWLP_HINSTANCE)) != GetModuleHandleW (nullptr))
+            reinterpret_cast<std::vector<HWND>*> (list)->push_back (window);
+        return TRUE;
+    };
+    EnumThreadWindows (GetCurrentThreadId(), add, reinterpret_cast<LPARAM> (&windows));
+    for (HWND window = nullptr; (window = FindWindowExW (HWND_MESSAGE, window, nullptr, nullptr)) != nullptr;)
+        if (GetWindowThreadProcessId (window, nullptr) == GetCurrentThreadId())
+            add (window, reinterpret_cast<LPARAM> (&windows));
+    windows.push_back (reinterpret_cast<HWND> ((LONG_PTR) -1));   // messages to the thread, without a window
+
+    MSG message;
+    for (const auto window : windows)
+        for (int i = 0; i < 100 && PeekMessageW (&message, window, 0, 0, PM_REMOVE); ++i)
+        {
+            if (message.message == WM_QUIT)
+            {
+                PostQuitMessage ((int) message.wParam);   // for MyDAW's own loop, later
+                break;
+            }
+            TranslateMessage (&message);
+            DispatchMessageW (&message);
+        }
+}
+
+bool isPortHeldByAnotherProcess (unsigned short port)
+{
+    DWORD size = 0;
+    std::vector<unsigned char> data;
+    // The table may grow between the two calls.
+    for (int i = 0; i < 4; ++i)
+    {
+        const auto result = GetExtendedTcpTable (data.empty() ? nullptr : data.data(), &size, FALSE, AF_INET, TCP_TABLE_OWNER_PID_LISTENER, 0);
+        if (result == ERROR_INSUFFICIENT_BUFFER)
+        {
+            data.resize (size);
+            continue;
+        }
+        if (result != NO_ERROR || data.empty())
+            return false;
+        const auto* table = reinterpret_cast<const MIB_TCPTABLE_OWNER_PID*> (data.data());
+        for (DWORD row = 0; row < table->dwNumEntries; ++row)
+        {
+            const auto big = (unsigned short) table->table[row].dwLocalPort;   // network byte order
+            if ((unsigned short) ((big >> 8) | (big << 8)) == port && table->table[row].dwOwningPid != GetCurrentProcessId())
+                return true;
+        }
+        return false;
+    }
+    return false;
 }
 
 int askAside (const std::wstring& title, const std::wstring& text, const std::wstring& firstButton,

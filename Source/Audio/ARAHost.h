@@ -39,6 +39,10 @@ Document* openDocument (MakeInstance makeInstance);
 /** Removes what is still in it, renderers included. False when the plug-in has
     failed: the document is then still there and may still read recordings. */
 bool closeDocument (Document*);
+/** A document for a plug-in that only hands the song on to an instrument
+    (ARATempoBridge): with one second of silence and an instance bound to it,
+    which is never rendered. */
+Document* openBridge (MakeInstance makeInstance);
 /** The format the plug-in saves edits in, and whether it reads another one. */
 juce::String archiveID (const Document*);
 bool canRead (const Document*, const juce::String& archiveID);
@@ -51,6 +55,7 @@ bool isBroken (const Document*);
 /** Delivers what the plug-in has to report (the end of an analysis). */
 void poll (Document*);
 
+/** Without a file (juce::File()) it is silent. */
 Source* addSource (Document*, const juce::File& recording, const juce::String& objectID, juce::int64 frames, double sampleRate, int channels);
 void startAnalysis (Source*);
 /** 0…1 while it runs, 1 when there is nothing (more) to analyse. */

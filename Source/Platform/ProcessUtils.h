@@ -45,6 +45,14 @@ void setOwnerWindow (void* window, void* owner);
     whose focus is in a plug-in, after which Windows may pick another program. */
 void giveFrontToOwner (void* window);
 
+/** Delivers the messages waiting for plug-ins on this thread, and none of
+    MyDAW's own, so nothing in MyDAW changes meanwhile: while the message thread
+    waits for a thread that is inside a plug-in. */
+void dispatchPluginMessages();
+
+/** Whether another process listens on that TCP port of this PC. */
+bool isPortHeldByAnotherProcess (unsigned short port);
+
 /** A question in a window of its own, for a thread that is not the message
     thread, while that one hangs. 1 or 2: the button; 0 when isOver() (asked
     every moment) closed it, or it could not be shown. */

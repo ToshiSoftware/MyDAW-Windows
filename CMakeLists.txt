@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.22)
 
-project(MyDAW VERSION 6.1 LANGUAGES C CXX)
+project(MyDAW VERSION 6.2 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -274,6 +274,8 @@ target_sources(MyDAW PRIVATE
     Source/Audio/ARAClipHost.h
     Source/Audio/ARAHost.cpp
     Source/Audio/ARAHost.h
+    Source/Audio/ARATempoBridge.cpp
+    Source/Audio/ARATempoBridge.h
     Source/Audio/ARAWatchdog.cpp
     Source/Audio/ARAWatchdog.h
     Source/Audio/BasePitch.cpp
@@ -463,6 +465,7 @@ endif()
 target_link_libraries(MyDAW
     PRIVATE
         MyDAWData
+        iphlpapi
         juce::juce_audio_utils
         juce::juce_cryptography
         juce::juce_data_structures
@@ -497,6 +500,7 @@ if(MSVC)
 endif()
 target_link_libraries(MyDAWTests
     PRIVATE
+        iphlpapi
         juce::juce_core
         juce::juce_cryptography
         juce::juce_audio_formats
@@ -505,3 +509,19 @@ target_link_libraries(MyDAWTests
         juce::juce_recommended_config_flags
         juce::juce_recommended_warning_flags
 )
+# JUCE makes the version resource of an .exe only once: one with another
+# version is removed here, so that the next build makes it anew.
+foreach(_mydaw_target MyDAW MyDAWRelay MyDAWTests)
+    if(TARGET ${_mydaw_target})
+        get_target_property(_mydaw_rc ${_mydaw_target} JUCE_GENERATED_SOURCES_DIRECTORY)
+        set(_mydaw_rc "${_mydaw_rc}/${_mydaw_target}_resources.rc")
+        if(EXISTS "${_mydaw_rc}")
+            get_target_property(_mydaw_rc_version ${_mydaw_target} JUCE_VERSION)
+            file(READ "${_mydaw_rc}" _mydaw_rc_text)
+            string(FIND "${_mydaw_rc_text}" "\"FileVersion\",  \"${_mydaw_rc_version}\\0\"" _mydaw_rc_found)
+            if(_mydaw_rc_found EQUAL -1)
+                file(REMOVE "${_mydaw_rc}")
+            endif()
+        endif()
+    endif()
+endforeach()

@@ -1,7 +1,7 @@
 // MyDAW for Windows — Copyright (C) 2026 ToshiSoftware
 // SPDX-License-Identifier: AGPL-3.0-only
 //
-// The launch-time "new version" notice (UpdateChecker), in place of the Mac
+// Notices over the main window: the launch-time "new version" one (UpdateChecker), in place of the Mac
 // version's sheet on the main window: a panel laid over the top centre of the
 // main window, not modal, so the rest of MyDAW, quitting included, keeps
 // working while it is up. A modal alert raised while MyDAW was behind another
@@ -25,6 +25,9 @@ public:
         Later close the panel, Release Notes keeps it. */
     static void show (juce::Component& parent, const juce::String& title, const juce::String& message,
                       std::function<void()> onDownload, std::function<void()> onReleaseNotes);
+
+    /** The same with only an OK button. */
+    static void show (juce::Component& parent, const juce::String& title, const juce::String& message);
 
     ~UpdateNotice() override;
 

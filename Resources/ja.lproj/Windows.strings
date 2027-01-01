@@ -90,5 +90,5 @@
 "Beat unit" = "拍の音符";
 
 /* ARA plug-ins such as Melodyne */
-"%@ has no valid license on this PC." = "このPCでは%@のライセンスを使えません。";
+"%@ can't be used on this PC because its license is not activated." = "%@のライセンスがアクティベートされていないため、このPCでは使用できません。";
 "%lld clips were edited with %@, and the edited sound could not be found or made here. They play the original recordings. The edits are kept in the project." = "%2$@で編集したクリップが%1$lld個あります。編集後の音が見つからず、このPCでは作り直せないため、元の録音を再生します。編集内容はプロジェクトに残っています。";

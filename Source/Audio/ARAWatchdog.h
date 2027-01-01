@@ -30,6 +30,8 @@ public:
 
     void start (const juce::String& pluginName);
     void stop();
+    /** Watches one call to a plug-in, beside one that is watched all the time. */
+    void during (const juce::String& pluginName, const std::function<void()>& call);
     /** Its window's own event handling can hang as well. */
     void noteEditor (bool isOpen) { editorIsOpen = isOpen; }
 

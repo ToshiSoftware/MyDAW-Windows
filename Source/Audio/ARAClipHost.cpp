@@ -45,7 +45,7 @@ juce::String ARAPlugin::nameOf (const juce::String& id)
 // ARAError -------------------------------------------------------------------------------
 
 ARAError ARAError::notAvailable (const juce::String& plugin) { return ARAError (trFormat ("%@ could not be opened.", { plugin })); }
-ARAError ARAError::notLicensed (const juce::String& plugin) { return ARAError (trFormat ("%@ has no valid license on this PC.", { plugin })); }
+ARAError ARAError::notLicensed (const juce::String& plugin) { return ARAError (trFormat ("%@ can't be used on this PC because its license is not activated.", { plugin })); }
 ARAError ARAError::failed (const juce::String& plugin) { return ARAError (trFormat ("%@ could not process the recording.", { plugin })); }
 ARAError ARAError::stopped (const juce::String& plugin) { return ARAError (trFormat ("%@ stopped responding. It is not used again until MyDAW is restarted.", { plugin })); }
 
@@ -246,24 +246,26 @@ void setAsideBroken()
 }
 
 /** The installed VST3 of that name. */
-const TrackPluginDescriptor* installed (const ARAPlugin& plugin)
+const TrackPluginDescriptor* installed (const juce::String& name)
 {
     if (pluginCatalog != nullptr)
         for (const auto& p : pluginCatalog->available())
-            if (p.kind == "VST3" && p.name == plugin.name)
+            if (p.kind == "VST3" && p.name == name)
                 return &p;
     return nullptr;
 }
 
-/** Makes instances of the plug-in; what its file holds is read once. */
-ara::MakeInstance instanceMaker (const ARAPlugin& plugin)
+} // namespace
+
+/** What the plug-in's file holds is read once. */
+ara::MakeInstance instanceMaker (const juce::String& pluginName)
 {
-    const auto* descriptor = installed (plugin);
+    const auto* descriptor = installed (pluginName);
     if (descriptor == nullptr)
         return [] { return std::unique_ptr<juce::AudioPluginInstance>(); };
     const auto format = std::make_shared<juce::VST3PluginFormat>();
     const auto description = std::make_shared<juce::PluginDescription>();
-    return [format, description, path = pluginCatalog->locate (*descriptor).getFullPathName(), name = plugin.name]
+    return [format, description, path = pluginCatalog->locate (*descriptor).getFullPathName(), name = pluginName]
     {
         if (description->name.isEmpty())
         {
@@ -281,6 +283,8 @@ ara::MakeInstance instanceMaker (const ARAPlugin& plugin)
     };
 }
 
+namespace
+{
 ARADocument& documentFor (const juce::String& id)
 {
     setAsideBroken();
@@ -291,12 +295,12 @@ ARADocument& documentFor (const juce::String& id)
     if (const auto found = documents.find (id); found != documents.end())
         return *found->second;
     const auto* plugin = ARAPlugin::find (id);
-    if (unavailable.count (id) > 0 || plugin == nullptr || installed (*plugin) == nullptr)
+    if (unavailable.count (id) > 0 || plugin == nullptr || installed (plugin->name) == nullptr)
         throw ARAError::notAvailable (ARAPlugin::nameOf (id));
     try
     {
         ARAWatchdog::instance().start (plugin->name);
-        return *(documents[id] = std::make_unique<ARADocument> (*plugin, instanceMaker (*plugin)));
+        return *(documents[id] = std::make_unique<ARADocument> (*plugin, instanceMaker (plugin->name)));
     }
     catch (...)
     {
@@ -414,7 +418,17 @@ void write (const ARARenderJob& job, ara::Renderer* renderer, double sampleRate,
 
 void setCatalog (PluginCatalog* catalog) { pluginCatalog = catalog; }
 
-bool isInstalled (const ARAPlugin& plugin) { return installed (plugin) != nullptr; }
+bool isInstalled (const ARAPlugin& plugin) { return installed (plugin.name) != nullptr; }
+
+juce::String nameOfInstalled (const juce::String& pluginUID)
+{
+    if (pluginCatalog != nullptr)
+        for (const auto* list : { &pluginCatalog->available(), &pluginCatalog->instruments() })
+            for (const auto& p : *list)
+                if (p.kind == "VST3" && p.pluginUID.has_value() && p.pluginUID->equalsIgnoreCase (pluginUID))
+                    return p.name;
+    return {};
+}
 
 bool canUse (const ClipARAEdit& edit)
 {

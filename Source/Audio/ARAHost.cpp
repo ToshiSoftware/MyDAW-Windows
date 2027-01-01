@@ -136,6 +136,14 @@ struct Document
     ARARegionSequenceRef renderSequence = nullptr;
     std::vector<Source*> sources;
     std::vector<Track*> tracks;
+    // Of a bridge: bound to the document, never rendered either.
+    struct Companion
+    {
+        PlayHead playHead;   // outlives the instance, which refers to it
+        std::unique_ptr<juce::AudioPluginInstance> instance;
+        const ARAPlugInExtensionInstance* extension = nullptr;
+        Region* region = nullptr;
+    } companion;
     std::vector<ARAContentTempoEntry> tempos { { 0.0, 0.0 }, { 0.5, 1.0 } };
     std::vector<ARAContentBarSignature> bars { { 4, 4, 0.0 } };
 };
@@ -158,7 +166,7 @@ struct Reader
 {
     std::unique_ptr<juce::AudioFormatReader> file;
     int channels = 0;
-    bool isDouble = false;
+    bool isDouble = false, isSilent = false;
     std::vector<float> samples;
     std::vector<float*> pointers;
 };
@@ -219,8 +227,10 @@ ARAAudioReaderHostRef ARA_CALL createReader (ARAAudioAccessControllerHostRef, AR
     auto* reader = new Reader;
     reader->channels = source->channels;
     reader->isDouble = isDouble != kARAFalse;
+    reader->isSilent = source->file == juce::File();
     // Without a file the reader is still made: reading it then fails.
-    answered ([&] { reader->file = openRecording (source->file); return kARATrue; });
+    if (! reader->isSilent)
+        answered ([&] { reader->file = openRecording (source->file); return kARATrue; });
     return hostRef<ARAAudioReaderHostRef> (reader);
 }
 
@@ -239,6 +249,9 @@ ARABool ARA_CALL readSamples (ARAAudioAccessControllerHostRef, ARAAudioReaderHos
             reader->pointers[channel] = reader->isDouble ? reader->samples.data() + count * channel : static_cast<float*> (buffers[channel]);
         // (JUCE gives silence before and after the recording.)
         bool isRead = reader->file != nullptr;
+        if (reader->isSilent)
+            for (size_t channel = 0; channel < channels; ++channel)
+                std::fill_n (reader->pointers[channel], count, 0.0f);
         constexpr size_t step = 1 << 20;
         std::vector<float*> targets (channels);
         for (size_t done = 0; done < count && isRead; done += step)
@@ -249,12 +262,12 @@ ARABool ARA_CALL readSamples (ARAAudioAccessControllerHostRef, ARAAudioReaderHos
         }
         for (size_t channel = 0; channel < channels; ++channel)
         {
-            if (! isRead)
+            if (! isRead && ! reader->isSilent)
                 std::fill_n (reader->pointers[channel], count, 0.0f);
             if (reader->isDouble)
                 std::copy_n (reader->pointers[channel], count, static_cast<double*> (buffers[channel]));
         }
-        return isRead ? kARATrue : kARAFalse;
+        return isRead || reader->isSilent ? kARATrue : kARAFalse;
     });
 }
 
@@ -507,6 +520,13 @@ bool closeDocument (Document* document)
 {
     return guarded (document, false, [&]
     {
+        if (auto& companion = document->companion; companion.instance != nullptr)
+        {
+            companion.instance->releaseResources();
+            if (companion.extension != nullptr && companion.extension->playbackRendererInterface != nullptr)
+                companion.extension->playbackRendererInterface->removePlaybackRegion (companion.extension->playbackRendererRef, companion.region->ref);
+            companion.instance.reset();
+        }
         while (! document->sources.empty() && ! document->isBroken)
             removeSource (document->sources.back());
         while (! document->tracks.empty() && ! document->isBroken)
@@ -522,6 +542,39 @@ bool closeDocument (Document* document)
         delete document;
         return true;
     });
+}
+
+Document* openBridge (MakeInstance makeInstance)
+{
+    auto* document = openDocument (std::move (makeInstance));
+    if (document == nullptr)
+        return nullptr;
+    constexpr double sampleRate = 48000.0;
+    auto* source = addSource (document, {}, "silence", (juce::int64) sampleRate, sampleRate, 1);
+    auto* modification = source != nullptr ? addModification (source, "MyDAW", "silence") : nullptr;
+    auto* track = modification != nullptr ? addTrack (document, "MyDAW") : nullptr;
+    auto* region = track != nullptr ? placeRegion (nullptr, modification, track, { 0.0, 1.0, 0.0, 1.0 }, "MyDAW") : nullptr;
+    const bool isOpen = region != nullptr && guarded (document, false, [&]
+    {
+        auto& companion = document->companion;
+        companion.region = region;
+        companion.playHead.playing = false;
+        companion.instance = document->makeInstance();
+        if (companion.instance == nullptr)
+            return false;
+        companion.extension = bind (*companion.instance, document, kARAPlaybackRendererRole | kARAEditorRendererRole | kARAEditorViewRole);
+        if (companion.extension == nullptr || companion.extension->playbackRendererInterface == nullptr)
+            return false;
+        companion.extension->playbackRendererInterface->addPlaybackRegion (companion.extension->playbackRendererRef, region->ref);
+        if (! setChannels (*companion.instance, 2))
+            return false;
+        prepare (*companion.instance, companion.playHead, sampleRate, editorBlockFrames, false);
+        return true;
+    });
+    if (isOpen)
+        return document;
+    closeDocument (document);
+    return nullptr;
 }
 
 juce::String archiveID (const Document* document) { return juce::String::fromUTF8 (document->factory->documentArchiveID); }

@@ -1,14 +1,14 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 210" font-family="-apple-system, 'Hiragino Sans', Helvetica, Arial, sans-serif">
-<style>.num{fill:#e98225}.numt{fill:#fff;font-weight:700;font-size:12px;text-anchor:middle;dominant-baseline:central}.m{font-size:13px;fill:#222}</style>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 210" font-family="'Segoe UI', 'Yu Gothic UI', Meiryo, sans-serif">
+<style>.num{fill:#e98225}.numt{fill:#fff;font-weight:700;font-size:12px;text-anchor:middle;dominant-baseline:central}.m{font-size:13px;fill:#fff}</style>
 <rect width="600" height="210" rx="8" fill="#15171b"/>
 <rect x="28" y="36" width="176" height="62" rx="4" fill="#2f6ea8" stroke="#8cc4f5"/><path d="M40 67 v6" stroke="#bfe0ff" stroke-width="3"/><path d="M46 62 v16" stroke="#bfe0ff" stroke-width="3"/><path d="M52 56 v28" stroke="#bfe0ff" stroke-width="3"/><path d="M58 52 v36" stroke="#bfe0ff" stroke-width="3"/><path d="M64 55 v30" stroke="#bfe0ff" stroke-width="3"/><path d="M70 59 v22" stroke="#bfe0ff" stroke-width="3"/><path d="M76 64 v12" stroke="#bfe0ff" stroke-width="3"/><path d="M82 67 v6" stroke="#bfe0ff" stroke-width="3"/><path d="M88 68 v4" stroke="#bfe0ff" stroke-width="3"/><path d="M94 63 v14" stroke="#bfe0ff" stroke-width="3"/><path d="M100 57 v26" stroke="#bfe0ff" stroke-width="3"/><path d="M106 51 v38" stroke="#bfe0ff" stroke-width="3"/><path d="M112 49 v42" stroke="#bfe0ff" stroke-width="3"/><path d="M118 54 v32" stroke="#bfe0ff" stroke-width="3"/><path d="M124 58 v24" stroke="#bfe0ff" stroke-width="3"/><path d="M130 62 v16" stroke="#bfe0ff" stroke-width="3"/><path d="M136 66 v8" stroke="#bfe0ff" stroke-width="3"/><path d="M142 68 v4" stroke="#bfe0ff" stroke-width="3"/><path d="M148 67 v6" stroke="#bfe0ff" stroke-width="3"/><path d="M154 61 v18" stroke="#bfe0ff" stroke-width="3"/><path d="M160 55 v30" stroke="#bfe0ff" stroke-width="3"/><path d="M166 52 v36" stroke="#bfe0ff" stroke-width="3"/><path d="M172 57 v26" stroke="#bfe0ff" stroke-width="3"/><path d="M178 61 v18" stroke="#bfe0ff" stroke-width="3"/><path d="M184 65 v10" stroke="#bfe0ff" stroke-width="3"/><path d="M190 67 v6" stroke="#bfe0ff" stroke-width="3"/>
 <rect x="32" y="40" width="32" height="15" rx="3" fill="#15171b"/><text x="48" y="51" font-size="10" font-weight="700" fill="#fff" text-anchor="middle">ARA</text>
 <line x1="48" y1="27" x2="48" y2="40" stroke="#e98225"/><circle class="num" cx="48" cy="18" r="11"/><text class="numt" x="48" y="18">3</text>
-<rect x="150" y="84" width="210" height="100" rx="7" fill="#f4f4f4"/>
+<rect x="150" y="84" width="210" height="100" fill="#323e44" stroke="#98a2a7"/>
 <text class="m" x="166" y="108">ピッチ変更…</text>
-<rect x="155" y="119" width="200" height="25" rx="5" fill="#2f7de1"/><text x="166" y="136" font-size="13" fill="#fff">ARAで編集</text><path d="M342 127 l5 5 l-5 5" fill="none" stroke="#fff" stroke-width="1.8"/>
+<rect x="151" y="119" width="208" height="25" fill="#181f22"/><text x="166" y="136" font-size="13" fill="#fff">ARAで編集</text><path d="M342 127 l5 5 l-5 5" fill="none" stroke="#fff" stroke-width="1.8"/>
 <text class="m" x="166" y="168">フェード形状の設定…</text>
-<rect x="364" y="114" width="176" height="72" rx="7" fill="#f4f4f4"/>
-<text class="m" x="380" y="137">Melodyne</text><path d="M374 150 h156" stroke="#d0d0d0"/><text class="m" x="380" y="172">編集を取り消す</text>
+<rect x="364" y="114" width="176" height="72" fill="#323e44" stroke="#98a2a7"/>
+<text class="m" x="380" y="137">Melodyne</text><path d="M374 150 h156" stroke="#6c787d"/><text class="m" x="380" y="172">編集を取り消す</text>
 <line x1="540" y1="132" x2="562" y2="132" stroke="#e98225"/><circle class="num" cx="572" cy="132" r="11"/><text class="numt" x="572" y="132">1</text><line x1="540" y1="168" x2="562" y2="168" stroke="#e98225"/><circle class="num" cx="572" cy="168" r="11"/><text class="numt" x="572" y="168">2</text>
 </svg>

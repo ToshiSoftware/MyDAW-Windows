@@ -9,6 +9,7 @@
 // the Mac: only once something has been exported).
 
 #include "ProjectState.h"
+#include "../Audio/ARATempoBridge.h"
 #include "ExportEncoder.h"
 #include "Localization.h"
 #include "MIDITiming.h"
@@ -304,7 +305,10 @@ void ProjectState::startMasterExport (double start, double end, const juce::File
     exportTimer->startTimerHz (20);
     // The instruments read their sounds in the background, for some seconds
     // after a project opens: a mix made before that lacks them.
-    exportState.loadingInstruments = audioEngine->areInstrumentSoundsLoading();
+    // So does a tempo changed a moment ago.
+    audioEngine->araTempoBridge().sendBeforeStart();
+    exportReadyMs = 0.0;
+    exportState.loadingInstruments = isExportWaitingForTempos() || audioEngine->areInstrumentSoundsLoading();
     if (exportState.loadingInstruments)
     {
         exportDeadlineMs = juce::Time::getMillisecondCounterHiRes() + instrumentSoundsTimeoutMs;
@@ -312,6 +316,16 @@ void ProjectState::startMasterExport (double start, double end, const juce::File
         return;
     }
     beginMasterCapture();
+}
+
+/** Instruments that sing make it anew for a new song: heard as a gap when the
+    export keeps to real time, which gets 2 s more. */
+bool ProjectState::isExportWaitingForTempos()
+{
+    const double now = juce::Time::getMillisecondCounterHiRes();
+    if (const double wait = audioEngine->araTempoBridge().secondsToWait(); wait > 0.0)
+        exportReadyMs = std::max (exportReadyMs, now + (wait + (exportInRealTime ? 2.0 : 0.0)) * 1000.0);
+    return now < exportReadyMs;
 }
 
 void ProjectState::beginMasterCapture()
@@ -383,7 +397,8 @@ void ProjectState::pollMasterExport()
 
     if (exportState.loadingInstruments)
     {
-        if (! audioEngine->areInstrumentSoundsLoading())
+        const bool waits = isExportWaitingForTempos();
+        if (! waits && ! audioEngine->areInstrumentSoundsLoading())
             beginMasterCapture();   // may end the export, and this timer with it
         else if (juce::Time::getMillisecondCounterHiRes() >= exportDeadlineMs)
             finishMasterExport (false, tr ("The instruments' sounds could not be loaded in time."), false);

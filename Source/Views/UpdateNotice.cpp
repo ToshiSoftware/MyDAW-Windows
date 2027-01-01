@@ -26,6 +26,11 @@ void UpdateNotice::show (juce::Component& parent, const juce::String& title, con
     notice->toFront (false);
 }
 
+void UpdateNotice::show (juce::Component& parent, const juce::String& title, const juce::String& message)
+{
+    show (parent, title, message, {}, {});
+}
+
 UpdateNotice::UpdateNotice (juce::Component& parent, const juce::String& titleText, const juce::String& messageText,
                             std::function<void()> download, std::function<void()> notes)
     : parentComponent (&parent), title (titleText), message (messageText),
@@ -33,9 +38,12 @@ UpdateNotice::UpdateNotice (juce::Component& parent, const juce::String& titleTe
 {
     downloadButton.setButtonText (tr ("Open Download Page"));
     notesButton.setButtonText (tr ("Release Notes"));
-    laterButton.setButtonText (tr ("Later"));
-    for (auto* button : { &downloadButton, &notesButton, &laterButton })
-        addAndMakeVisible (button);
+    laterButton.setButtonText (onDownload ? tr ("Later") : tr ("OK"));
+    addAndMakeVisible (laterButton);
+    if (onDownload)
+        addAndMakeVisible (downloadButton);
+    if (onReleaseNotes)
+        addAndMakeVisible (notesButton);
 
     downloadButton.onClick = [this]
     {

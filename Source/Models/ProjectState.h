@@ -1252,6 +1252,7 @@ private:
     juce::File exportCapture, exportDestination;
     double exportStart = 0.0, exportEnd = 0.0;
     bool exportInRealTime = false;
+    double exportReadyMs = 0.0;         // when the instruments have the song (isExportWaitingForTempos)
     double exportDeadlineMs = 0.0;      // of the instruments' sounds, then of a real-time capture
     std::unique_ptr<juce::Timer> exportTimer;
     std::unique_ptr<juce::Thread> exportConversion;   // the conversion of the capture
@@ -1262,6 +1263,7 @@ private:
     void restoreViewAfterExport();
     void shutDownMasterExport();
     void startMasterExport (double start, double end, const juce::File& destination);
+    bool isExportWaitingForTempos();
     void beginMasterCapture();
     void pollMasterExport();
     void finishMasterExport (bool ok, const juce::String& error, bool cancelled);

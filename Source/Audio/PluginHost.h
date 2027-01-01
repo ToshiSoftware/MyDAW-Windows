@@ -117,6 +117,9 @@ public:
         other outputs off until an output channel takes them. */
     std::shared_ptr<InstrumentSlot> createInstrument (const TrackPluginDescriptor& descriptor, const juce::MemoryBlock* state,
                                                       double sampleRate, juce::String& error);
+    /** An instrument no track has any more, for another track: as a new one. */
+    std::shared_ptr<InstrumentSlot> reuseInstrument (InstrumentSlot& old, const TrackPluginDescriptor& descriptor,
+                                                     const juce::MemoryBlock* state, double sampleRate);
     /** PluginStateDocument.format of an instrument's settings: the Mac's
         Audio Unit state for MyDAW's own instruments, a component state otherwise. */
     static juce::String instrumentStateFormat (const TrackPluginDescriptor& descriptor);

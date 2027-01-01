@@ -128,7 +128,7 @@ SettingsDialog::SettingsDialog (AudioDeviceService& audioService, ProjectState& 
         addAndMakeVisible (button);
     };
     auto* control = control::ControlCenter::instance();
-    toggle (araToggle, tr ("Edit clips with ARA plug-ins such as Melodyne"), ARAClipHost::isOn());
+    toggle (araToggle, tr ("Use ARA plug-ins for pitch correction, voice synthesis and more"), ARAClipHost::isOn());
     toggle (externalControlToggle, tr ("Accept commands from AI and other programs"), control != nullptr && control->isEnabled());
     toggle (chatAllowMyDAWToggle, tr ("Chat: operate MyDAW without asking"), ChatCenter::autoAllowsMyDAW());
     toggle (chatAllowAllToggle, tr ("Chat: run commands and edit files without asking"), ChatCenter::autoAllowsAll());

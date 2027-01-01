@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 #include "ARAClipEditor.h"
+#include "ARATempoBridge.h"
 #include "ARAWatchdog.h"
 #include "AudioEngine.h"
 #include "ClipStretching.h"
@@ -12,7 +13,6 @@
 #include "../Platform/ProcessUtils.h"
 
 #include <cmath>
-#include <set>
 #include <utility>
 
 namespace mydaw
@@ -337,29 +337,8 @@ void ARAClipEditor::passSong()
 {
     if (project == nullptr || document == nullptr || project->tempoMap() == song)
         return;
-    const auto map = project->tempoMap();
-    song = map;
-    // Time runs straight between the points: more of them where the tempo
-    // changes gradually.
-    constexpr auto beat = (double) MIDITiming::ticksPerBeat;
-    const auto& tempos = map.tempos();
-    std::set<double> ticks { 0.0, (double) tempos.back().tick + beat * 4.0 };
-    for (size_t i = 0; i < tempos.size(); ++i)
-    {
-        ticks.insert ((double) tempos[i].tick);
-        if (! tempos[i].isGradual || i + 1 == tempos.size())
-            continue;
-        const auto length = (double) (tempos[i + 1].tick - tempos[i].tick);
-        const int steps = juce::jlimit (1, 256, (int) std::min (256.0, length / beat));
-        for (int step = 1; step < steps; ++step)
-            ticks.insert ((double) tempos[i].tick + length * step / steps);
-    }
-    ara::Song passed;
-    for (const double tick : ticks)
-        passed.tempos.push_back ({ map.seconds (tick), tick / beat });
-    for (const auto& change : map.meters())
-        passed.bars.push_back ({ (double) map.bar (change.bar).startTick / beat, change.meter.beatsPerBar, change.meter.beatUnit });
-    ara::setSong (document->host, passed);
+    song = project->tempoMap();
+    ara::setSong (document->host, araSong (*song, 1, 256));
 }
 
 // The plug-in's undo keys and transport buttons ---------------------------------------------------------

@@ -79,6 +79,18 @@ void ARAWatchdog::stop()
     ++generation;
 }
 
+void ARAWatchdog::during (const juce::String& pluginName, const std::function<void()>& call)
+{
+    const bool wasWatching = isTimerRunning();
+    const auto before = plugin;   // written on this thread only
+    start (pluginName);
+    call();
+    if (wasWatching)
+        start (before);
+    else
+        stop();
+}
+
 void ARAWatchdog::watch (int watched)
 {
     auto lastBeat = beats.load();

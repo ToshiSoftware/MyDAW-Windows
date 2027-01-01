@@ -73,6 +73,8 @@ PluginWindows::PluginWindows (ProjectState& s, juce::ApplicationCommandManager& 
         auto found = windows.find (id);
         return found != windows.end() && found->second != nullptr && found->second->isVisible();
     };
+    // At once, not when the change is announced.
+    state.engine().onPluginsReleased = [this] { changeListenerCallback (nullptr); };
     // The window of an ARA plug-in is handled alike.
     ARAClipEditor::instance().onWindowMade = [this] (juce::DocumentWindow& window, bool isFirst)
     {
@@ -87,6 +89,7 @@ PluginWindows::PluginWindows (ProjectState& s, juce::ApplicationCommandManager& 
 PluginWindows::~PluginWindows()
 {
     ARAClipEditor::instance().onWindowMade = nullptr;
+    state.engine().onPluginsReleased = nullptr;
     state.onOpenPluginUI = nullptr;
     state.onClosePluginUI = nullptr;
     state.isPluginUIOpen = nullptr;

@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 #include "ProjectState.h"
+#include "../Platform/ProcessUtils.h"
 #include "AppSettings.h"
 #include "AutosaveController.h"
 #include "Localization.h"
@@ -11,6 +12,7 @@
 #include "SnapIndicator.h"
 #include "Takes.h"
 #include "../Audio/ARAClipEditor.h"
+#include "../Audio/ARATempoBridge.h"
 #include "../Audio/AudioDeviceService.h"
 #include "../Audio/AudioEngine.h"
 
@@ -66,6 +68,7 @@ ProjectState::ProjectState (AudioDeviceService& audioService, RecentProjects& re
         if (! catalog->isScanning())
             settleARAWhenIdle();
         syncEngine();   // plug-ins that could not be found are tried again
+        audioEngine->araTempoBridge().catalogChanged();
         sendChangeMessage();
     };
     audioEngine = std::make_unique<AudioEngine> (audio, *catalog);
@@ -661,6 +664,15 @@ void ProjectState::toggleTransport (bool recordArmedTracks, juce::String& error)
             if (t.kind == "instrument" && t.isRecordArmed && t.instrument.has_value())
                 options.midiRecordTracks.push_back (t.id);
     recordingUndoStepTaken = false;
+    // A tempo changed a moment ago reaches the instruments first. MyDAW's own
+    // messages wait as well: to its callers, playback starts here.
+    auto& bridge = e.araTempoBridge();
+    bridge.sendBeforeStart();
+    for (int i = 0; i < 400 && bridge.secondsToWait() > 0.0; ++i)
+    {
+        ProcessUtils::dispatchPluginMessages();
+        juce::Thread::sleep (5);
+    }
     e.start (doc, options);
     if (e.recordingStart() == AudioEngine::RecordingStart::noInput)
         error = tr ("Recording could not start: the audio device has no input. Choose a device with an input in the settings.");

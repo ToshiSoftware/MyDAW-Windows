@@ -123,6 +123,11 @@ namespace ARAClipHost
 /** Where the plug-ins are looked up; nullptr when MyDAW ends. */
 void setCatalog (PluginCatalog* catalog);
 bool isInstalled (const ARAPlugin& plugin);
+/** The name of the installed VST3 with that class ID, instruments included;
+    empty without it. */
+juce::String nameOfInstalled (const juce::String& pluginUID);
+/** Makes instances of any VST3 by its name. */
+ara::MakeInstance instanceMaker (const juce::String& name);
 
 /** Whether those edits can be rendered on this PC. Opens the plug-in the first
     time, which takes a moment. */

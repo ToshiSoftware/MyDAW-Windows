@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>MyDAW for Windows Operation Manual v6.1</title>
+<title>MyDAW for Windows Operation Manual v6.2</title>
 <!-- MyDAW for Windows — Copyright (C) 2026 ToshiSoftware. SPDX-License-Identifier: AGPL-3.0-only -->
 <!-- The Windows edition of the Mac version's docs/manual/OperationManual_en.html. scripts/make-manual.ps1 makes the PDF. -->
 <style>
@@ -53,7 +53,7 @@ pre { background: #f3f5f7; padding: 8px 12px; border-radius: 4px; font-size: 9.5
 <div class="cover">
   <h1>MyDAW for Windows Operation Manual</h1>
   <div class="sub">From your first recording to editing, mixing and exporting</div>
-  <div><span class="ver">Version 6.1</span></div>
+  <div><span class="ver">Version 6.2</span></div>
   <div class="box">
     MyDAW is software (a DAW) for recording sound from a microphone or audio interface and for playing back, editing and mixing many tracks together. This manual describes the Windows version. Projects are shared with the Mac version: a project made on either one opens on the other.<br>
     This manual follows the order in which you actually work, so that even first-time DAW users will not get lost. Start by reading chapters 2 to 5 in order while you record your first song.<br>
@@ -95,7 +95,7 @@ pre { background: #f3f5f7; padding: 8px 12px; border-radius: 4px; font-size: 9.5
 <li><b>Overdub</b>: record a new track while listening to tracks you have already recorded.</li>
 <li><b>Punch in</b>: re-record just the part that went wrong. The joins are smoothed automatically.</li>
 <li><b>Repeat</b> a range without a gap, to practise a phrase or work on the sound.</li>
-<li><b>Edit</b> recordings (clips): move, trim, split, duplicate, change volume, fade (with adjustable curves), normalize, reverse and change the pitch. With Melodyne installed, correct the pitch note by note. Select several clips or a time range at once and cut, copy and paste. Everything can be undone.</li>
+<li><b>Edit</b> recordings (clips): move, trim, split, duplicate, change volume, fade (with adjustable curves), normalize, reverse and change the pitch. With pitch correction software that supports ARA installed, open a clip in it from MyDAW and correct the pitch in detail. Select several clips or a time range at once and cut, copy and paste. Everything can be undone.</li>
 <li><b>Organise</b> tracks in folders, which move, mute, solo and fold as one. Tracks recorded with several microphones, such as drums, can be made a group and recorded and edited together (chapter 7).</li>
 <li><b>Tune</b> your guitar before recording with the built-in tuner.</li>
 <li><b>Mix</b> with faders, pan, mute, solo and meters.</li>
@@ -417,7 +417,7 @@ pre { background: #f3f5f7; padding: 8px 12px; border-radius: 4px; font-size: 9.5
 <li><b>Normalize</b>: sets the clip's gain so its loudest sample reaches 0 dBFS (the 24-bit maximum). The whole recording is measured, including parts hidden by trimming. The audio file is not changed (the gain limit is +36 dB).</li>
 <li><b>Reverse</b>: plays the clip backwards. A reversed WAV file (such as <code>Reverse_Bass_001.wav</code>) is written to <code>Recordings</code> and the clip switches to it. Fade lengths and shapes swap ends as well.</li>
 <li><b>Change Pitch…</b>: changes the pitch of the clip without changing its length (see “Changing the pitch of a clip” below). A clip whose pitch is changed has a check mark here.</li>
-<li><b>Edit with ARA</b>: opens the clip in Melodyne (see “Correcting the pitch note by note” below). Shown when Melodyne is installed on this PC.</li>
+<li><b>Edit with ARA</b>: opens the clip in pitch correction software (see “Using pitch correction software that supports ARA” below). Shown when software MyDAW can use is installed on this PC.</li>
 <li><b>Strip Silence…</b>: cuts out the parts without sound, showing the result while you adjust it (see “Strip Silence” below).</li>
 <li><b>Fade Shape Settings…</b>: sets the length and shape of the fades that are added automatically (see “Automatic fades” below).</li>
 <li><b>Choose Recording File…</b>: picks the file again if it cannot be found. Available when a single clip is selected.</li>
@@ -466,37 +466,38 @@ pre { background: #f3f5f7; padding: 8px 12px; border-radius: 4px; font-size: 9.5
 </table>
 <ul>
 <li>A clip whose pitch is changed shows a mark such as “+3” or “−0.2” (in semitones), with an F, such as “+3 F”, when its formants are kept.</li>
-<li>When you change only one side of a split, the neighbouring clip is drawn out a little under or over it and the two crossfade there (for the length, see Fade Shape Settings…). Putting the pitch back undoes this. Edits in Melodyne work the same way.</li>
+<li>When you change only one side of a split, the neighbouring clip is drawn out a little under or over it and the two crossfade there (for the length, see Fade Shape Settings…). Putting the pitch back undoes this. Edits in pitch correction software work the same way.</li>
 <li>Clips recorded together in a group folder change together.</li>
 <li>You can change the pitch while playing, but not while recording. Each change can be undone with <span class="key">Ctrl+Z</span> (while stopped). Undoing, or making another edit, closes the Change Pitch window.</li>
 <li>Your recording is not changed. However often you change the pitch, the sound is always made from the original recording, so its quality does not get worse each time.</li>
 </ul>
 
-<h3>Correcting the pitch note by note (Melodyne)</h3>
-<p>On a PC with Melodyne (the VST3 version; sold separately by Celemony), you can open a clip in it and correct the pitch of a vocal or other part note by note. MyDAW does not come with Melodyne. Moving notes up and down works in Melodyne Essential too.</p>
-<figure><img src="images/edit-with-ara.svg" alt="Edit with ARA menu" style="width:120mm"><figcaption>Figure 6-5 Opening Melodyne (1), removing the edits (2) and the mark of an edited clip (3)</figcaption></figure>
+<h3>Using pitch correction software that supports ARA</h3>
+<p>On a PC with pitch correction software that supports ARA (the VST3 version), you can open a clip in it and correct the pitch of a vocal or other part in detail. MyDAW does not come with such software; get it separately. MyDAW can use the software it has been tested with. If it is installed, its name appears in the <b>Edit with ARA</b> menu.</p>
+<p>Figure 6-5 and the steps use Melodyne (by Celemony) as an example. Windows and operation differ from one product to another.</p>
+<figure><img src="images/edit-with-ara.svg" alt="Edit with ARA menu" style="width:120mm"><figcaption>Figure 6-5 Opening pitch correction software (1; Melodyne as an example), removing the edits (2) and the mark of an edited clip (3)</figcaption></figure>
 <ol class="steps">
-<li>Right-click one clip and choose <b>Edit with ARA → Melodyne</b>.</li>
-<li>Melodyne's window opens. The notes appear when it has analyzed the recording.</li>
+<li>Right-click one clip and choose <b>Edit with ARA → Melodyne</b>. For other software, choose its name.</li>
+<li>The window of the pitch correction software opens. The notes appear when it has analyzed the recording.</li>
 <li>Drag a note up or down, or double-click it, to correct its pitch. You hear the change once you let go of the mouse. You can play the song with the window open, and hold a note to hear it while stopped.</li>
 <li>Close the window when you are done. The edits are saved with the project, so you can go on with them later.</li>
 </ol>
 <ul>
 <li>Edited clips are marked “ARA”.</li>
-<li>Each change made in Melodyne can be undone with <span class="key">Ctrl+Z</span> (while stopped). To go back to the sound as recorded, right-click and choose <b>Edit with ARA → Remove the Edits</b>.</li>
+<li>Each change made in the pitch correction software can be undone with <span class="key">Ctrl+Z</span> (while stopped). To go back to the sound as recorded, right-click and choose <b>Edit with ARA → Remove the Edits</b>.</li>
 <li>Your recording is not changed. Change Pitch and following the tempo can be used on the same clip.</li>
 <li>Split and duplicated clips keep the edits. After that, each clip is edited on its own.</li>
-<li>Reversing a clip makes the corrected sound its recording, so you cannot go on with its edits in Melodyne.</li>
+<li>Reversing a clip makes the corrected sound its recording, so you cannot go on with its edits in the pitch correction software.</li>
 <li>Only the clip you chose changes, even if it was recorded with others in a group folder. This is not suited to tracks that recorded the same sound with several microphones.</li>
 <li>Not available while recording, exporting or optimizing recordings. Starting one of these closes the window.</li>
-<li>On a PC without Melodyne, the project plays and exports with the corrected sound (pass on the <code>Recordings</code> folder too), but the clips cannot be edited further.</li>
+<li>On a PC without the pitch correction software, the project plays and exports with the corrected sound (pass on the <code>Recordings</code> folder too), but the clips cannot be edited further.</li>
 </ul>
 
 <h3>Snap</h3>
 <p>With Snap on (figure 3-2, item 15), clip moves, trims, range selections, moving the playhead by clicking the ruler, and moving the song start / end flags snap to whole beats. Turn it off for fine positioning.</p>
 <p>While the mouse moves something on the beats, the Snap button blinks until you let go. If it does not blink, Snap has no effect on what you are doing. The snap button of the piano roll does the same.</p>
 <h3>Undo and redo</h3>
-<p>Moves, trims, fade lengths and shapes, gain, delete, split, duplicate, range edits, cut and paste, normalize, reverse, strip silence, pitch changes, edits in Melodyne, changes of the layer order, recordings and WAV imports can be undone with <span class="key">Ctrl+Z</span> and redone with <span class="key">Ctrl+Shift+Z</span> (while stopped). Undoing a recording or an import removes the clip; the file stays in the Recordings folder.</p>
+<p>Moves, trims, fade lengths and shapes, gain, delete, split, duplicate, range edits, cut and paste, normalize, reverse, strip silence, pitch changes, edits in pitch correction software, changes of the layer order, recordings and WAV imports can be undone with <span class="key">Ctrl+Z</span> and redone with <span class="key">Ctrl+Shift+Z</span> (while stopped). Undoing a recording or an import removes the clip; the file stays in the Recordings folder.</p>
 
 <h2 class="chapter" id="ch7">7. Punch-in recording and layered takes</h2>
 <p>Use this when a take is almost perfect except for a few bars: re-record only that part.</p>
@@ -1292,6 +1293,16 @@ pre { background: #f3f5f7; padding: 8px 12px; border-radius: 4px; font-size: 9.5
 <li>The larger the change, the more attacks and decays sound different. A few percent is hardly noticeable.</li>
 </ul>
 <div class="tip"><b>Opening in MyDAW 5.6 or earlier</b>Tempo and time signature changes during the song are not read by MyDAW 5.6 and earlier, and saving there loses them.</div>
+<h3>Instruments that follow the tempo through ARA</h3>
+<p>Some instruments, such as singing synthesizers, have a score and a tempo of their own. Those that take the tempo through ARA get MyDAW's tempo and time signature automatically, including changes during the song and gradual ones.</p>
+<ul>
+<li><b>What you need</b>: the ARA plug-in (VST3) of the same product, installed on this PC along with the instrument. There is nothing to do in MyDAW.</li>
+<li>Tempos and time signatures entered in the instrument's window are replaced by MyDAW's.</li>
+<li>Nothing changes during playback, recording or an export; the instrument is updated when it stops.</li>
+<li><b>To keep an instrument from following</b>: if its window has a button for the ARA link, turn that off. To stop it on every track, turn off the ARA item in Settings (chapter 17).</li>
+<li><b>When another DAW runs at the same time</b>: with some versions of the plug-in, only one app can use the same ARA plug-in at a time. MyDAW then shows “Another app is using the ARA bridge of …” and the tempo is not followed. Quit that DAW, then open the project again. A DAW started after MyDAW does not bring up this message.</li>
+<li>Not every instrument that supports ARA takes the tempo this way.</li>
+</ul>
 <h3>Chord track</h3>
 <p>A track for writing down the song's chords (C, Am7, G/B and so on). A project can have one. It makes no sound.</p>
 <ul>
@@ -1382,7 +1393,7 @@ pre { background: #f3f5f7; padding: 8px 12px; border-radius: 4px; font-size: 9.5
 <li><b>Bit depth</b>: 32-bit and floating-point files become 24-bit. Files of 24 bits or less keep their bit depth.</li>
 <li><b>Channels</b>: clips on a mono track get mono files. On a stereo track, a file that was mono stays mono.</li>
 <li>Original files that are no longer used go to <code>Recordings/Unused</code>. Leave the Unused folder out when you share the project.</li>
-<li>The recordings of clips changed with Change Pitch or Melodyne, or stretched to follow the tempo, are kept as they are.</li>
+<li>The recordings of clips changed with Change Pitch or pitch correction software, or stretched to follow the tempo, are kept as they are.</li>
 <li>This cannot be undone. The Undo history and copied clips are cleared.</li>
 <li>When other <code>.mydaw</code> files are in the same folder, nothing is done, so their recordings are not broken.</li>
 </ul>
@@ -1456,7 +1467,7 @@ pre { background: #f3f5f7; padding: 8px 12px; border-radius: 4px; font-size: 9.5
 <tr><th colspan="2">Other</th></tr>
 <tr><td class="n">13</td><td><b>Click volume</b>: loudness of the click.</td></tr>
 <tr><td class="n">14</td><td><b>Rollback when recording</b>: how many bars (1–16) the playhead rolls back when rollback recording is on (chapter 4). Recording starts at the playhead position.</td></tr>
-<tr><td class="n">15</td><td><b>Edit clips with ARA plug-ins such as Melodyne</b>: whether editing in Melodyne (chapter 6) is available. On at first. When off, clips already edited still play their corrected sound.</td></tr>
+<tr><td class="n">15</td><td><b>Use ARA plug-ins for pitch correction, voice synthesis and more</b>: whether editing in pitch correction software (chapter 6) is available and instruments follow the tempo through ARA (chapter 13). On at first. When off, clips already edited still play their corrected sound.</td></tr>
 <tr><th colspan="2">External Control (AI)</th></tr>
 <tr><td class="n">16</td><td><b>Accept commands from AI and other programs</b>: when on, Claude in the built-in chat and other programs on this PC can operate MyDAW. Off at first (chapter 18).</td></tr>
 <tr><td class="n">17</td><td><b>Chat: operate MyDAW without asking</b>: MyDAW operations from the built-in chat are not asked about.</td></tr>
@@ -1504,6 +1515,7 @@ pre { background: #f3f5f7; padding: 8px 12px; border-radius: 4px; font-size: 9.5
 <ul>
 <li>"Make an audio track called Audio 1 and put test.wav from the Desktop at bar 9."</li>
 <li>"Set the tempo to 100 and the time signature to 3/4."</li>
+<li>"Raise the pitch of the third clip of Vocal by 20 cents."</li>
 <li>"Play bars 9 to 13 again and again."</li>
 <li>"Copy bars 9 to 13 of take 2 of Vocal to the track."</li>
 <li>"Make the Drums folder a group and copy bars 5 to 9 of take 1 of Kick to the track."</li>
@@ -1651,9 +1663,10 @@ gemini mcp list</pre>
 <tr><td>Cannot add a plug-in</td><td>Stop playback first.</td></tr>
 <tr><td>MyDAW crashes again when restoring</td><td>A plug-in in the project may be the cause. At the next launch choose <b>Don't Open</b>, then update or remove that plug-in and open the project again, or open an earlier file in the <code>autosave</code> folder.</td></tr>
 <tr><td>A plug-in name is red and its window does not open</td><td>Hold the pointer over the name to see why. If it "cannot be used", replace it with another plug-in; if it "was not found", install the VST3 version of the plug-in, restart MyDAW and open the project again. Mac Audio Unit plug-ins cannot be used on Windows.</td></tr>
-<tr><td>Edit with ARA is missing from the right-click menu</td><td>Check that the VST3 version of Melodyne is installed and that <b>Edit clips with ARA plug-ins such as Melodyne</b> is on in Settings.</td></tr>
-<tr><td>“Melodyne has no valid license on this PC”</td><td>Start Melodyne by itself, activate its license, then restart MyDAW. Until then, edited clips still play their corrected sound.</td></tr>
-<tr><td>“MyDAW is waiting for Melodyne, which does not respond”</td><td>Click <b>Wait</b> to give it more time; the message goes away when Melodyne responds. If it does not, click <b>Restart with ARA Off</b>. You can then open the project as it was last autosaved or saved; later changes are lost. To use Melodyne again, turn it on in Settings.</td></tr>
+<tr><td>Edit with ARA is missing from the right-click menu</td><td>Check that the VST3 version of pitch correction software that supports ARA is installed and that <b>Use ARA plug-ins for pitch correction, voice synthesis and more</b> is on in Settings. Software MyDAW has not been tested with is not shown, even if it supports ARA.</td></tr>
+<tr><td>“(name of the software) can't be used on this PC because its license is not activated”</td><td>Start that pitch correction software by itself, activate its license, then restart MyDAW. Until then, edited clips still play their corrected sound.</td></tr>
+<tr><td>A singing (voice synthesis) instrument makes no sound, or is missing from the export</td><td>Open the instrument's window and check that you are logged in and its license is active. Otherwise the instrument is silent, and MyDAW shows no warning.</td></tr>
+<tr><td>“MyDAW is waiting for (name of the software), which does not respond”</td><td>Click <b>Wait</b> to give it more time; the message goes away when it responds again. If it does not, click <b>Restart with ARA Off</b>. You can then open the project as it was last autosaved or saved; later changes are lost. To use ARA plug-ins again, turn them on in Settings.</td></tr>
 <tr><td>Cannot import a WAV</td><td>Check that the file is an intact audio file such as WAV. Other sample rates and bit depths are converted automatically.</td></tr>
 <tr><td>The device is not in the list, or makes no sound when chosen</td><td>Check that the device is connected and that no other app is using it. Most ASIO drivers work with only one app at a time: quit other DAWs and similar apps, then choose the device again in Settings.</td></tr>
 <tr><td>Other apps make no sound while MyDAW runs</td><td>With Windows Audio (Exclusive Mode), MyDAW takes the device for itself. Choose <b>Windows Audio</b> to let other apps play too.</td></tr>
@@ -1675,10 +1688,12 @@ gemini mcp list</pre>
 <tr><td>Take</td><td>One of several performances recorded on the same track. The best parts can be collected on the track.</td></tr>
 <tr><td>Punch in/out</td><td>Re-recording only a chosen range.</td></tr>
 <tr><td>Repeat</td><td>Playing a chosen range again and again.</td></tr>
+<tr><td>Semitone / cent</td><td>Units of pitch. A semitone is the step between neighbouring keys of a keyboard; a cent is a hundredth of it.</td></tr>
+<tr><td>Formants</td><td>The resonances that give a voice or an instrument its character. When they move with the pitch, a voice sounds like a different one.</td></tr>
 <tr><td>Crossfade</td><td>Joining two sounds by fading one out while fading the other in.</td></tr>
 <tr><td>Fade curve</td><td>The shape in which the level changes during a fade: linear, equal power, bowed up, sagging, and so on.</td></tr>
 <tr><td>Equal power</td><td>A fade shape that keeps the perceived level steady through a crossfade.</td></tr>
-<tr><td>ARA</td><td>A way for a DAW and an editor such as Melodyne to exchange recorded sound directly.</td></tr>
+<tr><td>ARA</td><td>A way for a DAW and other software, such as pitch correction or singing synthesis, to exchange recorded sound and tempos directly.</td></tr>
 <tr><td>Range selection</td><td>Selecting a stretch of time rather than whole clips.</td></tr>
 <tr><td>Normalize</td><td>Raising or lowering a level so the loudest sample reaches full scale (0 dBFS).</td></tr>
 <tr><td>Fader</td><td>The control that sets volume.</td></tr>
@@ -1706,6 +1721,6 @@ gemini mcp list</pre>
 <tr><td>Claude / Claude Code</td><td>Anthropic's AI / the tool for using that AI on a computer. MyDAW's chat talks to Claude through Claude Code.</td></tr>
 <tr><td>External control</td><td>A program such as an AI operating MyDAW. Accepted only when turned on in Settings.</td></tr>
 </table>
-<p class="small">MyDAW for Windows Operation Manual v6.1 / for Windows 10 and 11 (64-bit) / <code>https://github.com/ToshiSoftware/MyDAW-Windows</code></p>
+<p class="small">MyDAW for Windows Operation Manual v6.2 / for Windows 10 and 11 (64-bit) / <code>https://github.com/ToshiSoftware/MyDAW-Windows</code></p>
 </body>
 </html>

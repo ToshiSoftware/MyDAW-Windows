@@ -4,6 +4,7 @@
 #include "MainDAWView.h"
 #include "Theme.h"
 #include "../AppInfo.h"
+#include "../Audio/ARATempoBridge.h"
 #include "../Models/Localization.h"
 #include "../Models/PianoRollController.h"
 #include "../Models/Takes.h"
@@ -12,6 +13,7 @@
 #include "AboutDialog.h"
 #include "MasterExportDialog.h"
 #include "SettingsDialog.h"
+#include "UpdateNotice.h"
 
 namespace mydaw
 {
@@ -38,6 +40,11 @@ MainDAWView::MainDAWView (AudioDeviceService& audioService, ProjectState& state,
             midiIndicator->repaint();
         }
     };
+    projectState.engine().araTempoBridge().onPortTaken = [this] (const juce::String& instrument)
+    {
+        UpdateNotice::show (*this, instrument, trFormat ("Another app is using the ARA bridge of %@.", { instrument }) + "\n"
+                                                   + trFormat ("%@ may take the tempos of that app's song. Quit that app, then open the project again.", { instrument }));
+    };
     if (auto* chat = ChatCenter::instance())
         chat->addChangeListener (this);
     updateContent();
@@ -51,6 +58,7 @@ MainDAWView::~MainDAWView()
     chatWindow = nullptr;
     chatPanel = nullptr;
     projectState.engine().midiInputs().onStatusChanged = nullptr;
+    projectState.engine().araTempoBridge().onPortTaken = nullptr;
     pluginWindows = nullptr;
     tuner = nullptr;
     midiMonitor = nullptr;

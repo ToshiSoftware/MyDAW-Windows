@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 #include "AudioEngine.h"
+#include "ARATempoBridge.h"
 #include "CheckedWriter.h"
 #include "../Models/Audibility.h"
 #include "../Models/ProjectState.h"
@@ -9,6 +10,7 @@
 #include "../Models/Takes.h"
 #include "../Models/VolumeAutomation.h"
 #include "../Models/Vst3Preset.h"
+#include "../Platform/ProcessUtils.h"
 
 namespace mydaw
 {
@@ -108,6 +110,7 @@ AudioEngine::AudioEngine (AudioDeviceService& d, PluginCatalog& catalog) : devic
         p.store (0.0f);
     graphSwap.publish (std::make_unique<Graph>());
     tempoSwap.publish (std::make_unique<TempoMap>());
+    tempoBridge = std::make_unique<ARATempoBridge> ([this] { return currentTempoMap; }, [this] { return playing || exportRun != nullptr; });
     masterAutomation.set ({});
     writerThread.startThread();
     midiInputService.onMessage = [this] (juce::uint32 packed, double timeMs) { receiveLiveMIDI (packed, timeMs); };
@@ -609,7 +612,9 @@ void AudioEngine::syncPlugins (const ProjectDocument& doc)
                     break;
                 }
             juce::String error;
-            slot = host.createInstrument (d, state.has_value() ? &*state : nullptr, sr, error);
+            slot = takeParkedInstrument (d, state.has_value() ? &*state : nullptr, sr);
+            if (slot == nullptr)
+                slot = host.createInstrument (d, state.has_value() ? &*state : nullptr, sr, error);
             if (slot == nullptr)
             {
                 failedPlugins[d.id] = generation;
@@ -630,7 +635,10 @@ void AudioEngine::syncPlugins (const ProjectDocument& doc)
     }
     for (auto& [trackID, slot] : instrumentSlots)
         if (auto it = nextInstruments.find (trackID); it == nextInstruments.end() || it->second != slot)
+        {
             slot->silence();   // the keyboard leaves it
+            parkInstrument (slot);
+        }
 
     trackChains = std::move (nextTracks);
     fxChains = std::move (nextFX);
@@ -638,7 +646,16 @@ void AudioEngine::syncPlugins (const ProjectDocument& doc)
     instrumentSlots = std::move (nextInstruments);
     unavailablePlugins = std::move (unavailable);
     masterLatencyFrames.store (latencyOf (masterChain));
+    instrumentsChanged();
+}
+
+void AudioEngine::instrumentsChanged()
+{
     updateLiveMIDITargets();
+    std::vector<juce::AudioPluginInstance*> loaded;
+    for (const auto& [trackID, slot] : instrumentSlots)
+        loaded.push_back (&slot->plugin());
+    tempoBridge->setInstruments (loaded);
 }
 
 void AudioEngine::updateLiveMIDITargets()
@@ -661,9 +678,33 @@ void AudioEngine::updateLiveMIDITargets()
 void AudioEngine::releasePlugins()
 {
     pluginSlots.clear();
+    for (auto& [trackID, slot] : instrumentSlots)
+        parkInstrument (slot);
     instrumentSlots.clear();
-    updateLiveMIDITargets();
+    trackChains.clear();
+    fxChains.clear();
+    masterChain.clear();
+    instrumentsChanged();
     failedPlugins.clear();
+    if (onPluginsReleased)
+        onPluginsReleased();
+    // The effects are gone before the next ones are there, and the old
+    // instruments no longer render.
+    graphKey.clear();
+    emptyGraph();
+}
+
+/** The audio thread is out of every plug-in when this returns, and stays out
+    until publishGraph(). */
+void AudioEngine::emptyGraph()
+{
+    graphSwap.publish (std::make_unique<Graph>());
+    const auto deadline = juce::Time::getMillisecondCounter() + 500;
+    while (graphSwap.isPending() && deviceRunning.load() && juce::Time::getMillisecondCounter() < deadline)
+        juce::Thread::sleep (1);
+    if (! deviceRunning.load())
+        graphSwap.acquire();   // no audio thread takes it
+    graphSwap.collect();
 }
 
 std::shared_ptr<InstrumentSlot> AudioEngine::instrumentSlot (const juce::String& trackID) const
@@ -816,6 +857,7 @@ void AudioEngine::setTempoMap (const TempoMap& tempoMap)
         return;
     currentTempoMap = tempoMap;
     tempoSwap.publish (std::make_unique<TempoMap> (tempoMap));
+    tempoBridge->songChanged();
     // The repeated range stays at its beats.
     updateTransportLoop (false);
 }
@@ -1206,7 +1248,10 @@ public:
     {
         run_.wait.cancelled.store (true);
         signalThreadShouldExit();
-        waitForThreadToExit (-1);   // never killed: it may be inside a plug-in
+        // Never killed: it may be inside a plug-in, which may itself wait there
+        // for the message thread (a singing instrument, until its voice is made).
+        while (! waitForThreadToExit (10))
+            ProcessUtils::dispatchPluginMessages();
     }
 
     void run() override
@@ -1684,10 +1729,65 @@ void AudioEngine::notify()
     listeners.call ([] (Listener& l) { l.transportStateChanged(); });
 }
 
+/** An instrument of ARATempoPair. (Its name is not known until the plug-ins are found.) */
+static bool isTempoInstrument (InstrumentSlot& slot)
+{
+    return slot.blankState.has_value() || ARATempoPair::ofInstrument (slot.plugin().getPluginDescription().name).has_value();
+}
+
+/** Keeps an instrument of ARATempoPair that is out of the engine; others are
+    just let go. When one of these singing instruments is deleted, another that
+    stays may still refer to it and crash. So the next track takes the parked
+    one over, and they are deleted only when none is in use (before the bridge
+    closes, which waits a little longer). parkInstrument in
+    AudioEngineManager.swift. */
+void AudioEngine::parkInstrument (const std::shared_ptr<InstrumentSlot>& slot)
+{
+    if (! isTempoInstrument (*slot))
+        return;
+    if (slot->blankState.has_value())
+        slot->restoreState (*slot->blankState);
+    parkedInstruments.push_back (slot);
+    lastParked = juce::Time::getMillisecondCounterHiRes();
+}
+
+std::shared_ptr<InstrumentSlot> AudioEngine::takeParkedInstrument (const TrackPluginDescriptor& d, const juce::MemoryBlock* state, double sampleRate)
+{
+    const auto uid = d.pluginUID;
+    for (auto it = parkedInstruments.begin(); it != parkedInstruments.end(); ++it)
+    {
+        const auto pair = ARATempoPair::ofInstrument ((*it)->plugin().getPluginDescription().name);
+        if (! pair.has_value() || ! (uid.has_value() ? uid->equalsIgnoreCase (ARATempoPair::all()[*pair].instrument)
+                                                     : ARATempoPair::ofInstrument (d.name) == pair))
+            continue;
+        if (! (*it)->blankState.has_value())
+            continue;       // it would bring the song of its old track along
+        graphSwap.collect();
+        if (it->use_count() > 1)
+            emptyGraph();   // the audio thread may still have it; publishGraph() follows
+        if (it->use_count() > 1)
+            continue;       // its window is not closed yet
+        const auto old = *it;
+        parkedInstruments.erase (it);
+        return host.reuseInstrument (*old, d, state, sampleRate);
+    }
+    return nullptr;
+}
+
+void AudioEngine::disposeOfParkedInstruments()
+{
+    if (parkedInstruments.empty() || playing || exportRun != nullptr
+        || juce::Time::getMillisecondCounterHiRes() - lastParked <= 3000.0
+        || std::any_of (instrumentSlots.begin(), instrumentSlots.end(), [] (const auto& entry) { return isTempoInstrument (*entry.second); }))
+        return;
+    parkedInstruments.clear();
+}
+
 void AudioEngine::timerCallback()
 {
     collectAbandonedSessions();
     graphSwap.collect();
+    disposeOfParkedInstruments();
     for (auto& [id, channel] : channels)
         channel->automation.curve.collect();
     masterAutomation.curve.collect();
