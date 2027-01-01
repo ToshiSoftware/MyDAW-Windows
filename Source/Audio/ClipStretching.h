@@ -6,6 +6,7 @@
 
 #pragma once
 
+#include "ARAClipHost.h"
 #include "TimeStretch.h"
 
 #include <functional>
@@ -24,8 +25,9 @@ struct Outcome
     moment. Returns when all are made or it has given up. Windows and timers
     stay alive meanwhile, but the project must not change: external commands
     are refused while isRunning(). A second call from within the first gives
-    up at once, as cancelled. */
-Outcome run (const std::vector<StretchJob>& jobs);
+    up at once, as cancelled. The sound edited in ARA plug-ins (ara) is written
+    first: it may be what is converted. */
+Outcome run (const std::vector<StretchJob>& jobs, const std::vector<ARARenderJob>& ara = {});
 
 bool isRunning();
 

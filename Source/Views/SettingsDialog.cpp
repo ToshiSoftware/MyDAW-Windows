@@ -3,6 +3,7 @@
 
 #include "SettingsDialog.h"
 #include "Theme.h"
+#include "../Audio/ARAClipHost.h"
 #include "../Chat/ChatCenter.h"
 #include "../Control/ControlCenter.h"
 #include "../Models/AutosaveController.h"
@@ -127,6 +128,7 @@ SettingsDialog::SettingsDialog (AudioDeviceService& audioService, ProjectState& 
         addAndMakeVisible (button);
     };
     auto* control = control::ControlCenter::instance();
+    toggle (araToggle, tr ("Edit clips with ARA plug-ins such as Melodyne"), ARAClipHost::isOn());
     toggle (externalControlToggle, tr ("Accept commands from AI and other programs"), control != nullptr && control->isEnabled());
     toggle (chatAllowMyDAWToggle, tr ("Chat: operate MyDAW without asking"), ChatCenter::autoAllowsMyDAW());
     toggle (chatAllowAllToggle, tr ("Chat: run commands and edit files without asking"), ChatCenter::autoAllowsAll());
@@ -379,14 +381,16 @@ void SettingsDialog::resized()
     caption (tr ("bars"), { left + labelWidth + 56, y, 60, rowHeight });
     field (tr ("Rollback when recording"), rollbackEditor, 48);
     note (tr ("In normal recording, the playhead rolls back by this many bars. Recording starts at the current playhead position."));
-    divider();
-
-    header (tr ("External Control (AI)"));
     auto checkbox = [&] (juce::ToggleButton& button)
     {
         button.setBounds (left, y, fullWidth, rowHeight);
         y += rowHeight + 2;
     };
+    checkbox (araToggle);
+    note (tr ("When off, MyDAW does not open ARA plug-ins. Clips already edited still play their edited sound."));
+    divider();
+
+    header (tr ("External Control (AI)"));
     checkbox (externalControlToggle);
     note (tr ("Lets AI assistants such as Claude operate MyDAW. Commands come only from programs on this PC. The AI lamp in the transport bar lights while commands arrive."), 3);
     checkbox (chatAllowMyDAWToggle);
@@ -481,6 +485,7 @@ void SettingsDialog::apply()
     if (autosaveFilesEditor.getText().trim().isNotEmpty())
         AutosaveSettings::setFileCount (autosaveFilesEditor.getText().getIntValue());
     projectState.syncEngine();
+    projectState.setUsesARA (araToggle.getToggleState());
 
     if (auto* control = control::ControlCenter::instance())
         control->setEnabled (externalControlToggle.getToggleState());

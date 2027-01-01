@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <map>
 #include <set>
 
 namespace mydaw
@@ -260,8 +261,21 @@ std::optional<ClipPitch> readClipPitch (const juce::var& v)
     return ClipPitch::make (isNumber ? (double) cents : 0.0, keeps.isBool() && (bool) keeps);
 }
 
+/** The project's edits made in ARA plug-ins, by the ID clips refer to them with. */
+using ARAEdits = std::map<juce::String, ClipARAEdit>;
+
+ARAEdits readARAEdits (const juce::var& v)
+{
+    ARAEdits edits;
+    if (const auto* items = v.getArray())
+        for (const auto& item : *items)   // a damaged entry does not take the others with it
+            if (const auto edit = ClipARAEdit::fromVar (item))
+                edits.emplace (edit->id(), *edit);
+    return edits;
+}
+
 /** Nothing when it is damaged or an edited file makes no sense. */
-std::optional<ClipTempo> readClipTempo (const juce::var& v)
+std::optional<ClipTempo> readClipTempo (const juce::var& v, const ARAEdits& araEdits)
 {
     if (v.getDynamicObject() == nullptr)
         return std::nullopt;
@@ -272,6 +286,9 @@ std::optional<ClipTempo> readClipTempo (const juce::var& v)
     t.origin = r.requireDouble (v, "origin");
     t.follows = r.optionalBool (v, "follows").value_or (true);
     t.pitch = readClipPitch (v["pitch"]);
+    if (const auto id = r.optionalString (v, "ara"))
+        if (const auto edit = araEdits.find (*id); edit != araEdits.end())
+            t.ara = edit->second;
     if (const auto rendered = r.optionalObject (v, "rendered"))
     {
         ClipTempo::Rendered c;
@@ -292,6 +309,9 @@ std::optional<ClipTempo> readClipTempo (const juce::var& v)
         c.pitch = readClipPitch ((*rendered)["pitch"]);
         c.tempos = readTempos (r, *rendered);
         c.offset = r.requireDouble (*rendered, "offset");
+        const auto editID = r.optionalString (*rendered, "ara"), editedFile = r.optionalString (*rendered, "araFile");
+        if (editID && editedFile)
+            c.ara = ClipTempo::EditedSound { *editID, *editedFile };
         const std::set<juce::String> different (c.together.begin(), c.together.end());
         if (c.tempos.empty() || different.count (c.original) == 0 || different.size() != c.together.size()
             || ! (std::abs (c.offset) < (double) MIDITiming::maximumTicks) || ! (c.duration > 0.0 && c.duration < 1e7)
@@ -304,7 +324,7 @@ std::optional<ClipTempo> readClipTempo (const juce::var& v)
     return t;
 }
 
-ClipDocument readClip (const Reader& r, const juce::var& v)
+ClipDocument readClip (const Reader& r, const juce::var& v, const ARAEdits& araEdits)
 {
     ClipDocument c;
     c.id = r.requireUuid (v, "id");
@@ -320,7 +340,7 @@ ClipDocument readClip (const Reader& r, const juce::var& v)
     c.fadeOutCurve = readFadeCurve (Reader::get (v, "fadeOutCurve"));
     if (const auto take = Reader::get (v, "sourceTakeNumber"); take.isInt() || take.isInt64())   // try?
         c.sourceTakeNumber = (int) take;
-    c.tempo = readClipTempo (Reader::get (v, "tempo"));
+    c.tempo = readClipTempo (Reader::get (v, "tempo"), araEdits);
     c.filePath = r.requireString (v, "filePath");
     return c;
 }
@@ -404,7 +424,7 @@ ExportSettings readExportSettings (const Reader& r, const juce::var& v)
     return s;
 }
 
-TrackDocument readTrack (const Reader& r, const juce::var& v)
+TrackDocument readTrack (const Reader& r, const juce::var& v, const ARAEdits& araEdits)
 {
     TrackDocument t;
     t.id = r.requireUuid (v, "id");
@@ -432,7 +452,7 @@ TrackDocument readTrack (const Reader& r, const juce::var& v)
     t.selectedClipId = r.optionalUuid (v, "selectedClipId");
     if (auto clips = r.optionalArray (v, "clips"))
         for (int i = 0; i < clips->size(); ++i)
-            t.clips.push_back (readClip (r.child ("clips[" + juce::String (i) + "]"), clips->getReference (i)));
+            t.clips.push_back (readClip (r.child ("clips[" + juce::String (i) + "]"), clips->getReference (i), araEdits));
     if (auto plugins = r.optionalArray (v, "plugins"))
         t.plugins = readPlugins (r.child ("plugins"), *plugins);
     if (auto sends = r.optionalArray (v, "fxSends"))
@@ -567,7 +587,8 @@ std::optional<ProjectDocument> ProjectDocument::fromJSON (const juce::String& te
     d.manualRecordingCompensationMs = r.optionalDouble (root, "manualRecordingCompensationMs").value_or (0.0);
     d.waveformVerticalScale = r.optionalDouble (root, "waveformVerticalScale").value_or (1.0);
     d.trackHeightScale = r.optionalDouble (root, "trackHeightScale").value_or (1.0);
-    d.tracks = readList<TrackDocument> (r, root, "tracks", readTrack);
+    const auto araEdits = readARAEdits (Reader::get (root, "araEdits"));
+    d.tracks = readList<TrackDocument> (r, root, "tracks", [&] (const Reader& tr, const juce::var& item) { return readTrack (tr, item, araEdits); });
     d.folders = readList<TrackFolderDocument> (r, root, "folders", readFolder);
     d.fxChannels = readList<FXChannelDocument> (r, root, "fxChannels", readFXChannel);
     if (auto plugins = r.optionalArray (root, "masterPlugins"))
@@ -745,6 +766,7 @@ juce::var clipTempoVar (const ClipTempo& t)
     set (o, "origin", t.origin);
     if (! t.follows) set (o, "follows", false);
     if (t.pitch) set (o, "pitch", clipPitchVar (*t.pitch));
+    if (t.ara) set (o, "ara", t.ara->id());
     if (t.rendered)
     {
         auto c = json::object();
@@ -761,6 +783,11 @@ juce::var clipTempoVar (const ClipTempo& t)
         if (t.rendered->pitch) set (c, "pitch", clipPitchVar (*t.rendered->pitch));
         set (c, "tempos", temposVar (t.rendered->tempos));
         set (c, "offset", t.rendered->offset);
+        if (t.rendered->ara)
+        {
+            set (c, "ara", t.rendered->ara->editID);
+            set (c, "araFile", t.rendered->ara->file);
+        }
         set (o, "rendered", c);
     }
     return o;
@@ -879,6 +906,8 @@ std::vector<juce::String> ClipDocument::filePaths() const
     {
         paths.push_back (tempo->rendered->original);
         paths.insert (paths.end(), tempo->rendered->together.begin(), tempo->rendered->together.end());
+        if (tempo->rendered->ara)
+            paths.push_back (tempo->rendered->ara->file);
     }
     return paths;
 }
@@ -891,6 +920,8 @@ void ClipDocument::changeFilePaths (const std::function<juce::String (const juce
     tempo->rendered->original = change (tempo->rendered->original);
     for (auto& path : tempo->rendered->together)
         path = change (path);
+    if (tempo->rendered->ara)
+        tempo->rendered->ara->file = change (tempo->rendered->ara->file);
 }
 
 int ProjectDocument::versionToWrite() const
@@ -900,10 +931,12 @@ int ProjectDocument::versionToWrite() const
     for (const auto& track : tracks)
         for (const auto& clip : track.clips)
         {
-            if (clip.pitch() || (clip.playsCopy() && clip.tempo->rendered->start))
+            if (clip.araEdit())
                 return currentVersion;
-            if (clip.playsCopy() || ! clip.followsTempo())
-                version = 9;
+            if (clip.pitch() || (clip.playsCopy() && clip.tempo->rendered->start))
+                version = 10;
+            else if (clip.playsCopy() || ! clip.followsTempo())
+                version = std::max (version, 9);
         }
     return version;
 }
@@ -1039,6 +1072,18 @@ juce::var ProjectDocument::toVar() const
         set (fades, "inCurve", fadeCurveVar (fadeSettings.inCurve));
         set (fades, "outCurve", fadeCurveVar (fadeSettings.outCurve));
         set (o, "fadeSettings", fades);
+    }
+    ARAEdits araEdits;   // once each, by ID
+    for (const auto& track : tracks)
+        for (const auto& clip : track.clips)
+            if (const auto edit = clip.araEdit())
+                araEdits.emplace (edit->id(), *edit);
+    if (! araEdits.empty())
+    {
+        juce::Array<juce::var> items;
+        for (const auto& [id, edit] : araEdits)
+            items.add (edit.toVar());
+        set (o, "araEdits", items);
     }
     if (autosaveOf) set (o, "autosaveOf", *autosaveOf);
     return o;

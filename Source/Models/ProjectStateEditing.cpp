@@ -1285,8 +1285,9 @@ void ProjectState::locateClipFile (const juce::String& trackID, const juce::Stri
                 if (resolvePath (c.filePath, folder).getFileName() == originalName)
                 {
                     c.filePath = newPath;
-                    // A stretched copy's tempo says nothing about another file.
-                    if (c.playsCopy())
+                    // A stretched copy's tempo says nothing about another file,
+                    // nor do a plug-in's edits.
+                    if (c.playsCopy() || c.araEdit())
                         c.tempo.reset();
                 }
         self->refreshClipMetadata();

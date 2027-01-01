@@ -65,6 +65,15 @@ GitHub (the release tag, and a full source archive attached to the release).
 - Used for: stretching audio clips that follow the tempo (linked into
   MyDAW.exe)
 
+## ARA SDK 2.3.0
+
+- Source: https://github.com/Celemony/ARA_SDK (tag releases/2.3.0); the two
+  headers used are in `ThirdParty/ara/`
+- License: Apache License 2.0 (the license text is next to the headers),
+  Copyright (c) 2012-2025 Celemony Software GmbH
+- Used for: editing audio clips in ARA plug-ins (part of MyDAW.exe)
+- Melodyne is a trademark of Celemony Software GmbH and is not included.
+
 ## MyPlugIn (built-in effects)
 
 - Source: https://github.com/ToshiSoftware/MyPlugIn

@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 #include "PluginWindow.h"
+#include "../Audio/ARAClipEditor.h"
 #include "../Audio/AudioEngine.h"
 #include "../Audio/InstrumentHost.h"
 #include "../Audio/PluginGuard.h"
@@ -72,10 +73,20 @@ PluginWindows::PluginWindows (ProjectState& s, juce::ApplicationCommandManager& 
         auto found = windows.find (id);
         return found != windows.end() && found->second != nullptr && found->second->isVisible();
     };
+    // The window of an ARA plug-in is handled alike.
+    ARAClipEditor::instance().onWindowMade = [this] (juce::DocumentWindow& window, bool isFirst)
+    {
+        window.addKeyListener (commands.getKeyMappings());
+        if (isFirst)
+            window.centreAroundComponent (&mainView, window.getWidth(), window.getHeight());
+        if (auto* top = mainView.getTopLevelComponent())
+            ProcessUtils::setOwnerWindow (window.getWindowHandle(), top->getWindowHandle());
+    };
 }
 
 PluginWindows::~PluginWindows()
 {
+    ARAClipEditor::instance().onWindowMade = nullptr;
     state.onOpenPluginUI = nullptr;
     state.onClosePluginUI = nullptr;
     state.isPluginUIOpen = nullptr;

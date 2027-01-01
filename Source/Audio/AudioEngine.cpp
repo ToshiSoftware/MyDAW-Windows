@@ -1915,6 +1915,12 @@ void AudioEngine::setMeteredChannel (const std::optional<ChannelMeterTarget>& ta
     metered.store (object, std::memory_order_relaxed);
 }
 
+void AudioEngine::setARAPreview (ara::Editor* editor, const juce::String& trackID)
+{
+    for (auto& [id, channel] : channels)
+        channel->preview.store (id == trackID ? editor : nullptr, std::memory_order_release);
+}
+
 void AudioEngine::setPlayHead (juce::int64 clock) noexcept
 {
     // Stopped, the plug-ins see the playhead standing (the Mac: not moving).
@@ -2007,6 +2013,8 @@ void AudioEngine::renderChunk (const float* const* inputs, int numInputs, int in
                     juce::FloatVectorOperations::clear (tl, frames);
                     juce::FloatVectorOperations::clear (tr, frames);
                 }
+                if (auto* editor = c.preview.load (std::memory_order_acquire))
+                    ara::renderEditor (editor, frames, audioPlaying, audioPlaying ? std::max<juce::int64> (0, audioLoop.position (transportFrame + readAhead)) : 0, tl, tr);
                 break;
             case Source::instrument:
             case Source::instrumentOutput:

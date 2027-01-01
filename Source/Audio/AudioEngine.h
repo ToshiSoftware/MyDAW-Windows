@@ -60,6 +60,7 @@
 
 #pragma once
 
+#include "ARAHost.h"
 #include "AudioDeviceService.h"
 #include "AudioLoadMonitor.h"
 #include "ChannelMeterCapture.h"
@@ -333,6 +334,11 @@ public:
     /** What the metered channel sends on: after plug-ins, fader and pan. */
     const ChannelMeterCapture& channelMeterOutput() const { return meterOutput; }
 
+    /** The window of an ARA plug-in showing clips of that track: a note held
+        there is heard through the track, and it follows the transport. Called
+        again and again while it is open. nullptr: none. */
+    void setARAPreview (ara::Editor* editor, const juce::String& trackID);
+
 private:
     /** The largest block rendered at once (longer device buffers are split). */
     static constexpr int maxChunkFrames = 2048;
@@ -365,6 +371,7 @@ private:
         std::shared_ptr<TrackRenderer> renderer;   // audio tracks only
         std::atomic<float> volume { 1.0f }, pan { 0.0f };
         std::atomic<bool> audible { true }, dryAudible { true }, mono { false }, monitor { false }, inputStereo { true };
+        std::atomic<ara::Editor*> preview { nullptr };   // never freed (ARAHost.h)
         std::atomic<bool> mainSilent { false };    // an instrument's main output off (solo through an output channel)
         std::atomic<int> inputOffset { 0 };
         std::atomic<float> peakLeft { 0.0f }, peakRight { 0.0f };

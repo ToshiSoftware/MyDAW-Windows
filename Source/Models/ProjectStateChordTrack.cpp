@@ -8,6 +8,7 @@
 #include "ProjectState.h"
 #include "ClipEditing.h"
 #include "Localization.h"
+#include "SnapIndicator.h"
 
 #include <cmath>
 
@@ -34,7 +35,10 @@ double ProjectState::chordMinimumLength (double beat) const
 double ProjectState::snappedChordBeat (double beat) const
 {
     beat = std::max (0.0, beat);
-    return snapToGrid() ? (double) doc.tempoMap.nearestBeat (beat * ticksPerQuarter) / ticksPerQuarter : beat;
+    if (! snapToGrid())
+        return beat;
+    SnapIndicator::instance().noteSnap();
+    return (double) doc.tempoMap.nearestBeat (beat * ticksPerQuarter) / ticksPerQuarter;
 }
 
 // Track ---------------------------------------------------------------------------

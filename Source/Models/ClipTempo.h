@@ -2,12 +2,13 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 //
 // The tempo an audio clip was recorded at, whether it follows the song's, as
-// clips do unless they are taken out, and a change of its pitch
-// (ClipTempo.swift). Where the tempos differ or the pitch is changed it plays
+// clips do unless they are taken out, a change of its pitch and edits made in
+// an ARA plug-in (ClipTempo.swift). With any of these it plays
 // a converted copy of its recording. The recording itself is never changed.
 
 #pragma once
 
+#include "ClipARAEdit.h"
 #include "TempoMap.h"
 
 namespace mydaw
@@ -35,6 +36,16 @@ struct ClipPitch
 
 struct ClipTempo
 {
+    /** A file in Recordings\ARA with the plug-in's edits of the part from
+        Rendered::start on, before any stretching or change of pitch. */
+    struct EditedSound
+    {
+        juce::String editID;
+        juce::String file;
+
+        bool operator== (const EditedSound&) const = default;
+    };
+
     /** A converted copy, in Recordings\Stretched. It can be made again from
         what is here, so it may be deleted at any time. Paths are written as
         the clip's own (relative to the project folder). */
@@ -57,6 +68,8 @@ struct ClipTempo
         /** Ticks from a place in the recording's own tempos to where it is
             heard in the song. */
         double offset = 0.0;
+        /** The edits in an ARA plug-in it was made with. */
+        std::optional<EditedSound> ara;
 
         bool operator== (const Rendered&) const = default;
     };
@@ -67,6 +80,8 @@ struct ClipTempo
     double origin = 0.0;
     bool follows = true;
     std::optional<ClipPitch> pitch;
+    /** What was changed with an ARA plug-in such as Melodyne. */
+    std::optional<ClipARAEdit> ara;
     /** Set while the clip plays a converted copy. */
     std::optional<Rendered> rendered;
 
@@ -99,7 +114,7 @@ public:
     /** A name for the copy: the same for the same recordings and curve,
         wherever in the song it is heard (and the same on the Mac). */
     juce::String fileName (const juce::String& original, const std::vector<juce::String>& together, double duration,
-                           std::optional<double> partStart = {}, const std::optional<ClipPitch>& pitch = {}) const;
+                           std::optional<double> partStart = {}, const std::optional<ClipPitch>& pitch = {}, const juce::String& araEditID = {}) const;
 
 private:
     TempoMap recorded;

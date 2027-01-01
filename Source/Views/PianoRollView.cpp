@@ -8,6 +8,7 @@
 #include "../Models/AppSettings.h"
 #include "../Models/Localization.h"
 #include "../Models/MIDITiming.h"
+#include "../Models/SnapIndicator.h"
 
 #include <cmath>
 
@@ -540,6 +541,7 @@ private:
     PianoRollController& controller;
     std::vector<std::unique_ptr<FlatButton>> toolButtons;
     FlatButton quantizeButton, modeButtons[3], auditionButton, snapButton, followButton, zoomOutButton, zoomInButton;
+    SnapBlink snapBlink { snapButton, [this] { return projectState.snapToGrid(); } };
     std::vector<int> dividerXs;
 
     /** The arrow tool's pointer (cursorarrow). */

@@ -3,6 +3,7 @@
 
 #include "TempoLane.h"
 #include "../Models/Localization.h"
+#include "../Models/SnapIndicator.h"
 #include "ArrangerView.h"
 #include "Theme.h"
 
@@ -95,7 +96,10 @@ juce::int64 TempoLane::newTempoTick (float x) const
 {
     const double tick = tickAtX (x);
     if (projectState.snapToGrid())
+    {
+        SnapIndicator::instance().noteSnap();
         return projectState.tempoMap().nearestBeat (tick);
+    }
     return MIDITiming::clamped ((juce::int64) std::llround (std::min (tick, (double) MIDITiming::maximumTicks)));
 }
 

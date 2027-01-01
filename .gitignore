@@ -14,6 +14,8 @@ CMakeUserPresets.json
 !/ThirdParty/.gitkeep
 # Signalsmith Stretch and Linear (MIT, headers only)
 !/ThirdParty/signalsmith/
+# The interface headers of the ARA SDK (Apache 2.0)
+!/ThirdParty/ara/
 !/ThirdParty/ASIOSDK/
 /ThirdParty/ASIOSDK/*
 !/ThirdParty/ASIOSDK/LICENSE.txt

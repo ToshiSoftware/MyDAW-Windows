@@ -143,6 +143,8 @@ struct ClipDocument
     /** Heard at another tempo than it was recorded at. */
     bool isStretched() const { return tempo && tempo->isStretched(); }
     std::optional<ClipPitch> pitch() const { return tempo ? tempo->pitch : std::nullopt; }
+    /** What was changed in an ARA plug-in. */
+    std::optional<ClipARAEdit> araEdit() const { return tempo ? tempo->ara : std::nullopt; }
     /** The recording, also when a converted copy of it is played. */
     const juce::String& recordingPath() const { return playsCopy() ? tempo->rendered->original : filePath; }
     /** Every file the clip needs: the one it plays and, for a converted copy, what it is made from. */
@@ -290,11 +292,12 @@ struct SongRangeDocument
 struct ProjectDocument
 {
     /** The newest format this version writes and reads. */
-    static constexpr int currentVersion = 10;
+    static constexpr int currentVersion = 11;
 
     int version = 8;                 // as read; written by versionToWrite()
     /** Only what older versions cannot read makes it a newer file: tempo or
-        time signature changes, stretched clips, clips that do not follow. */
+        time signature changes, stretched clips, clips that do not follow (9),
+        changes of pitch (10), edits made in ARA plug-ins (11). */
     int versionToWrite() const;
     double pixelsPerSecond = 80.0;
     std::optional<juce::String> selectedTrackId;

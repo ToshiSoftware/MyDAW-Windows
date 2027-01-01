@@ -47,7 +47,7 @@ private:
     juce::Label clickVolumeValue;
     juce::TextButton cancelButton, applyButton;
     // External control (AI) and the chat's permissions
-    juce::ToggleButton externalControlToggle, chatAllowMyDAWToggle, chatAllowAllToggle;
+    juce::ToggleButton araToggle, externalControlToggle, chatAllowMyDAWToggle, chatAllowAllToggle;
     juce::TextButton copyCommandButton;
     juce::Label copiedLabel, serverErrorLabel;
 

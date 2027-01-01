@@ -261,6 +261,21 @@ public:
         conversion was cancelled. */
     void applyClipPitch();
 
+    // ARA plug-ins such as Melodyne (ProjectStateARA.cpp) ------------------------------
+    /** Where their sound and analyses are kept: Recordings\ARA. */
+    juce::File araFolder() const;
+    /** Not while the clips' sound must stay as it is either. The plug-in's
+        window closes when this becomes false. */
+    bool canEditWithARA() const;
+    bool isClipFileMissing (const ClipDocument& clip) const;
+    /** Opens the clip in the plug-in's window. */
+    void editWithARA (const ARAPlugin& plugin, const juce::String& trackID, const juce::String& clipID);
+    /** One undo step. Nothing: the clips play their recordings again. */
+    void setARAEdit (const std::optional<ClipARAEdit>& edit, const std::vector<FolderGroup::ClipRef>& clips);
+    void removeARAEdits (const juce::String& trackID, const juce::String& clipID);
+    /** From the settings. Turned on again, clips whose edited sound was missing get it back. */
+    void setUsesARA (bool on);
+
     void setMetronomeEnabled (bool enabled);
     void setMetronomeVolume (double volume);
     /** The range shared by the punch and the repeat; turning one on turns the other off. */
@@ -601,6 +616,8 @@ public:
         (the piano roll, when its clip did not change) the engine is left as it
         is, so notes sounding are not cut. */
     void endClipEdit (bool syncEngine = true);
+    /** Between the two, as while a clip is dragged. */
+    bool isEditingClips() const { return activeEdit.has_value(); }
     /** The same, keeping the hard cuts between clips of one set: they are wanted.
         keepingFadesOf: clips whose fades, or having none, were chosen in this edit. */
     void endClipEdit (bool syncEngine, const std::vector<std::set<juce::String>>& wantedSeams,
@@ -614,6 +631,12 @@ public:
     void redo();
     /** How many undo steps there are (batch: whether its edits made one). */
     int undoStepCount() const { return (int) undoStack.size(); }
+    /** The last two undo steps become one. */
+    void joinLastUndoSteps()
+    {
+        if (undoStack.size() >= 2)
+            undoStack.pop_back();
+    }
     /** Above 0 while a batch of external commands runs: their edits stay in
         the batch's one undo step (endClipEdit keeps it open, recordClipEdit
         adds none). */
@@ -941,6 +964,9 @@ public:
     static juce::String relativePath (const juce::File& file, const juce::File& folder);
     static juce::File resolvePath (const juce::String& path, const juce::File& folder);
 
+    /** A clip that has seen no tempo change yet was recorded at the song's tempos, where it is. */
+    static ClipTempo recordedTempo (const ClipDocument& clip, const TempoMap& map);
+
 private:
     AudioDeviceService& audio;
     RecentProjects& recentProjects;
@@ -1040,8 +1066,6 @@ private:
     void keepOnBeats (const TempoMap& old, const TempoMap& newMap);
     /** The playhead and the left edge of the screen stay at their bar and beat. */
     void keepView (const TempoMap& old, const TempoMap& newMap);
-    /** A clip that has seen no tempo change yet was recorded at the song's tempos, where it is. */
-    static ClipTempo recordedTempo (const ClipDocument& clip, const TempoMap& map);
     /** In a song whose tempo changes, a clip's place says what tempo it was
         recorded at: noted before an edit can move it. */
     void noteRecordedTempos();
@@ -1052,16 +1076,23 @@ private:
         juce::String error;
     };
     /** Gives every following clip the copy for the song's tempo where it now is,
-        and every clip with a changed pitch one with that pitch. Its start stays where it is; its end and fades keep their place in the
+        and every clip with a changed pitch or edits of an ARA plug-in one with
+        those. Its start stays where it is; its end and fades keep their place in the
         recording. When it fails, no clip is changed. */
     StretchResult refreshStretchedClips();
     /** ClipStretcher::run, with what the views show made safe to draw meanwhile. */
-    ClipStretcher::Outcome makeStretchedFiles (const std::vector<StretchJob>& jobs);
+    ClipStretcher::Outcome makeStretchedFiles (const std::vector<StretchJob>& jobs, const std::vector<ARARenderJob>& edited = {});
     double recordingSampleRate (const juce::File& file);
     std::map<juce::String, double> recordingSampleRates;
     int takenBackEdits = 0;
     /** Makes copies that are gone again (a deleted Stretched folder), as they were. */
     void restoreMissingStretchedFiles();
+    /** After a project is opened: clips edited in ARA plug-ins whose sound is
+        missing get it back, or play the recording, which the user is told. */
+    void settleARAClips();
+    /** The plug-in was looked for before the scan had ended. */
+    bool settlesARAWhenScanned = false;
+    void settleARAWhenIdle();
     /** Deletes converted copies no project here plays: they are made again when needed. */
     void deleteUnusedStretchedFiles (const std::vector<juce::File>& others);
     void resetHistory();

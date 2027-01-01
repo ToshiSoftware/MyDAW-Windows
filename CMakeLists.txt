@@ -141,6 +141,8 @@ set(MYDAW_MODEL_SOURCES
     Source/Models/TempoMap.h
     Source/Models/ClipTempo.cpp
     Source/Models/ClipTempo.h
+    Source/Models/ClipARAEdit.cpp
+    Source/Models/ClipARAEdit.h
     Source/Models/MIDIPlaybackPlan.cpp
     Source/Models/MIDIPlaybackPlan.h
     Source/Models/MIDIRecording.cpp
@@ -266,6 +268,14 @@ target_sources(MyDAW PRIVATE
     Source/Audio/PluginHost.h
     Source/Audio/RealtimeSwap.h
     Source/Audio/SoundLoading.h
+    Source/Audio/ARAClipEditor.cpp
+    Source/Audio/ARAClipEditor.h
+    Source/Audio/ARAClipHost.cpp
+    Source/Audio/ARAClipHost.h
+    Source/Audio/ARAHost.cpp
+    Source/Audio/ARAHost.h
+    Source/Audio/ARAWatchdog.cpp
+    Source/Audio/ARAWatchdog.h
     Source/Audio/BasePitch.cpp
     Source/Audio/BasePitch.h
     Source/Audio/ClipStretching.cpp
@@ -282,6 +292,7 @@ target_sources(MyDAW PRIVATE
     Source/Models/Localization.h
     Source/Models/ProjectState.cpp
     Source/Models/ProjectState.h
+    Source/Models/ProjectStateARA.cpp
     Source/Models/ProjectStateChordTrack.cpp
     Source/Models/ProjectStateControl.cpp
     Source/Models/ProjectStateEditing.cpp
@@ -296,6 +307,10 @@ target_sources(MyDAW PRIVATE
     Source/Models/ProjectStateRecovery.cpp
     Source/Models/ProjectStateRouting.cpp
     Source/Models/ProjectStateRows.cpp
+    Source/Models/SnapIndicator.cpp
+    Source/Models/SnapIndicator.h
+    Source/Platform/PluginWindowActivity.cpp
+    Source/Platform/PluginWindowActivity.h
     Source/Models/ProjectStateFollowTempo.cpp
     Source/Models/ProjectStateTakes.cpp
     Source/Models/ProjectStateTempoMap.cpp
@@ -435,6 +450,10 @@ get_filename_component(_mydaw_vst3_sdk "${_mydaw_vsttypes}" DIRECTORY)        # 
 get_filename_component(_mydaw_vst3_sdk "${_mydaw_vst3_sdk}/../.." ABSOLUTE)   # VST3_SDK
 set_source_files_properties(Source/Audio/PluginCatalog.cpp PROPERTIES
     INCLUDE_DIRECTORIES "${_mydaw_vst3_sdk}")
+# ARA plug-ins such as Melodyne are reached through the same headers and the
+# ARA SDK's (Apache 2.0, included in the repository).
+set_source_files_properties(Source/Audio/ARAHost.cpp PROPERTIES
+    INCLUDE_DIRECTORIES "${_mydaw_vst3_sdk};${CMAKE_CURRENT_SOURCE_DIR}/ThirdParty/ara")
 
 if(MSVC)
     # Source files are UTF-8 (Japanese comments and strings)
@@ -466,7 +485,8 @@ target_sources(MyDAWTests PRIVATE ${MYDAW_MODEL_SOURCES} ${MYDAW_DSP_SOURCES}
     tests/ProjectDocumentRoundTrip.cpp tests/MixingTests.cpp tests/PluginTests.cpp tests/BuiltInTests.cpp tests/MIDITests.cpp tests/ExportTests.cpp tests/LayeringTests.cpp tests/AutomaticFadeTests.cpp tests/SilenceTests.cpp tests/TakeTests.cpp tests/FolderGroupTests.cpp tests/RecoveryTests.cpp Source/Platform/ProcessUtils.cpp
     tests/ChannelMeterTests.cpp Source/Audio/ChannelMeterAnalyzer.cpp
     tests/TempoMapTests.cpp Source/Audio/TimeStretch.cpp
-    tests/ClipPitchTests.cpp Source/Audio/BasePitch.cpp)
+    tests/ClipPitchTests.cpp Source/Audio/BasePitch.cpp
+    tests/ARATests.cpp)
 target_include_directories(MyDAWTests SYSTEM PRIVATE ThirdParty/signalsmith)
 target_compile_definitions(MyDAWTests PRIVATE
     JUCE_WEB_BROWSER=0

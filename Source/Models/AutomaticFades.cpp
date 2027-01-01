@@ -227,52 +227,188 @@ struct Settler
         }
     }
 
-    /** Where two pieces of a split meet, the sound goes on. Once the pitch of one is
-        changed it no longer does: both get a fade there, unless they have one. When
-        it goes on again, fades of just that length are taken away, or the level
-        would dip for nothing. */
-    void settlePitchSeams (TrackDocument& t)
+    /** A place where two pieces of a split meet, and what the edit means for it. */
+    struct PitchSeam
+    {
+        enum class Kind { join, butt, part, unfade };
+        FolderGroup::ClipRef first, second;
+        Kind kind = Kind::join;
+        /** The neighbour of the clip that was changed is the one drawn out or
+            back, with the clips that go together with it in a group. */
+        bool isFirstNeighbour = false, isFirstUpper = false;
+        std::vector<FolderGroup::ClipRef> neighbours;
+        double length = 0.0;
+        /** The neighbour's edge, without the part drawn out. */
+        double place = 0.0;
+    };
+
+    static bool goesOn (const ClipDocument& a, const ClipDocument& b)
+    {
+        return a.filePath == b.filePath && std::abs (origin (a) - origin (b)) < 1e-5;
+    }
+
+    /** Whether a clip's sound also goes on into its neighbour on the other
+        tracks of a group: a plug-in edits the clip of one track only. */
+    bool goesOnEverywhere (const FolderGroup::ClipRef& changedClip, const std::vector<FolderGroup::ClipRef>& neighbours) const
+    {
+        for (const auto& ref : FolderGroup::clips (doc, changedClip))
+            for (const auto& neighbour : neighbours)
+                if (neighbour.trackID == ref.trackID && ! goesOn (*FolderGroup::clip (doc, ref), *FolderGroup::clip (doc, neighbour)))
+                    return false;
+        return true;
+    }
+
+    void findPitchSeams (const TrackDocument& t, std::vector<PitchSeam>& found) const
     {
         const auto& before = lane (edit.before, t.id);
         IDs repitched;
         for (const auto& c : t.clips)
-            if (const auto* old = find (before, c.id); old != nullptr && old->pitch() != c.pitch())
+            if (const auto* old = find (before, c.id); old != nullptr && (old->pitch() != c.pitch() || old->araEdit() != c.araEdit()))
                 repitched.insert (c.id);
         if (repitched.empty())
             return;
-        auto goesOn = [] (const ClipDocument& a, const ClipDocument& b)
-        {
-            return a.filePath == b.filePath && std::abs (origin (a) - origin (b)) < 1e-5;
-        };
-        const double out = doc.fadeSettings.duration (false), into = doc.fadeSettings.duration (true);
-        for (auto& second : t.clips)
-            for (auto& first : t.clips)
+        for (const auto& second : t.clips)
+            for (const auto& first : t.clips)
             {
-                if (&first == &second || first.isMuted || second.isMuted
-                    || std::abs (first.startTime + first.duration - second.startTime) >= 1e-6
-                    || repitched.count (first.id) + repitched.count (second.id) == 0)
+                const bool isFirstChanged = repitched.count (first.id) > 0, isSecondChanged = repitched.count (second.id) > 0;
+                if (&first == &second || first.isMuted || second.isMuted || ! (isFirstChanged || isSecondChanged))
+                    continue;
+                if (! (first.startTime < second.startTime && first.startTime + first.duration < second.startTime + second.duration))
                     continue;
                 const auto* oldFirst = find (before, first.id);
                 const auto* oldSecond = find (before, second.id);
                 if (oldFirst == nullptr || oldSecond == nullptr)
                     continue;
                 const bool wentOn = goesOn (*oldFirst, *oldSecond), goesOnNow = goesOn (first, second);
-                if (wentOn && ! goesOnNow)
+                if (wentOn == goesOnNow)
+                    continue;
+                PitchSeam seam;
+                seam.first = { t.id, first.id };
+                seam.second = { t.id, second.id };
+                seam.isFirstUpper = &first > &second;
+                seam.isFirstNeighbour = isFirstChanged != isSecondChanged ? isSecondChanged : ! seam.isFirstUpper;
+                const auto& changedClip = seam.isFirstNeighbour ? second : first;
+                seam.neighbours = FolderGroup::clips (doc, seam.isFirstNeighbour ? seam.first : seam.second);
+                const double firstEnd = first.startTime + first.duration, overlap = firstEnd - second.startTime;
+                const double wanted = doc.fadeSettings.duration (! seam.isFirstUpper);
+                if (std::abs (overlap) < 1e-6)
                 {
+                    seam.place = second.startTime;
+                    if (goesOnNow)
+                    {
+                        if (std::abs (first.fadeOutDuration - doc.fadeSettings.duration (false)) >= 1e-6
+                            || std::abs (second.fadeInDuration - doc.fadeSettings.duration (true)) >= 1e-6)
+                            continue;
+                        seam.kind = PitchSeam::Kind::unfade;
+                    }
+                    else
+                    {
+                        // Across a changed clip shorter than two fades, half of it each.
+                        const double otherFade = fadeLength (changedClip, ! seam.isFirstNeighbour);
+                        seam.length = std::min ({ wanted, changedClip.duration / 2.0, changedClip.duration - otherFade });
+                        for (const auto& ref : seam.neighbours)
+                        {
+                            const auto& n = *FolderGroup::clip (doc, ref);
+                            if (! seam.isFirstNeighbour)
+                                seam.length = std::min (seam.length, n.sourceStartTime);
+                            else if (n.originalDuration > 0.0)
+                                seam.length = std::min (seam.length, n.originalDuration - n.sourceStartTime - n.duration);
+                        }
+                        // A fade set by hand stays as it is.
+                        if (first.fadeOutDuration != 0.0 || second.fadeInDuration != 0.0 || seam.length < 1e-5)
+                            seam.kind = PitchSeam::Kind::butt;
+                    }
+                }
+                else
+                {
+                    // Only a crossfade as made here, not one laid out by hand.
+                    const double upperFade = seam.isFirstUpper ? first.fadeOutDuration : second.fadeInDuration;
+                    const double lowerFade = seam.isFirstUpper ? second.fadeInDuration : first.fadeOutDuration;
+                    if (! goesOnNow && overlap > 0.0 && upperFade == 0.0 && lowerFade == 0.0)
+                    {
+                        // Drawn out already, with its group: only the fade is missing.
+                        seam.neighbours.clear();
+                        seam.length = std::min (overlap, wanted);
+                        found.push_back (std::move (seam));
+                        continue;
+                    }
+                    if (! goesOnNow || overlap < 0.0 || std::abs (overlap - upperFade) >= 1e-6 || lowerFade != 0.0 || overlap > wanted + 1e-6)
+                        continue;
+                    seam.kind = PitchSeam::Kind::part;
+                    seam.length = overlap;
+                    seam.place = seam.isFirstNeighbour ? second.startTime : firstEnd;
+                    if (! goesOnEverywhere (seam.isFirstNeighbour ? seam.second : seam.first, seam.neighbours))
+                        seam.neighbours.clear();   // still crossed on another track
+                }
+                found.push_back (std::move (seam));
+            }
+    }
+
+    /** Where two pieces of a split meet, the sound goes on. Once the pitch of one
+        is changed it no longer does. The other piece is then drawn out under or
+        over the changed one by the length of a fade, and the upper one of the two
+        gets that fade: a crossfade. (Fades on both sides of the seam would leave
+        a gap.) When the sound goes on again, all that is taken back, or the
+        level would change there for nothing. */
+    void settlePitchSeams()
+    {
+        // All are found first: the clips of a group are drawn out together, once.
+        std::vector<PitchSeam> seams;
+        for (const auto* t : changed)
+            findPitchSeams (*t, seams);
+        const auto setNeighbours = [this] (const PitchSeam& seam, double edge)
+        {
+            for (const auto& ref : seam.neighbours)
+            {
+                auto& n = *FolderGroup::clip (doc, ref);
+                const double end = n.startTime + n.duration;
+                if (seam.isFirstNeighbour)
+                    ClipEdit::setTrim (n, n.startTime, n.sourceStartTime, edge - n.startTime);
+                else
+                    ClipEdit::setTrim (n, edge, n.sourceStartTime + (edge - n.startTime), end - edge);
+            }
+        };
+        for (const auto& seam : seams)
+        {
+            auto& first = *FolderGroup::clip (doc, seam.first);
+            auto& second = *FolderGroup::clip (doc, seam.second);
+            auto& upper = seam.isFirstUpper ? first : second;
+            const bool atStart = ! seam.isFirstUpper;
+            switch (seam.kind)
+            {
+                case PitchSeam::Kind::join:
+                    setNeighbours (seam, seam.place + (seam.isFirstNeighbour ? seam.length : -seam.length));
+                    if (atStart)
+                        ClipEdit::setFadeIn (upper, seam.length);
+                    else
+                        ClipEdit::setFadeOut (upper, seam.length);
+                    added.insert ({ upper.id, atStart });
+                    break;
+                case PitchSeam::Kind::butt:
                     if (first.fadeOutDuration == 0.0 && addFade (first, false, doc.fadeSettings))
                         added.insert ({ first.id, false });
                     if (second.fadeInDuration == 0.0 && addFade (second, true, doc.fadeSettings))
                         added.insert ({ second.id, true });
-                }
-                else if (! wentOn && goesOnNow && std::abs (first.fadeOutDuration - out) < 1e-6
-                         && std::abs (second.fadeInDuration - into) < 1e-6)
-                {
-                    ClipEdit::setFadeOut (first, 0.0);
-                    first.fadeOutCurve = {};
-                    ClipEdit::setFadeIn (second, 0.0);
-                    second.fadeInCurve = {};
-                }
+                    break;
+                case PitchSeam::Kind::part:
+                    setNeighbours (seam, seam.place);
+                    takeFadeAway (upper, atStart);
+                    break;
+                case PitchSeam::Kind::unfade:
+                    takeFadeAway (first, false);
+                    takeFadeAway (second, true);
+                    break;
             }
+        }
+    }
+
+    static void takeFadeAway (ClipDocument& c, bool atStart)
+    {
+        if (atStart)
+            ClipEdit::setFadeIn (c, 0.0);
+        else
+            ClipEdit::setFadeOut (c, 0.0);
+        (atStart ? c.fadeInCurve : c.fadeOutCurve) = {};
     }
 
     /** Replaces the .auto shape of fades by a fixed one. A fade that was there keeps
@@ -331,8 +467,8 @@ void settle (ProjectDocument& doc, const Edit& edit)
     {
         s.addFarEdgeFades (*t);
         s.addBaredEdgeFades (*t);
-        s.settlePitchSeams (*t);
     }
+    s.settlePitchSeams();
     for (auto* t : s.changed)
         s.fixShapes (*t);
 }

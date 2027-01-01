@@ -20,6 +20,7 @@
 #pragma once
 
 #include "../Audio/AudioEngine.h"
+#include "../Models/SnapIndicator.h"
 #include "../Models/ProjectState.h"
 #include "Theme.h"
 
@@ -56,6 +57,7 @@ private:
     Theme::FlatButton settingsButton, undoButton, redoButton, rewindButton, repeatButton, playButton, recordButton,
         punchButton, rollbackButton, midiModeButton, metronomeButton, tunerButton, saveButton, openButton, snapButton, autoScrollButton,
         beatsUnitButton, beatUnitButton, zoomOutButton, zoomInButton, timeButton, aiLampButton, chatButton;
+    SnapBlink snapBlink { snapButton, [this] { return projectState.snapToGrid(); } };
     juce::TextEditor bpmEditor;
     /** Its double-click also counts when it leaves the value as it is. */
     struct HeightSlider : juce::Slider

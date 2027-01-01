@@ -141,9 +141,9 @@ private:
 class ProgressWindow final : public juce::AlertWindow, private juce::Timer
 {
 public:
-    explicit ProgressWindow (Work& w)
+    explicit ProgressWindow (std::function<double()> progressToShow)
         : juce::AlertWindow (tr ("Convert Recordings"), tr ("Converting recordings…"), juce::MessageBoxIconType::NoIcon),
-          stretching (w)
+          progress (std::move (progressToShow))
     {
         addProgressBarComponent (fraction);
         addButton (tr ("Cancel"), 0, juce::KeyPress (juce::KeyPress::escapeKey));
@@ -153,10 +153,10 @@ public:
     }
 
 private:
-    Work& stretching;
+    std::function<double()> progress;
     double fraction = 0.0;
 
-    void timerCallback() override { fraction = stretching.progress(); }
+    void timerCallback() override { fraction = progress(); }
 };
 
 /** Lets windows and timers go on for a moment. False when MyDAW is quitting. */
@@ -171,13 +171,53 @@ bool dispatchMessages()
     return true;
    #endif
 }
+
+/** Waits until isDone, which takes up to the milliseconds it is given, with a
+    progress window when it takes longer than a moment. */
+void waitFor (const std::function<double()>& progress, const std::shared_ptr<std::atomic<bool>>& cancelled,
+              const std::function<bool (int milliseconds)>& isDone)
+{
+    if (isDone (500))
+        return;
+    auto window = std::make_unique<ProgressWindow> (progress);
+    window->enterModalState (true, juce::ModalCallbackFunction::create ([cancelled] (int) { *cancelled = true; }), false);
+    while (! isDone (15))
+        if (! dispatchMessages())
+            *cancelled = true;
+    // Read first: closing the window sets it as cancelled.
+    const bool wasCancelled = *cancelled;
+    window->exitModalState (0);
+    window.reset();
+    *cancelled = wasCancelled;
+}
+
+struct Cancelled : std::exception {};
+
+/** One wait of the ARA plug-ins' work. */
+void waitForPlugin (const std::function<double()>& progress, const std::function<bool()>& isDone)
+{
+    const auto cancelled = std::make_shared<std::atomic<bool>> (false);
+    waitFor (progress, cancelled, [&] (int milliseconds)
+    {
+        const auto end = juce::Time::getMillisecondCounterHiRes() + milliseconds;
+        while (! *cancelled && ! isDone())
+        {
+            if (juce::Time::getMillisecondCounterHiRes() >= end)
+                return false;
+            juce::Thread::sleep (2);
+        }
+        return true;
+    });
+    if (*cancelled)
+        throw Cancelled();
+}
 } // namespace
 
 bool isRunning() { return running; }
 
-Outcome run (const std::vector<StretchJob>& jobs)
+Outcome run (const std::vector<StretchJob>& jobs, const std::vector<ARARenderJob>& ara)
 {
-    if (jobs.empty())
+    if (jobs.empty() && ara.empty())
         return {};
     // Not from within the wait for another edit: that one goes on, and this
     // edit is taken back as if cancelled.
@@ -187,21 +227,20 @@ Outcome run (const std::vector<StretchJob>& jobs)
     Outcome outcome;
     try
     {
+        ARAClipHost::render (ara, waitForPlugin);
+        if (jobs.empty())
+            return outcome;
         Work work (jobs);
-        if (! work.wait (500))
-        {
-            auto window = std::make_unique<ProgressWindow> (work);
-            window->enterModalState (true, juce::ModalCallbackFunction::create ([cancelled = work.cancelled] (int) { *cancelled = true; }), false);
-            while (! work.wait (15))
-                if (! dispatchMessages())
-                    *work.cancelled = true;
-            // Read first: closing the window sets it as cancelled.
-            outcome = work.outcome();
-            window->exitModalState (0);
-            window.reset();
-        }
-        else
-            outcome = work.outcome();
+        waitFor ([&] { return work.progress(); }, work.cancelled, [&] (int milliseconds) { return work.wait (milliseconds); });
+        outcome = work.outcome();
+    }
+    catch (const Cancelled&)
+    {
+        outcome = { false, true, {} };
+    }
+    catch (const ARAError& e)
+    {
+        outcome = { false, false, e.message };
     }
     catch (const std::exception& e)
     {

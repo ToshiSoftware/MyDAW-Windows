@@ -7,6 +7,7 @@
 #include "MIDIPlaybackPlan.h"
 #include "MIDITiming.h"
 #include "ProjectState.h"
+#include "SnapIndicator.h"
 #include "../Audio/AudioEngine.h"
 
 #include <algorithm>
@@ -242,12 +243,18 @@ bool PianoRollController::snapsToGrid() const { return projectState.snapToGrid()
 
 juce::int64 PianoRollController::snapped (juce::int64 tick) const
 {
-    return snapsToGrid() ? projectState.tempoMap().nearestGridLine (tick, gridTicks()) : std::max<juce::int64> (0, tick);
+    if (! snapsToGrid())
+        return std::max<juce::int64> (0, tick);
+    SnapIndicator::instance().noteSnap();
+    return projectState.tempoMap().nearestGridLine (tick, gridTicks());
 }
 
 juce::int64 PianoRollController::snappedDown (juce::int64 tick) const
 {
-    return snapsToGrid() ? projectState.tempoMap().gridLineAtOrBefore (tick, gridTicks()) : std::max<juce::int64> (0, tick);
+    if (! snapsToGrid())
+        return std::max<juce::int64> (0, tick);
+    SnapIndicator::instance().noteSnap();
+    return projectState.tempoMap().gridLineAtOrBefore (tick, gridTicks());
 }
 
 juce::int64 PianoRollController::ticksPerBar (juce::int64 tick) const

@@ -28,6 +28,7 @@ Sample song projects are on the Releases page of the Mac version: https://github
 
 - Recording to 24-bit WAV with latency compensation, punch in/out, rollback recording, metronome and input monitoring
 - Arranger: clip move, trim, gain, fades, split, duplicate, normalize, reverse, silence trimming, range editing, undo/redo
+- ARA support: opens a clip in Melodyne (VST3 version, sold separately) to correct the pitch note by note; the edits are saved with the project and recordings are not rewritten
 - Takes: record several versions on one audio track and copy the best parts to the track
 - Group folders: record, comp and edit tracks recorded with several microphones (such as drums) together
 - Autosave and recovery: the project file is saved at a set interval in the `autosave` folder, never during playback or recording; if MyDAW did not quit normally, the next launch offers to restore the last autosave

@@ -7,6 +7,7 @@
 #include "../Source/Models/AutomaticFades.h"
 #include "../Source/Models/ClipEditing.h"
 #include "../Source/Models/ClipLayering.h"
+#include "../Source/Models/FolderGroup.h"
 
 #include <algorithm>
 #include <cmath>
@@ -271,6 +272,110 @@ void coveredFades()
     check (near (handle ({ low, make ("U", 2.02, 0.02) }, true), 0.2), "handle in the longer of two parts");
 }
 
+/** As if the clip played a copy with another pitch; 0: its recording again. */
+void setPitch (ClipDocument& c, double cents)
+{
+    if (! c.tempo)
+        c.tempo = ClipTempo {};
+    c.tempo->pitch = ClipPitch::make (cents, false);
+    c.filePath = cents == 0.0 ? juce::String ("a.wav") : "a" + juce::String (cents) + ".wav";
+}
+
+void pitchSeams()
+{
+    auto spot = [] (const ClipDocument& c, double start, double end) { return near (c.startTime, start) && near (c.startTime + c.duration, end) && near (c.sourceStartTime, start + 1.0); };
+    for (const bool isOnTop : { true, false })
+    {
+        const juce::String what = isOnTop ? " (on top)" : " (below)";
+        Song song ({ make ("A", 0, 6) });
+        const auto p = song.cutMiddle();
+        const auto left = p[0].id, middle = p[1].id, right = p[2].id;
+        if (! isOnTop)
+            ClipLayering::raiseClips (song.lane(), { left, right }, {});
+        song.edit ([&] { setPitch (song.find (middle), 100); });
+        check (spot (song.find (left), 0, 2.01) && spot (song.find (middle), 2, 3) && spot (song.find (right), 2.99, 6), "pitch: the neighbours are drawn out" + what);
+        if (isOnTop)
+            check (fades (song.find (left), 0, 0) && fades (song.find (middle), 0.01, 0.01) && fades (song.find (right), 0, 0)
+                       && isEqualPower (song.find (middle).fadeInCurve) && isEqualPower (song.find (middle).fadeOutCurve), "pitch: the upper clip crosses them" + what);
+        else
+            check (fades (song.find (left), 0, 0.01) && fades (song.find (middle), 0, 0) && fades (song.find (right), 0.01, 0)
+                       && isEqualPower (song.find (left).fadeOutCurve) && isEqualPower (song.find (right).fadeInCurve), "pitch: the neighbours cross it" + what);
+        // Nowhere silent: the power stays the same through both seams.
+        const auto spans = ClipLayering::spans (song.lane());
+        bool isEven = true;
+        for (double t = 1.95; t < 3.05; t += 0.0007)
+        {
+            double power = 0.0;
+            for (const auto& c : song.lane())
+                power += std::pow (ClipLayering::gain (spans, c.id, t), 2.0);
+            isEven = isEven && std::abs (power - 1.0) < 1e-6;
+        }
+        check (isEven, "pitch: no gap" + what);
+        const auto crossed = song.lane();
+        song.edit ([&] { setPitch (song.find (middle), 200); });
+        check (spot (song.find (left), 0, 2.01) && spot (song.find (right), 2.99, 6), "another pitch: drawn out once" + what);
+        song.edit ([&] { setPitch (song.find (middle), 0); });
+        check (song.noFades() && spot (song.find (left), 0, 2) && spot (song.find (middle), 2, 3) && spot (song.find (right), 3, 6), "pitch put back: as before" + what);
+    }
+
+    Song own ({ make ("A", 0, 6) });
+    auto p = own.cutMiddle();
+    own.find (p[0].id).fadeOutDuration = 0.2;
+    own.edit ([&] { setPitch (own.find (p[1].id), 100); });
+    check (fades (own.find (p[0].id), 0, 0.2) && spot (own.find (p[0].id), 0, 2) && fades (own.find (p[1].id), 0.01, 0.01), "pitch: a fade set by hand stays");
+
+    Song brief ({ make ("A", 0, 6) });
+    brief.doc.fadeSettings.inDuration = brief.doc.fadeSettings.outDuration = 0.8;
+    p = brief.cutMiddle();
+    brief.edit ([&] { setPitch (brief.find (p[1].id), 100); });
+    check (fades (brief.find (p[1].id), 0.5, 0.5) && spot (brief.find (p[0].id), 0, 2.5) && spot (brief.find (p[2].id), 2.5, 6), "pitch: long fades in a short clip");
+    brief.edit ([&] { setPitch (brief.find (p[1].id), 0); });
+    check (brief.noFades() && spot (brief.find (p[0].id), 0, 2) && spot (brief.find (p[2].id), 3, 6), "pitch put back: long fades too");
+
+    Song off ({ make ("A", 0, 6) });
+    off.doc.fadeSettings.inDuration = off.doc.fadeSettings.outDuration = 0.0;
+    p = off.cutMiddle();
+    off.edit ([&] { setPitch (off.find (p[1].id), 100); });
+    check (off.noFades() && spot (off.find (p[0].id), 0, 2), "pitch, 0 ms: nothing");
+
+    // A group: the same clips on two tracks.
+    const Clips pieces { make ("L", 0, 2), make ("R", 3, 3, "a.wav", 4.0), make ("M", 2, 1, "a.wav", 3.0) };
+    auto named = [&] (const char* suffix) { auto clips = pieces; for (auto& c : clips) c.id += suffix; return clips; };
+    for (const bool isPlugin : { false, true })
+    {
+        const juce::String what = isPlugin ? " (one track only)" : " (both tracks)";
+        Song group (named ("1"), named ("2"));
+        TrackFolderDocument folder;
+        folder.id = "F";
+        folder.isGroup = true;
+        group.doc.folders.push_back (folder);
+        for (auto& t : group.doc.tracks)
+            t.folderID = "F";
+        check (FolderGroup::clips (group.doc, { "T1", "L1" }).size() == 2, "the test's group");
+        auto change = [&] (double cents)
+        {
+            group.edit ([&] { setPitch (group.find ("M1"), cents); if (! isPlugin) setPitch (group.find ("M2"), cents); });
+        };
+        change (100);
+        bool isAlike = true;
+        for (const char* n : { "1", "2" })
+            isAlike = isAlike && spot (group.find (juce::String ("L") + n), 0, 2.01) && spot (group.find (juce::String ("R") + n), 2.99, 6);
+        check (isAlike && fades (group.find ("M1"), 0.01, 0.01) && near (group.find ("M2").fadeInDuration, isPlugin ? 0.0 : 0.01), "group: drawn out alike" + what);
+        if (isPlugin)
+        {
+            group.edit ([&] { setPitch (group.find ("M2"), 100); });
+            check (fades (group.find ("M2"), 0.01, 0.01) && spot (group.find ("L2"), 0, 2.01), "group: the other track too");
+            change (0);
+            check (fades (group.find ("M1"), 0, 0) && fades (group.find ("M2"), 0.01, 0.01) && spot (group.find ("L1"), 0, 2.01) && spot (group.find ("L2"), 0, 2.01), "group: still crossed on the other");
+            group.edit ([&] { setPitch (group.find ("M2"), 0); });
+            check (group.noFades() && spot (group.find ("L1"), 0, 2) && spot (group.find ("L2"), 0, 2) && spot (group.find ("R1"), 3, 6), "group: put back at last");
+            continue;
+        }
+        change (0);
+        check (group.noFades() && spot (group.find ("L1"), 0, 2) && spot (group.find ("L2"), 0, 2) && spot (group.find ("R2"), 3, 6), "group: put back" + what);
+    }
+}
+
 /** Short ranges cut out of a clip, near its ends too: no sound may be lost. */
 void shortCuts()
 {
@@ -314,6 +419,7 @@ int runAutomaticFadeTests()
     existingFades();
     settings();
     coveredFades();
+    pitchSeams();
     shortCuts();
     std::cout << "  automatic fades: " << (failures == 0 ? "OK" : juce::String (failures) + " failure(s)") << std::endl;
     return failures;

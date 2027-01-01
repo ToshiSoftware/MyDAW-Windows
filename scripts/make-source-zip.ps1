@@ -45,6 +45,8 @@ function Test-Published([string]$relative) {
     if ($relative -eq '.claude\settings.local.json' -or $relative -match '\.user$' -or $relative -match '(^|\\)desktop\.ini$') { return $false }
     if ($relative -match '^ThirdParty\\') {
         if ($relative -eq 'ThirdParty\.gitkeep' -or $allowedAsio -contains $relative) { return $true }
+        # Committed whole: Signalsmith Stretch and Linear (MIT), the ARA SDK's interface headers (Apache 2.0).
+        if ($relative -match '^ThirdParty\\(signalsmith|ara)\\') { return $true }
         return $relative -match '^ThirdParty\\ASIOSDK\\Steinberg ASIO Logo Artwork\\[^\\]+\.(png|svg)$'
     }
     return $true

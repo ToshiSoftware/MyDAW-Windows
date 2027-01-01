@@ -6,6 +6,9 @@
 
 #pragma once
 
+#include <functional>
+#include <string>
+
 namespace mydaw::ProcessUtils
 {
 /** This process's ID. */
@@ -27,12 +30,26 @@ void suppressErrorDialogs();
     DLL_PROCESS_DETACH. Everything must be saved and closed before. */
 void exitNow();
 
+/** Starts a program (its quoted path and arguments). Done when it returns, so
+    this process may end at once. */
+bool startProcess (const std::wstring& commandLine);
+
 /** COM for the calling thread (single-threaded apartment), as plug-ins expect. */
 void initialiseCom();
 
 /** Makes window (an HWND) an owned window of owner: it stays in front of
     the owner and is minimised with it (the plug-in windows). */
 void setOwnerWindow (void* window, void* owner);
+
+/** Brings its owner to the front if the window is there now: before hiding one
+    whose focus is in a plug-in, after which Windows may pick another program. */
+void giveFrontToOwner (void* window);
+
+/** A question in a window of its own, for a thread that is not the message
+    thread, while that one hangs. 1 or 2: the button; 0 when isOver() (asked
+    every moment) closed it, or it could not be shown. */
+int askAside (const std::wstring& title, const std::wstring& text, const std::wstring& firstButton,
+              const std::wstring& secondButton, const std::function<bool()>& isOver);
 
 /** The key that types character on the current keyboard layout: the character it
     types without Shift (which is its juce::KeyPress key code), and whether Shift

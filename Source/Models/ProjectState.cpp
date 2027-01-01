@@ -8,7 +8,9 @@
 #include "MIDITiming.h"
 #include "PianoRollController.h"
 #include "SafeFile.h"
+#include "SnapIndicator.h"
 #include "Takes.h"
+#include "../Audio/ARAClipEditor.h"
 #include "../Audio/AudioDeviceService.h"
 #include "../Audio/AudioEngine.h"
 
@@ -58,8 +60,11 @@ ProjectState::ProjectState (AudioDeviceService& audioService, RecentProjects& re
 {
     // The plug-in scan starts now, in the background (as the Mac's ProjectState does).
     catalog = std::make_unique<PluginCatalog>();
+    ARAClipHost::setCatalog (catalog.get());
     catalog->onListChanged = [this]
     {
+        if (! catalog->isScanning())
+            settleARAWhenIdle();
         syncEngine();   // plug-ins that could not be found are tried again
         sendChangeMessage();
     };
@@ -86,6 +91,9 @@ ProjectState::~ProjectState()
 {
     delete recoveryReport.getComponent();   // unanswered: shown again at the next launch
     autosave.reset();
+    ARAClipEditor::instance().projectStateGone();
+    ARAClipHost::closeAll();
+    ARAClipHost::setCatalog (nullptr);
     // The engine's last stop must not reach a half-destroyed state.
     audioEngine->onTakesRecorded = nullptr;
     audioEngine->onMIDIRecordingStopped = nullptr;
@@ -327,6 +335,7 @@ bool ProjectState::loadProject (const juce::File& file, const std::optional<juce
 
     cancelMasterExport();   // one started by export.mix, without a dialog
     audioEngine->stop();
+    ARAClipHost::closeAll();
     // Before anything that a plug-in, a driver or a file could make fail.
     session.begin (file, SessionRecord::Activity::opening, autosaveFile);
     sessionSettlesAt.reset();
@@ -358,6 +367,7 @@ bool ProjectState::loadProject (const juce::File& file, const std::optional<juce
     refreshClipMetadata();
     audioEngine->setCurrentTime (doc.currentTime);
     audioEngine->releasePlugins();   // loaded anew with the project's saved settings
+    settleARAClips();
     syncEngine();
     recentProjects.noteOpened (file);
     if (! autosaveFile.has_value())
@@ -1256,6 +1266,7 @@ double ProjectState::snappedTimelineTime (double time) const
     const double clamped = std::max (0.0, time);
     if (! snapToGrid())
         return clamped;
+    SnapIndicator::instance().noteSnap();
     return doc.tempoMap.seconds (doc.tempoMap.nearestBeat (doc.tempoMap.ticks (clamped)));
 }
 

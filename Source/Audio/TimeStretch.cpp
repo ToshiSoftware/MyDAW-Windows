@@ -141,8 +141,8 @@ private:
     }
 };
 
-/** A file just written can be held for a moment by a virus scanner or by
-    Google Drive. */
+} // namespace
+
 bool moveIntoPlace (const juce::File& part, const juce::File& destination)
 {
     for (int attempt = 0; attempt < 20; ++attempt)
@@ -158,8 +158,6 @@ bool moveIntoPlace (const juce::File& part, const juce::File& destination)
     return false;
 }
 
-/** Whether the finished file holds that many frames: the header says so, and
-    the samples are there. */
 bool hasLength (const juce::File& file, juce::int64 frames)
 {
     juce::WavAudioFormat wav;
@@ -171,6 +169,8 @@ bool hasLength (const juce::File& file, juce::int64 frames)
         && file.getSize() >= frames * reader->numChannels * (juce::int64) sizeof (float);
 }
 
+namespace
+{
 struct Files
 {
     std::vector<std::unique_ptr<juce::AudioFormatReader>> readers;

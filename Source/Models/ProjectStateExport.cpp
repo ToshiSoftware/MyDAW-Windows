@@ -13,6 +13,7 @@
 #include "Localization.h"
 #include "MIDITiming.h"
 #include "Takes.h"
+#include "../Audio/ARAClipEditor.h"
 #include "../Audio/AudioEngine.h"
 
 #include <juce_audio_formats/juce_audio_formats.h>
@@ -286,6 +287,8 @@ void ProjectState::startMasterExport (double start, double end, const juce::File
     else
         doc.masterExportFolderPath.reset();
 
+    // A note held in the plug-in's window is not part of the mix.
+    ARAClipEditor::instance().close();
     syncEngine();
     exportCapture = juce::File::getSpecialLocation (juce::File::tempDirectory)
                         .getChildFile ("MyDAW-export-" + juce::Uuid().toString() + ".wav");

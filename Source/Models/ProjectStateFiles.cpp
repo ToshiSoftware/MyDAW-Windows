@@ -469,8 +469,9 @@ void ProjectState::startOptimizingRecordings (bool reducesSampleRate, bool reduc
         {
             for (const auto& path : c.filePaths())
                 usedBefore.insert (fileKey (resolvePath (path, folder)));
-            // A stretched copy and the recording it is made from stay as they are.
-            if (c.playsCopy())
+            // A stretched copy and the recording it is made from stay as they
+            // are, also when a plug-in's edits cannot be played here.
+            if (c.playsCopy() || c.araEdit())
                 continue;
             const auto file = resolvePath (c.filePath, folder);
             const auto key = fileKey (file);

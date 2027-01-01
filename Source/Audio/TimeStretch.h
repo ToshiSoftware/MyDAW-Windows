@@ -33,4 +33,11 @@ struct StretchJob
     one. advance is told the seconds of recording done since the last call; when
     it returns false the work stops and nothing is left. */
 juce::Result renderStretched (const StretchJob& job, const std::function<bool (double seconds)>& advance);
+
+/** Whether the finished file holds that many frames: the header says so, and
+    the samples are there. */
+bool hasLength (const juce::File& file, juce::int64 frames);
+/** Gives a file just written its name. It can be held for a moment by a virus
+    scanner or by Google Drive. */
+bool moveIntoPlace (const juce::File& part, const juce::File& destination);
 } // namespace mydaw

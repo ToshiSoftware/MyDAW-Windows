@@ -32,6 +32,7 @@ int runFolderGroupTests();
 int runChannelMeterTests();
 int runTempoMapTests();
 int runClipPitchTests();
+int runARATests();
 int runRecoveryTests();
 
 namespace
@@ -203,6 +204,7 @@ int main (int argc, char* argv[])
     failures += runRecoveryTests();
     failures += runTempoMapTests();
     failures += runClipPitchTests();
+    failures += runARATests();
     std::cout << (failures == 0 ? "OK" : juce::String (failures) + " failure(s)") << " - " << files.size() << " file(s)" << std::endl;
     return failures == 0 ? 0 : 1;
 }

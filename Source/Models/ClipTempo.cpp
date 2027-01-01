@@ -73,7 +73,8 @@ bool ClipWarp::isUnchanged (double duration) const
 }
 
 juce::String ClipWarp::fileName (const juce::String& original, const std::vector<juce::String>& together, double duration,
-                                 std::optional<double> partStart, const std::optional<ClipPitch>& pitch) const
+                                 std::optional<double> partStart, const std::optional<ClipPitch>& pitch,
+                                 const juce::String& araEditID) const
 {
     auto text = UnicodeText::precomposed (lastComponent (original));
     for (const auto& path : together)
@@ -89,6 +90,8 @@ juce::String ClipWarp::fileName (const juce::String& original, const std::vector
         text << "/pitch " << pitch->cents << (pitch->keepsFormants ? "F" : "");
     if (partStart)
         text << "/from " << juce::String ((juce::int64) std::round (*partStart * 1000.0));
+    if (araEditID.isNotEmpty())
+        text << "/ara " << araEditID;
     const auto hash = juce::SHA256 (text.toUTF8()).toHexString().substring (0, 10);
     const auto name = lastComponent (original);
     return (name.containsChar ('.') ? name.upToLastOccurrenceOf (".", false, false) : name) + "_" + hash + ".wav";

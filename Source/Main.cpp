@@ -7,7 +7,8 @@
 //  - A .mydaw file is opened at launch (double-click in Explorer). When MyDAW
 //    is already running, the file is handed to that instance instead.
 //  - --wait-for-pid is used by the restart after a language change: the new
-//    process waits for the old one to end first.
+//    process waits for the old one to end first. With --after-hang the old
+//    one was given up (ARAWatchdog), which is reported as an abnormal end.
 //  - --scan-vst3 <bundle> <output> is the plug-in scanner's child process
 //    (PluginCatalog): it reads one bundle, writes what it found and quits.
 
@@ -109,7 +110,8 @@ public:
 
         // After an abnormal end its report comes first, then this file.
         const auto arguments = parseCommandLine (commandLine);
-        projectState->reportAbnormalEndOrOpen (projectFileIn (arguments), arguments.contains ("--wait-for-pid"));
+        projectState->reportAbnormalEndOrOpen (projectFileIn (arguments),
+                                               arguments.contains ("--wait-for-pid") && ! arguments.contains ("--after-hang"));
 
         mydaw::UpdateChecker::checkAtLaunchIfDue (mainWindow->getContentComponent());
     }

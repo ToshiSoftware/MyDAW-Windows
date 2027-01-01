@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 #include "ArrangerView.h"
+#include "../Audio/ARAClipHost.h"
 #include "../Audio/PluginCatalog.h"
 #include "../Control/ControlReferences.h"
 #include "../Models/ClipEditing.h"
@@ -1540,6 +1541,8 @@ private:
         if (clip == nullptr)
             return;
         juce::StringArray texts;
+        if (clip->araEdit())
+            texts.add ("ARA");
         if (const auto pitch = clip->pitch())
             texts.add (pitch->label());
         if (clip->sourceTakeNumber)
@@ -2566,6 +2569,37 @@ private:
         return i;
     }
 
+    /** Only with an ARA plug-in MyDAW supports on this PC, or to take back what
+        one has changed. */
+    void addARAItem (juce::PopupMenu& menu, const std::vector<std::pair<juce::String, juce::String>>& targets,
+                     const juce::String& trackID, const juce::String& clipID)
+    {
+        auto& state = owner.projectState;
+        juce::StringArray edits;
+        for (const auto& [t, c] : targets)
+            if (const auto edit = state.clip (t, c)->araEdit())
+                edits.addIfNotAlreadyThere (edit->plugin());
+        juce::PopupMenu submenu;
+        if (ARAClipHost::isOn())
+            for (const auto& plugin : ARAPlugin::all())
+            {
+                if (! ARAClipHost::isInstalled (plugin))
+                    continue;
+                // One clip has the edits of one plug-in.
+                const bool isEnabled = state.canEditWithARA() && targets.size() == 1
+                                    && ! state.isClipFileMissing (*state.clip (targets[0].first, targets[0].second))
+                                    && (edits.isEmpty() || edits[0] == plugin.id);
+                submenu.addItem (item (plugin.name, isEnabled, [s = &state, &plugin, trackID, clipID] { s->editWithARA (plugin, trackID, clipID); })
+                                     .setTicked (edits.contains (plugin.id)));
+            }
+        if (submenu.getNumItems() == 0 && edits.isEmpty())
+            return;
+        submenu.addSeparator();
+        submenu.addItem (item (tr ("Remove the Edits"), state.canEditWithARA() && ! edits.isEmpty(),
+                               [s = &state, trackID, clipID] { s->removeARAEdits (trackID, clipID); }));
+        menu.addSubMenu (tr ("Edit with ARA"), submenu);
+    }
+
     /** The fades clips get by themselves. A clip's own fades are set with its handles. */
     void addFadeSettingsItem (juce::PopupMenu& menu)
     {
@@ -2717,6 +2751,7 @@ private:
             menu.addItem (item (isMulti ? trFormat ("Change Pitch\xe2\x80\xa6 (%lld)", { n }) : tr ("Change Pitch\xe2\x80\xa6"),
                                 state.canShowClipPitch (trackID, clipID), [s, trackID, clipID] { s->showClipPitch (trackID, clipID); })
                               .setTicked (changesPitch));
+            addARAItem (menu, targets, trackID, clipID);
             const auto following = std::count_if (targets.begin(), targets.end(),
                                                   [s] (const auto& t) { return s->clip (t.first, t.second)->followsTempo(); });
             menu.addItem (item (isMulti ? trFormat ("Stretch to Follow the Tempo (%lld)", { n }) : tr ("Stretch to Follow the Tempo"),

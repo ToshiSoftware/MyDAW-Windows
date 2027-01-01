@@ -3,6 +3,7 @@
 
 #include "ControlReferences.h"
 
+#include "../Audio/ARAClipHost.h"
 #include "../Audio/AudioEngine.h"
 #include "../BuiltIn/BuiltInCatalog.h"
 #include "../Models/MIDITiming.h"
@@ -531,6 +532,9 @@ juce::var audioClip (const ClipDocument& clip, int index, ProjectState& state)
         set (entry, "pitchSemitones", (double) pitch->cents / 100.0);
         set (entry, "keepsFormants", pitch->keepsFormants);
     }
+    // By hand, in a plug-in's window: no command changes that.
+    if (const auto edit = clip.araEdit())
+        set (entry, "editedWith", ARAPlugin::nameOf (edit->plugin()));
     return entry;
 }
 
