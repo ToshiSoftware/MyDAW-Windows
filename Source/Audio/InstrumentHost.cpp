@@ -3,6 +3,7 @@
 
 #include "InstrumentHost.h"
 #include "PluginGuard.h"
+#include "../Platform/ProcessUtils.h"
 #include "SoundLoading.h"
 #include "../Models/Vst3Preset.h"
 
@@ -125,8 +126,18 @@ bool InstrumentSlot::pollLatency()
 void InstrumentSlot::suspend()
 {
     suspended.store (true);
+    // A block takes a moment, unless the plug-in waits there for this thread.
+    const auto start = juce::Time::getMillisecondCounter();
     while (rendering.load())
-        std::this_thread::yield();
+    {
+        if (juce::Time::getMillisecondCounter() - start < 50)
+        {
+            std::this_thread::yield();
+            continue;
+        }
+        ProcessUtils::dispatchPluginMessages();
+        juce::Thread::sleep (1);
+    }
 }
 
 void InstrumentSlot::resume()

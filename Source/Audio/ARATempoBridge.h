@@ -89,6 +89,9 @@ private:
         bool isForced = false;
     };
     std::vector<Pending> pending;
+    /** A plug-in may let messages run while it is called: nothing of this
+        begins anew meanwhile. */
+    bool isCalling = false;
 
     bool isNeeded (size_t pair) const;
     bool isPortTaken (size_t pair);

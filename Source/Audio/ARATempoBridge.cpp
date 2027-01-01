@@ -118,6 +118,12 @@ void ARATempoBridge::settingChanged()
     }
     stopTimer();
     pending.clear();
+    if (isCalling)
+    {
+        schedule (retryDelay, false);   // closed then
+        return;
+    }
+    const juce::ScopedValueSetter<bool> calling (isCalling, true, false);
     for (size_t i = 0; i < ARATempoPair::all().size(); ++i)
         close (i);
 }
@@ -228,7 +234,12 @@ void ARATempoBridge::setTimer()
 
 void ARATempoBridge::timerCallback()
 {
-    stopTimer();   // the plug-in may let messages run while it is opened
+    if (isCalling)
+    {
+        startTimer ((int) retryDelay);
+        return;
+    }
+    stopTimer();
     const double time = now() + 1.0;
     bool isDue = false, isForced = false;
     for (const auto& p : pending)
@@ -245,11 +256,16 @@ void ARATempoBridge::timerCallback()
         else
             send (isForced);
     }
+    else if (isDue && ! links.empty())
+        settingChanged();   // turned off while a plug-in was called
     setTimer();
 }
 
 void ARATempoBridge::send (bool isForced)
 {
+    if (isCalling)
+        return;
+    const juce::ScopedValueSetter<bool> calling (isCalling, true, false);
     closeUnused();
     openLinks();
     const auto map = song();

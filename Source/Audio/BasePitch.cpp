@@ -131,7 +131,7 @@ std::optional<double> steadyPitch (const juce::File& file, double start, double 
     formats.registerBasicFormats();
     const std::unique_ptr<juce::AudioFormatReader> reader (formats.createReaderFor (file));
     std::vector<Section> sections;
-    if (reader == nullptr || ! (reader->sampleRate >= 1000.0) || reader->numChannels < 1
+    if (reader == nullptr || ! (reader->sampleRate >= 1000.0 && reader->sampleRate <= 1.0e6) || reader->numChannels < 1
         || ! addSections (*reader, start, duration, 0.04, sections))
         return std::nullopt;
     const auto pitches = pitchesOf (sections);

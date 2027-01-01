@@ -83,12 +83,15 @@ void ARAWatchdog::during (const juce::String& pluginName, const std::function<vo
 {
     const bool wasWatching = isTimerRunning();
     const auto before = plugin;   // written on this thread only
+    const juce::ScopeGuard whenDone { [&]
+    {
+        if (wasWatching)
+            start (before);
+        else
+            stop();
+    } };
     start (pluginName);
     call();
-    if (wasWatching)
-        start (before);
-    else
-        stop();
 }
 
 void ARAWatchdog::watch (int watched)

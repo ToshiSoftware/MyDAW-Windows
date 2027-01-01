@@ -1088,11 +1088,11 @@ void closeEditor (Editor* editor)
 
 void renderEditor (Editor* editor, int frames, bool isPlaying, juce::int64 position, float* left, float* right) noexcept
 {
-    if (editor->document->isBroken || frames <= 0 || frames > editorBlockFrames || ! tryLock (editor))
+    if (frames <= 0 || frames > editorBlockFrames || ! tryLock (editor))
         return;
-    if (editor->instance != nullptr)
+    // A closed editor has no instance, and its document may be gone.
+    if (auto* document = editor->instance != nullptr ? editor->document : nullptr; document != nullptr && ! document->isBroken)
     {
-        auto* document = editor->document;
         try
         {
             editor->playHead.playing = isPlaying;

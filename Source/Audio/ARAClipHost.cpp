@@ -10,6 +10,7 @@
 #include "../Models/BinaryPlist.h"
 #include "../Models/Localization.h"
 #include "../Models/SafeFile.h"
+#include "../Platform/ProcessUtils.h"
 
 #include <juce_audio_formats/juce_audio_formats.h>
 
@@ -398,6 +399,8 @@ void write (const ARARenderJob& job, ara::Renderer* renderer, double sampleRate,
                 thread.detach();
                 throw ARAError::stopped (document.plugin.name);
             }
+            // The thread may itself wait in the plug-in for its windows' messages.
+            ProcessUtils::dispatchPluginMessages();
             juce::Thread::sleep (1);
         }
         thread.join();

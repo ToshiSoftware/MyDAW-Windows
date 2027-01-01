@@ -690,7 +690,6 @@ void AudioEngine::releasePlugins()
         onPluginsReleased();
     // The effects are gone before the next ones are there, and the old
     // instruments no longer render.
-    graphKey.clear();
     emptyGraph();
 }
 
@@ -698,6 +697,7 @@ void AudioEngine::releasePlugins()
     until publishGraph(). */
 void AudioEngine::emptyGraph()
 {
+    graphKey.clear();   // the next sync publishes one, also when nothing else has changed
     graphSwap.publish (std::make_unique<Graph>());
     const auto deadline = juce::Time::getMillisecondCounter() + 500;
     while (graphSwap.isPending() && deviceRunning.load() && juce::Time::getMillisecondCounter() < deadline)
@@ -870,7 +870,7 @@ std::optional<std::pair<double, double>> AudioEngine::repeatSeconds() const
         return std::nullopt;
     const double start = currentTempoMap.secondsAtBeat (repeatBeats->first);
     const double end = currentTempoMap.secondsAtBeat (repeatBeats->second);
-    if (end - start < TransportLoop::minimumSeconds)
+    if (! (end - start >= TransportLoop::minimumSeconds && end < 1.0e9))   // nor what is no number
         return std::nullopt;
     return std::make_pair (start, end);
 }
@@ -1780,7 +1780,8 @@ void AudioEngine::disposeOfParkedInstruments()
         || juce::Time::getMillisecondCounterHiRes() - lastParked <= 3000.0
         || std::any_of (instrumentSlots.begin(), instrumentSlots.end(), [] (const auto& entry) { return isTempoInstrument (*entry.second); }))
         return;
-    parkedInstruments.clear();
+    // Taken out first: a plug-in may let messages run while it ends, this timer's too.
+    const auto ending = std::exchange (parkedInstruments, {});
 }
 
 void AudioEngine::timerCallback()
