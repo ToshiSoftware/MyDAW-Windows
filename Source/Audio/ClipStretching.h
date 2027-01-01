@@ -1,7 +1,7 @@
 // MyDAW for Windows — Copyright (C) 2026 ToshiSoftware
 // SPDX-License-Identifier: AGPL-3.0-only
 //
-// Makes stretched copies on background threads while the edit that needs them
+// Makes converted copies on background threads while the edit that needs them
 // waits (ClipStretcher in ClipStretching.swift).
 
 #pragma once

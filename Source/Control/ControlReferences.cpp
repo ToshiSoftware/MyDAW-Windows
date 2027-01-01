@@ -526,6 +526,11 @@ juce::var audioClip (const ClipDocument& clip, int index, ProjectState& state)
     set (entry, "followsTempo", clip.followsTempo());
     if (clip.isStretched())
         set (entry, "stretched", true);
+    if (const auto pitch = clip.pitch())
+    {
+        set (entry, "pitchSemitones", (double) pitch->cents / 100.0);
+        set (entry, "keepsFormants", pitch->keepsFormants);
+    }
     return entry;
 }
 
@@ -668,6 +673,7 @@ juce::var state (ProjectState& s, bool full)
     set (project, "chords", doc.chordTrack ? chordsJSON (s) : juce::var());
     const auto perBeat = (double) MIDITiming::ticksPerBeat;
     set (project, "punch", obj ({ { "enabled", doc.punchRange.enabled },
+                                  { "repeat", doc.punchRange.repeats },
                                   { "start", Units::positionJSONOfTicks ((juce::int64) (doc.punchRange.startBeat * perBeat), s) },
                                   { "end", Units::positionJSONOfTicks ((juce::int64) (doc.punchRange.endBeat * perBeat), s) } }));
     set (result, "project", project);

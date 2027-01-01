@@ -29,6 +29,7 @@ MainDAWView::MainDAWView (AudioDeviceService& audioService, ProjectState& state,
     channelMeter = std::make_unique<ChannelMeterHost> (projectState, commands, *this);
     midiMonitor = std::make_unique<MIDIMonitorHost> (projectState.engine().midiInputs().monitorFeed(), commands, *this);
     silenceStrip = std::make_unique<SilenceStripHost> (projectState, commands, *this);
+    clipPitch = std::make_unique<ClipPitchHost> (projectState, commands, *this);
     projectState.engine().midiInputs().onStatusChanged = [this]
     {
         if (midiIndicator != nullptr)
@@ -53,6 +54,7 @@ MainDAWView::~MainDAWView()
     pluginWindows = nullptr;
     tuner = nullptr;
     midiMonitor = nullptr;
+    clipPitch = nullptr;
     silenceStrip = nullptr;
     projectState.removeChangeListener (this);
 }
@@ -538,6 +540,10 @@ bool MainDAWView::perform (const InvocationInfo& invocation)
                 projectState.toggleMuteSelectedClips();
             return true;
         case deleteClips:
+            // Not for a key pressed in another window, such as a plug-in's.
+            if (invocation.invocationMethod == InvocationInfo::fromKeyPress && invocation.originatingComponent != nullptr
+                && invocation.originatingComponent->getTopLevelComponent() != getTopLevelComponent())
+                return true;
             // The piano roll first (above), then the chords, then the clips and the automation dots.
             if (! projectState.deleteSelectedChords())
                 projectState.deleteSelection();

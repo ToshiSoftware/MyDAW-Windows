@@ -470,7 +470,7 @@ void ProjectState::startOptimizingRecordings (bool reducesSampleRate, bool reduc
             for (const auto& path : c.filePaths())
                 usedBefore.insert (fileKey (resolvePath (path, folder)));
             // A stretched copy and the recording it is made from stay as they are.
-            if (c.isStretched())
+            if (c.playsCopy())
                 continue;
             const auto file = resolvePath (c.filePath, folder);
             const auto key = fileKey (file);

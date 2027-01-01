@@ -332,6 +332,7 @@ void AudioEngine::syncInstrumentPlans (const TempoMap& tempoMap)
     planTempoMap = tempoMap;
     for (const auto& [trackID, slot] : instrumentSlots)
     {
+        slot->setLoop (transportLoop);   // one loaded while playing
         auto it = channels.find (trackID);
         if (it == channels.end())
             continue;
@@ -815,6 +816,83 @@ void AudioEngine::setTempoMap (const TempoMap& tempoMap)
         return;
     currentTempoMap = tempoMap;
     tempoSwap.publish (std::make_unique<TempoMap> (tempoMap));
+    // The repeated range stays at its beats.
+    updateTransportLoop (false);
+}
+
+// Repeating a range --------------------------------------------------------------
+
+std::optional<std::pair<double, double>> AudioEngine::repeatSeconds() const
+{
+    if (! repeatBeats.has_value())
+        return std::nullopt;
+    const double start = currentTempoMap.secondsAtBeat (repeatBeats->first);
+    const double end = currentTempoMap.secondsAtBeat (repeatBeats->second);
+    if (end - start < TransportLoop::minimumSeconds)
+        return std::nullopt;
+    return std::make_pair (start, end);
+}
+
+TransportLoop AudioEngine::loopOver (const std::optional<std::pair<double, double>>& range, juce::int64 offset) const
+{
+    TransportLoop loop;
+    loop.offset = offset;
+    if (range.has_value())
+    {
+        const double sr = rate.load();
+        loop.start = (juce::int64) std::llround (range->first * sr);
+        loop.end = (juce::int64) std::llround (range->second * sr);
+    }
+    return loop;
+}
+
+void AudioEngine::setRepeatRange (const std::optional<std::pair<double, double>>& beats, bool entering)
+{
+    repeatBeats = beats;
+    updateTransportLoop (entering);
+}
+
+/** Brings a changed range into the running playback. What the tracks have read
+    ahead and the plug-ins are already playing is not touched: when the change
+    concerns it, playback starts anew instead, from where it is (or the range's
+    start, see start()). */
+void AudioEngine::updateTransportLoop (bool entering)
+{
+    const double sr = rate.load();
+    if (! playing || ! isRepeatablePass || sr <= 0.0)
+        return;
+    const auto clock = (juce::int64) std::llround (heardClock() * sr);
+    const auto position = transportLoop.position (clock);
+    const auto next = loopOver (repeatSeconds(), clock - position);
+    if (next.start == transportLoop.start && next.end == transportLoop.end)
+        return;
+
+    // The audio thread is ahead of what is heard, the tracks and the plug-ins of it.
+    const auto ahead = position + std::max<juce::int64> (0, renderedFrame.load() - clock) + preRollFrames()
+                     + (juce::int64) (0.1 * sr) + 3 * TrackRenderer::blockFrames;
+    const auto behind = position - (juce::int64) (0.05 * sr);
+    const bool isSettled = next.offset == transportLoop.offset || behind >= transportLoop.start;
+    if (ahead >= transportLoop.end || ahead >= next.end || ! isSettled || (entering && position < next.start))
+    {
+        if (onRestartPlayback)
+            onRestartPlayback ((double) position / sr);
+        return;
+    }
+    if (! next.isRepeating() && songEnd.has_value() && (double) position / sr >= *songEnd)
+        reachedSongEnd = true;
+    applyTransportLoop (next);
+}
+
+void AudioEngine::applyTransportLoop (const TransportLoop& loop)
+{
+    transportLoop = loop;
+    lastTimerTime = currentTime();
+    for (const auto& id : channelOrder)
+        if (auto& r = channels[id]->renderer)
+            r->setLoop (loop);
+    for (const auto& [trackID, slot] : instrumentSlots)
+        slot->setLoop (loop);
+    loopSwap.publish (std::make_unique<TransportLoop> (loop));
 }
 
 void AudioEngine::setMetronome (bool enabled, double timingOffsetMs, double volume)
@@ -889,12 +967,25 @@ void AudioEngine::start (const ProjectDocument& doc, const StartOptions& options
     if (punchIn.has_value() && ! punchOut.has_value())
         punchOut = std::numeric_limits<double>::infinity();
 
+    // While a range is repeated, plain playback stays in it.
+    isRepeatablePass = armed.empty() && ! midiRecording && exportRun == nullptr;
+    const auto repeated = isRepeatablePass ? repeatSeconds() : std::nullopt;
+    if (repeated.has_value() && (from < repeated->first || from >= repeated->second - 0.001))
+    {
+        from = repeated->first;
+        setStoredTime (from);
+        if (onReturnToRepeatStart)
+            onReturnToRepeatStart (from);
+    }
+
     songEnd = options.songEndTime;
+    reachedSongEnd = false;
     startTime = from;
     const auto startFrame = (juce::int64) std::llround (from * sr);
 
     // Read the first blocks of every track before the transport moves.
     updateLatencies();
+    applyTransportLoop (loopOver (repeated, 0));
     for (const auto& id : channelOrder)
         if (auto& r = channels[id]->renderer)
             r->prepare (startFrame);
@@ -1024,6 +1115,8 @@ void AudioEngine::stop (bool atSongEnd)
     midiRecordPass = false;
     setStoredTime (atSongEnd && songEnd.has_value() ? *songEnd : now);
     playing = recording = punchRecording = recordPass = rollbackPass = false;
+    isRepeatablePass = false;
+    applyTransportLoop ({});
     punchIn.reset();
     punchOut.reset();
     takePunch.reset();
@@ -1069,10 +1162,13 @@ double AudioEngine::currentTime() const
     if (! playing)
         return storedTime;
     const double sr = rate.load();
-    if (sr <= 0.0)
-        return startTime;
+    return sr > 0.0 ? transportLoop.position (heardClock(), sr) : startTime;
+}
+
+double AudioEngine::heardClock() const
+{
     const auto heard = renderedFrame.load() - outputLatency.load() - masterLatencyFrames.load();
-    return std::max (startTime, (double) heard / sr);
+    return std::max (startTime, (double) heard / rate.load());
 }
 
 void AudioEngine::setCurrentTime (double seconds)
@@ -1622,7 +1718,14 @@ void AudioEngine::timerCallback()
         }
         updatePunchState();
         drainLivePeaks();
-        if (songEnd.has_value() && startTime < *songEnd && currentTime() >= *songEnd)
+        const double now = currentTime();
+        if (transportLoop.isRepeating())
+        {
+            // The song end flag stops nothing while a range is repeated.
+            if (std::exchange (lastTimerTime, now) > now && onReturnToRepeatStart)
+                onReturnToRepeatStart ((double) transportLoop.start / sr);
+        }
+        else if (songEnd.has_value() && ! reachedSongEnd && startTime < *songEnd && now >= *songEnd)
         {
             stop (true);
             if (onReachSongEnd)
@@ -1707,6 +1810,9 @@ void AudioEngine::audioDeviceIOCallbackWithContext (const float* const* inputs, 
         }
         handledGeneration.store (generation, std::memory_order_release);
     }
+    // After the command: a start finds the range it was given.
+    if (const auto* loop = loopSwap.acquire())
+        audioLoop = *loop;
 
     // Where the transport is now, for placing the keyboard's messages.
     if (audioPlaying)
@@ -1756,8 +1862,7 @@ void AudioEngine::audioDeviceIOCallbackWithContext (const float* const* inputs, 
             for (auto& slot : graph->master)
                 slot->process (left, right, frames, sr);
         }
-        const double time = audioPlaying && sr > 0.0 ? (double) transportFrame / sr : idleTime.load (std::memory_order_relaxed);
-        applyAutomation (masterAutomation, left, right, frames, time);
+        applyAutomation (masterAutomation, left, right, frames, transportFrame);
         updatePeak (masterPeakLeft, absolutePeak (left, frames));
         updatePeak (masterPeakRight, absolutePeak (right, frames));
         if (isMetered)
@@ -1810,19 +1915,19 @@ void AudioEngine::setMeteredChannel (const std::optional<ChannelMeterTarget>& ta
     metered.store (object, std::memory_order_relaxed);
 }
 
-void AudioEngine::setPlayHead (juce::int64 frame) noexcept
+void AudioEngine::setPlayHead (juce::int64 clock) noexcept
 {
     // Stopped, the plug-ins see the playhead standing (the Mac: not moving).
     auto& head = host.playHead();
     const double sr = rate.load (std::memory_order_relaxed);
     head.sampleRate = sr;
     head.playing = audioPlaying;
-    head.frame = audioPlaying ? frame : (juce::int64) std::llround (idleTime.load (std::memory_order_relaxed) * sr);
+    head.frame = audioPlaying ? audioLoop.position (clock) : (juce::int64) std::llround (idleTime.load (std::memory_order_relaxed) * sr);
     if (audioTempoMap != nullptr)
         head.position = audioTempoMap->playPosition (sr > 0.0 ? (double) head.frame / sr : 0.0);
 }
 
-void AudioEngine::applyAutomation (Automation& automation, float* l, float* r, int frames, double time) noexcept
+void AudioEngine::applyAutomation (Automation& automation, float* l, float* r, int frames, juce::int64 clock) noexcept
 {
     auto* curve = automation.curve.acquire();
     const double sr = rate.load (std::memory_order_relaxed);
@@ -1837,11 +1942,11 @@ void AudioEngine::applyAutomation (Automation& automation, float* l, float* r, i
         }
         return;
     }
-    const bool moving = audioPlaying;
+    const double heldTime = idleTime.load (std::memory_order_relaxed);
     for (int i = 0; i < frames; i += automationStepFrames)
     {
         const int n = std::min (automationStepFrames, frames - i);
-        const double at = moving ? time + (double) i / sr : time;
+        const double at = audioPlaying ? (double) audioLoop.position (clock + i) / sr : heldTime;
         const auto target = (float) VolumeAutomationScale::gain (
             VolumeAutomationScale::levelAt (at, curve->points.data(), curve->points.size()));
         applyRamp (l + i, n, automation.gain, target);
@@ -1856,7 +1961,6 @@ void AudioEngine::renderChunk (const float* const* inputs, int numInputs, int in
     if (graph == nullptr)
         return;
     const double sr = rate.load (std::memory_order_relaxed);
-    const double time = audioPlaying && sr > 0.0 ? (double) transportFrame / sr : idleTime.load (std::memory_order_relaxed);
     auto* tl = trackBuffer.getWritePointer (0);
     auto* tr = trackBuffer.getWritePointer (1);
     auto& fxBuffers = graph->fxBuffers;
@@ -1980,8 +2084,7 @@ void AudioEngine::renderChunk (const float* const* inputs, int numInputs, int in
             for (auto& slot : entry.chain)
                 slot->process (tl, tr, frames, sr);
         }
-        const double trackTime = sr > 0.0 && audioPlaying ? time + c.automationLead.load (std::memory_order_relaxed) / sr : time;
-        applyAutomation (c.automation, tl, tr, frames, trackTime);
+        applyAutomation (c.automation, tl, tr, frames, transportFrame + c.automationLead.load (std::memory_order_relaxed));
         const auto [targetLeft, targetRight] = balance (1.0f, c.pan.load (std::memory_order_relaxed));
         applyRamp (tl, frames, c.gainLeft, targetLeft);
         applyRamp (tr, frames, c.gainRight, targetRight);
@@ -2076,28 +2179,41 @@ void AudioEngine::addClicks (float* left, float* right, int frames) noexcept
     const double sr = rate.load (std::memory_order_relaxed);
     if (sr <= 0.0 || clickNormal.getNumSamples() == 0 || audioTempoMap == nullptr)
         return;
-    const double offset = metronomeOffsetMs.load() / 1000.0;
+    const auto shift = (juce::int64) std::llround (metronomeOffsetMs.load() * 0.001 * sr);
     const auto& map = *audioTempoMap;
     const float gain = (float) metronomeVolume.load();
-    const auto first = transportFrame;
-    const auto end = transportFrame + frames;
 
-    // From a beat early: rounding must not lose the first one.
-    const auto searchFrom = map.tick ((double) first / sr - offset) - MIDITiming::ticksPerBeat;
-    for (auto beat = map.beatAtOrAfter (std::max<juce::int64> (0, searchFrom));; beat = map.beatAfter (beat))
+    // One stretch, or more when a repeated range turns back in this cycle.
+    for (int done = 0; done < frames;)
     {
-        const auto clickFrame = (juce::int64) std::llround ((map.seconds (beat.tick) + offset) * sr);
-        if (clickFrame >= end)
-            break;
-        if (clickFrame < first || clickFrame < audioStartFrame)
-            continue;   // none in the pre-roll
-        const auto& buffer = beat.isBarStart() ? clickAccent : clickNormal;
-        for (auto& v : clickVoices)
-            if (v.data == nullptr)
-            {
-                v = { buffer.getReadPointer (0), buffer.getNumSamples(), -(int) (clickFrame - first), gain };
+        const auto clock = transportFrame - shift + done;
+        const auto position = audioLoop.position (clock);
+        const auto count = (int) std::min<juce::int64> (frames - done, audioLoop.framesLeft (position));
+        // None in the pre-roll. Half a millisecond beside the repeated range's
+        // ends still counts as on them: its beats come from rounded positions.
+        const bool hasReturned = audioLoop.hasReturned (clock);
+        const auto begin = hasReturned ? audioLoop.start : audioStartFrame - shift - audioLoop.offset;
+        const auto tolerance = hasReturned ? (juce::int64) (0.0005 * sr) : 1;
+        // From a beat early: rounding must not lose the first one.
+        const auto searchFrom = map.tick ((double) position / sr) - MIDITiming::ticksPerBeat;
+        for (auto beat = map.beatAtOrAfter (std::max<juce::int64> (0, searchFrom));; beat = map.beatAfter (beat))
+        {
+            auto beatFrame = (juce::int64) std::llround (map.seconds (beat.tick) * sr);
+            if (beatFrame >= position + count || (audioLoop.isRepeating() && beatFrame >= audioLoop.end - (juce::int64) (0.0005 * sr)))
                 break;
-            }
+            if (beatFrame < begin && beatFrame >= begin - tolerance)
+                beatFrame = begin;
+            if (beatFrame < position || beatFrame < begin)
+                continue;
+            const auto& buffer = beat.isBarStart() ? clickAccent : clickNormal;
+            for (auto& v : clickVoices)
+                if (v.data == nullptr)
+                {
+                    v = { buffer.getReadPointer (0), buffer.getNumSamples(), -(int) (done + beatFrame - position), gain };
+                    break;
+                }
+        }
+        done += count;
     }
 
     for (auto& v : clickVoices)

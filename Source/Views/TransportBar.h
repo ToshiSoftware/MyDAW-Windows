@@ -53,7 +53,7 @@ private:
     ProjectState& projectState;
     AudioDeviceService& audio;
 
-    Theme::FlatButton settingsButton, undoButton, redoButton, rewindButton, playButton, recordButton,
+    Theme::FlatButton settingsButton, undoButton, redoButton, rewindButton, repeatButton, playButton, recordButton,
         punchButton, rollbackButton, midiModeButton, metronomeButton, tunerButton, saveButton, openButton, snapButton, autoScrollButton,
         beatsUnitButton, beatUnitButton, zoomOutButton, zoomInButton, timeButton, aiLampButton, chatButton;
     juce::TextEditor bpmEditor;

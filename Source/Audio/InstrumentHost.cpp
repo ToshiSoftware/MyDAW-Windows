@@ -219,7 +219,27 @@ void InstrumentSlot::updateBusMap()
 
 void InstrumentSlot::setPlan (MIDIPlaybackPlan plan)
 {
+    currentPlan = plan;
     planSwap.publish (std::make_unique<MIDIPlaybackPlan> (std::move (plan)));
+    if (currentLoop.isRepeating())
+        publishTurns();
+}
+
+void InstrumentSlot::setLoop (const TransportLoop& loop)
+{
+    if (loop == currentLoop)
+        return;
+    currentLoop = loop;
+    publishTurns();
+}
+
+void InstrumentSlot::publishTurns()
+{
+    auto turns = std::make_unique<Turns>();
+    turns->loop = currentLoop;
+    if (currentLoop.isRepeating())
+        turns->messages = currentPlan.returnMessages (currentLoop.start, currentLoop.end);
+    turnsSwap.publish (std::move (turns));
 }
 
 void InstrumentSlot::queueChase (const std::vector<juce::uint32>& messages)
@@ -288,6 +308,7 @@ void InstrumentSlot::startPlayback (juce::int64 from) noexcept
     stopRequested = false;
     renderFrom = std::max<juce::int64> (0, from);
     needsSeek = true;
+    isNewStart = true;
 }
 
 void InstrumentSlot::stopPlayback() noexcept
@@ -327,13 +348,13 @@ void InstrumentSlot::addSilence() noexcept
     }
 }
 
-void InstrumentSlot::releaseActiveNotes() noexcept
+void InstrumentSlot::releaseActiveNotes (int offset) noexcept
 {
     for (int key = 0; key < 16 * 128; ++key)
         if (activeNotes[(size_t) key] > 0)
         {
             activeNotes[(size_t) key] = 0;
-            send (0x80u | (juce::uint32) (key >> 7) | (juce::uint32) (key & 0x7F) << 8 | 3u << 24, 0, false);
+            send (0x80u | (juce::uint32) (key >> 7) | (juce::uint32) (key & 0x7F) << 8 | 3u << 24, offset, false);
         }
 }
 
@@ -372,7 +393,59 @@ size_t InstrumentSlot::lowerBound (juce::int64 frame) const noexcept
     return (size_t) (std::lower_bound (renderPlan->frames.begin(), renderPlan->frames.end(), frame) - renderPlan->frames.begin());
 }
 
-void InstrumentSlot::render (juce::int64 firstFrame, int frames, double deviceRate) noexcept
+/** The plan's messages in the clock frames [firstClock, firstClock + frames). */
+void InstrumentSlot::playPlan (juce::int64 firstClock, int frames) noexcept
+{
+    const auto* turns = turnsSwap.acquire();
+    const auto loop = turns != nullptr ? turns->loop : TransportLoop();
+    const auto& planFrames = renderPlan->frames;
+    // One stretch, or more when a repeated range turns back in this cycle.
+    for (int done = 0; done < frames;)
+    {
+        const auto clock = firstClock + done;
+        const auto position = loop.position (clock);
+        const auto count = (int) std::min<juce::int64> (frames - done, loop.framesLeft (position));
+        if (isNewStart)
+        {
+            isNewStart = false;
+            renderOffset = clock - position;
+        }
+        else if (clock - position != renderOffset)
+        {
+            renderOffset = clock - position;
+            if (loop.isRepeating())
+            {
+                releaseActiveNotes (done);
+                for (auto message : turns->messages)
+                    send (message, done, false);
+                // Not position: a cycle without the plug-in may have missed the turn.
+                cursor = lowerBound (loop.start);
+            }
+            else
+                needsSeek = true;
+        }
+        if (needsSeek)
+        {
+            needsSeek = false;
+            cursor = lowerBound (position + std::max<juce::int64> (0, renderFrom - clock));
+        }
+        if (needsReconcile)
+        {
+            needsReconcile = false;
+            reconcileActiveNotes();
+        }
+        for (; cursor < planFrames.size() && planFrames[cursor] < position + count; ++cursor)
+        {
+            const auto frame = planFrames[cursor];
+            if (frame + renderOffset >= renderFrom)
+                // A message a late cycle missed goes out at the start of this one.
+                send (renderPlan->messages[cursor], done + (int) std::max<juce::int64> (0, frame - position), true);
+        }
+        done += count;
+    }
+}
+
+void InstrumentSlot::render (juce::int64 firstClock, int frames, double deviceRate) noexcept
 {
     std::fill (channelPointers.begin(), channelPointers.end(), zeros.get());
     rendering.store (true);
@@ -393,7 +466,7 @@ void InstrumentSlot::render (juce::int64 firstFrame, int frames, double deviceRa
     if (stopRequested)
     {
         stopRequested = false;
-        releaseActiveNotes();
+        releaseActiveNotes (0);
         addSilence();
     }
     {
@@ -405,28 +478,7 @@ void InstrumentSlot::render (juce::int64 firstFrame, int frames, double deviceRa
             send (queueData[(size_t) (scope.startIndex2 + i)], 0, false);
     }
     if (playing && renderPlan != nullptr)
-    {
-        const auto endFrame = firstFrame + frames;
-        if (needsSeek)
-        {
-            needsSeek = false;
-            cursor = lowerBound (std::max (renderFrom, firstFrame));
-        }
-        if (needsReconcile)
-        {
-            needsReconcile = false;
-            reconcileActiveNotes();
-        }
-        const auto& planFrames = renderPlan->frames;
-        while (cursor < planFrames.size() && planFrames[cursor] < endFrame)
-        {
-            const auto frame = planFrames[cursor];
-            if (frame >= renderFrom)
-                // A message a late cycle missed goes out at the start of this one.
-                send (renderPlan->messages[cursor], (int) std::max<juce::int64> (0, frame - firstFrame), true);
-            ++cursor;
-        }
-    }
+        playPlan (firstClock, frames);
 
     const int channels = std::min (outputs.getNumChannels(), std::max (instance->getTotalNumOutputChannels(), instance->getTotalNumInputChannels()));
     float* pointers[maximumChannels];

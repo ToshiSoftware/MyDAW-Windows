@@ -135,21 +135,27 @@ public:
         if (auto end = state.songEndTime())
             drawFlag (g, false, *end);
 
-        // Punch range: blinks while standing by, lit while recording inside.
+        // The range of the punch (red) and the repeat (green), gray with both off;
+        // the punch blinks while standing by and is lit while recording inside.
         const float startX = drawable (map.secondsAtBeat (doc.punchRange.startBeat) * pps - scroll);
         const float endX = drawable (map.secondsAtBeat (doc.punchRange.endBeat) * pps - scroll);
         auto& engine = state.engine();
-        const bool enabled = doc.punchRange.enabled;
+        const bool enabled = doc.punchRange.enabled, isActive = enabled || doc.punchRange.repeats;
+        const auto rangeColour = enabled ? red : (isActive ? green : juce::Colours::grey);
         const bool lit = ! (enabled && engine.isRecordPass() && ! engine.isPunchRecording()) || blinkLit();
-        g.setColour (enabled ? red.withAlpha (lit ? 0.38f : 0.12f) : juce::Colours::grey.withAlpha (0.08f));
+        g.setColour (rangeColour.withAlpha (isActive ? (lit ? 0.38f : 0.12f) : 0.08f));
         g.fillRect (startX, 0.0f, std::max (1.0f, endX - startX), 10.0f);
-        g.setColour (white (enabled ? 0.95 : 0.5));
-        g.setFont (font (8.0f, true));
-        g.drawText (tr ("PUNCH"), juce::Rectangle<float> (startX + 4.0f, 0.0f, 60.0f, 11.0f), juce::Justification::centredLeft, false);
+        if (isActive)
+        {
+            g.setColour (white (0.95));
+            g.setFont (font (8.0f, true));
+            g.drawText (enabled ? tr ("PUNCH") : tr ("REPEAT"), juce::Rectangle<float> (startX + 7.0f, 0.0f, 60.0f, 11.0f),
+                        juce::Justification::centredLeft, false);
+        }
         for (float x : { punchHandleX (true), punchHandleX (false) })
         {
             const auto capsule = juce::Rectangle<float> (10.0f, 14.0f).withCentre ({ x, 6.0f });
-            g.setColour (enabled ? red : juce::Colours::grey);
+            g.setColour (rangeColour);
             g.fillRoundedRectangle (capsule, 5.0f);
             g.setColour (juce::Colours::white);
             g.fillEllipse (juce::Rectangle<float> (4.0f, 4.0f).withCentre (capsule.getCentre()));
@@ -1514,11 +1520,12 @@ private:
     }
 
     /** At a clip's top left: its place in the track's layer order (1 = bottom),
-        then in a box of its own the take it was copied from, unless that would
-        reach past the clip (ClipLayerBadge, ClipTakeBadge). A metronome shows
-        that a copy stretched to the tempo is played. */
+        then in boxes of their own a change of its pitch and the take it was
+        copied from, those that lie inside the clip (ClipLayerBadge,
+        ClipTextBadge). A metronome shows that a copy stretched to the tempo is
+        played. */
     static void paintBadges (juce::Graphics& g, juce::Rectangle<float> clipBox, float offsetY, const std::map<juce::String, int>& numbers,
-                             const juce::String& clipID, std::optional<int> sourceTake = {}, bool isStretched = false)
+                             const juce::String& clipID, const ClipDocument* clip = nullptr)
     {
         constexpr float margin = 4.0f, spacing = 3.0f;
         float x = clipBox.getX() + margin;
@@ -1530,16 +1537,22 @@ private:
                 paintBadge (g, number, x, y);
             x += badgeWidth (number) + spacing;
         }
-        if (sourceTake.has_value())
-        {
-            const auto text = "TAKE " + juce::String (*sourceTake).paddedLeft ('0', 2);
+        if (clip == nullptr)
+            return;
+        juce::StringArray texts;
+        if (const auto pitch = clip->pitch())
+            texts.add (pitch->label());
+        if (clip->sourceTakeNumber)
+            texts.add ("TAKE " + juce::String (*clip->sourceTakeNumber).paddedLeft ('0', 2));
+        bool hasText = false;
+        for (const auto& text : texts)
             if (x + badgeWidth (text) + margin <= clipBox.getRight())
             {
                 paintBadge (g, text, x, y);
                 x += badgeWidth (text) + spacing;
+                hasText = true;
             }
-        }
-        if (isStretched && clipBox.getWidth() >= 70.0f && x + 13.0f <= clipBox.getRight())
+        if (clip->isStretched() && clipBox.getWidth() >= 70.0f && (! hasText || x + 13.0f + margin <= clipBox.getRight()))
         {
             const juce::Rectangle<float> box (x, y, 13.0f, 11.0f);
             g.setColour (juce::Colour::greyLevel (0.12f));
@@ -1871,7 +1884,7 @@ private:
                              white (0.9), font (11.0f, true));
                 centredText (g, file.getFileName(), text.withHeight (14.0f).withCentre (text.getCentre().translated (0.0f, 16.0f)),
                              white (0.7), monoFont (10.0f));
-                paintBadges (g, box, 8.0f, numbers, c.id, c.sourceTakeNumber, c.isStretched());
+                paintBadges (g, box, 8.0f, numbers, c.id, &c);
                 continue;
             }
 
@@ -1918,7 +1931,7 @@ private:
             g.setColour (selected ? juce::Colours::white : trackColour.withAlpha (0.9f));
             g.drawRoundedRectangle (box.reduced (selected ? 1.0f : 0.5f), 3.0f, selected ? 2.0f : 1.0f);
             // Under the handles, so all of them stay visible.
-            paintBadges (g, box, 8.0f, numbers, c.id, c.sourceTakeNumber, c.isStretched());
+            paintBadges (g, box, 8.0f, numbers, c.id, &c);
             paintHandles (g, geo, Takes::isTake (track), ! isMoving);
             if (c.isMuted)
                 g.endTransparencyLayer();
@@ -2580,6 +2593,10 @@ private:
         menu.addItem (item (tr ("Delete Range"), ! isRecording, [s] { s->deleteTimeSelection(); }, "Delete"));
         menu.addItem (item (tr ("Crop to Range"), ! isRecording, [s] { s->cropToTimeSelection(); }));
         menu.addItem (item (tr ("Split at Range Edges"), ! isRecording, [s] { s->splitAtTimeSelection(); }, "Ctrl+T"));
+        menu.addSeparator();
+        const bool canUseRange = ! state.engine().isRecordPass();
+        menu.addItem (item (tr ("Repeat This Range"), canUseRange, [s] { s->useTimeSelection (true); }));
+        menu.addItem (item (tr ("Punch This Range"), canUseRange, [s] { s->useTimeSelection (false); }));
     }
 
     /** The "Bring Hidden Clip to Top" submenu ("[2] Guitar_001.wav  (5:1:0)"),
@@ -2695,6 +2712,11 @@ private:
                                 [s, trackID, clipID] { s->reverseClips (trackID, clipID); }));
             menu.addItem (item (isMulti ? trFormat ("Strip Silence\xe2\x80\xa6 (%lld)", { n }) : tr ("Strip Silence\xe2\x80\xa6"),
                                 state.canStripSilence (trackID, clipID), [s, trackID, clipID] { s->showStripSilence (trackID, clipID); }));
+            const bool changesPitch = std::any_of (targets.begin(), targets.end(),
+                                                   [s] (const auto& t) { return s->clip (t.first, t.second)->pitch().has_value(); });
+            menu.addItem (item (isMulti ? trFormat ("Change Pitch\xe2\x80\xa6 (%lld)", { n }) : tr ("Change Pitch\xe2\x80\xa6"),
+                                state.canShowClipPitch (trackID, clipID), [s, trackID, clipID] { s->showClipPitch (trackID, clipID); })
+                              .setTicked (changesPitch));
             const auto following = std::count_if (targets.begin(), targets.end(),
                                                   [s] (const auto& t) { return s->clip (t.first, t.second)->followsTempo(); });
             menu.addItem (item (isMulti ? trFormat ("Stretch to Follow the Tempo (%lld)", { n }) : tr ("Stretch to Follow the Tempo"),

@@ -96,7 +96,7 @@ void document()
         clip.duration = clip.originalDuration = 2.0;
         clip.tempo = ClipTempo();
         clip.tempo->tempos = { { 0, 120.0 } };
-        clip.tempo->rendered = ClipTempo::Rendered { "Recordings/A.wav", std::move (together), 2.0, { { 0, 100.0 } }, offset };
+        clip.tempo->rendered = ClipTempo::Rendered { "Recordings/A.wav", std::move (together), {}, 2.0, {}, { { 0, 100.0 } }, offset };
         track.clips = { clip };
         auto withClip = doc;
         withClip.tracks = { track };

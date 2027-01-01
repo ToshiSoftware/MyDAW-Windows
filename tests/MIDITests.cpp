@@ -9,6 +9,7 @@
 #include "../Source/Models/Audibility.h"
 #include "../Source/Models/DrumMap.h"
 #include "../Source/Models/NoteEditing.h"
+#include "../Source/Audio/TransportLoop.h"
 #include "../Source/Models/MIDIPlaybackPlan.h"
 #include "../Source/Models/MIDIRecording.h"
 #include "../Source/Models/StandardMIDIFile.h"
@@ -131,6 +132,39 @@ void chase()
         check (statusOf (messages[2]) == 0xE3 && data2Of (messages[2]) == 0x40, "a bend changed later starts centred");
         check (statusOf (messages[3]) == 0xD0, "pressure last");
     }
+}
+
+void repeating()
+{
+    using namespace mydaw;
+    std::cout << "TransportLoop" << std::endl;
+    TransportLoop loop;
+    check (! loop.isRepeating() && loop.position (-500) == -500 && loop.position (juce::int64 (1) << 50) == juce::int64 (1) << 50, "nothing repeated: the clock itself");
+    loop.start = 1000;
+    loop.end = 3000;
+    check (loop.position (-10) == -10 && loop.position (2999) == 2999 && loop.position (3000) == 1000 && loop.position (4999) == 2999
+               && loop.position (5000) == 1000, "it turns back at the end, each time");
+    check (loop.framesLeft (loop.position (4990)) == 10 && ! loop.hasReturned (2999) && loop.hasReturned (3000), "frames left before the next turn");
+    loop.offset = 2000;   // after one return, as counted when the range changes
+    check (loop.position (3000) == 1000 && loop.position (4999) == 2999 && loop.position (5000) == 1000, "the same places with an offset");
+    check (std::abs (loop.position (3.25, 1000.0) - 1.25) < 1.0e-9, "and in seconds");
+
+    // At the turn: the state before the start, and what only the range moved at rest.
+    MIDIPlaybackPlan p;
+    auto add = [&p] (juce::int64 frame, int status, int d1, int d2)
+    {
+        p.frames.push_back (frame);
+        p.messages.push_back (MIDIPlaybackPlan::pack (status, d1, d2));
+    };
+    add (500, 0xB0, 1, 40);
+    add (1500, 0xB0, 1, 90);     // known before: as it was
+    add (1600, 0xB0, 64, 127);   // only in the range: at rest
+    add (1700, 0xB0, 11, 30);
+    add (1800, 0xB2, 7, 20);     // no value to rest at
+    add (3500, 0xB0, 67, 127);   // after the range
+    const auto messages = p.returnMessages (1000, 3000);
+    check (messages == std::vector<juce::uint32> { MIDIPlaybackPlan::pack (0xB0, 11, 127), MIDIPlaybackPlan::pack (0xB0, 64, 0), MIDIPlaybackPlan::pack (0xB0, 1, 40) },
+           "pedal and expression at rest, modulation as before, got " + juce::String ((int) messages.size()));
 }
 
 mydaw::TrackDocument track (const char* id, const char* kind)
@@ -747,6 +781,7 @@ int runMIDITests()
     timing();
     plan();
     chase();
+    repeating();
     routing();
     recording();
     standardMIDIFile();

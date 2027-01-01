@@ -14,6 +14,7 @@
 
 #pragma once
 
+#include "ClipPitchEditing.h"
 #include "FolderGroup.h"
 #include "SilenceStripping.h"
 #include "MIDIRecording.h"
@@ -229,20 +230,49 @@ public:
     static juce::String tempoText (double bpm);
     void setShowsTempoTrack (bool shown);
 
-    // Clips that follow the tempo (ProjectStateFollowTempo.cpp) ---------------------
+    // Clips that follow the tempo or have another pitch (ProjectStateFollowTempo.cpp)
 
-    /** Where stretched copies are kept: Recordings\Stretched. */
+    /** Where converted copies are kept: Recordings\Stretched. */
     juce::File stretchedFolder() const;
     /** Turns following on for the menu's clips, and the ones that go with them in
         a group; off when all of them follow. One undo step. */
     void toggleFollowTempo (const juce::String& trackID, const juce::String& clipID);
     bool doMenuTargetsFollowTempo (const juce::String& trackID, const juce::String& clipID) const;
     void setFollowTempo (bool follows, const std::vector<FolderGroup::ClipRef>& targets);
+    /** Changes the clips' pitch to value; nothing: back to the recording's. Those
+        that go together in a group get the value of the first of them. One undo step. */
+    void setClipPitch (const std::vector<FolderGroup::ClipRef>& targets,
+                       const std::function<std::optional<ClipPitch> (const ClipDocument&)>& value);
+
+    // The Change Pitch window (ProjectStatePitch.cpp) --------------------------------
+    bool canChangeClipPitch() const;
+    /** Also that one of the menu's clips has its file. */
+    bool canShowClipPitch (const juce::String& trackID, const juce::String& clipID) const;
+    /** Opens the window that changes the pitch of the menu's clips. */
+    void showClipPitch (const juce::String& trackID, const juce::String& clipID);
+    /** Set while the window is open. */
+    ClipPitchEditor* clipPitchEditor() const { return pitchEditor.get(); }
+    int clipPitchEditorSerial() const { return pitchEditorSerial; }
+    /** Values that were not applied are dropped. */
+    void closeClipPitch();
+    /** Whether Apply would change a clip. */
+    bool changesClipPitch() const;
+    /** One undo step. The window stays open for another try, also when the
+        conversion was cancelled. */
+    void applyClipPitch();
 
     void setMetronomeEnabled (bool enabled);
     void setMetronomeVolume (double volume);
-    void setPunchEnabled (bool enabled);
+    /** The range shared by the punch and the repeat; turning one on turns the other off. */
     void setPunchRange (double startBeat, double endBeat);
+    void setPunchEnabled (bool enabled);
+    /** Playback repeats the range (a recording or an export does not). */
+    void setRepeatEnabled (bool repeats);
+    /** Turns the selected range into the one repeated, or punched. With the grid
+        on it is widened to the beats around it. */
+    void useTimeSelection (bool repeating);
+    /** Start and end (seconds) moved outwards to the grid, when it is on. */
+    std::pair<double, double> widenedToGrid (double start, double end) const;
     static constexpr double minimumSongLengthBeats = 1.0;
     bool canPlaceSongStart (double time) const;
     bool canPlaceSongEnd (double time) const;
@@ -575,8 +605,8 @@ public:
         keepingFadesOf: clips whose fades, or having none, were chosen in this edit. */
     void endClipEdit (bool syncEngine, const std::vector<std::set<juce::String>>& wantedSeams,
                       const std::set<juce::String>& keepingFadesOf = {});
-    /** Edits taken back so far because their recordings could not be fitted to
-        the tempo, or the user cancelled that. What such an edit made is gone. */
+    /** Edits taken back so far because their recordings could not be
+        converted, or the user cancelled that. What such an edit made is gone. */
     int takenBackEditCount() const { return takenBackEdits; }
     bool canUndo() const;
     bool canRedo() const;
@@ -989,11 +1019,20 @@ private:
     std::set<juce::String> trimmedClips;
     std::optional<SilencePreview> preview;
     int previewSerial = 0;
+    std::shared_ptr<ClipPitchEditor> pitchEditor;
+    int pitchEditorSerial = 0, pitchSearch = 0;
+    bool isApplyingClipPitch = false;   // its own edits do not close the window
+    /** The clips of the window that are still there, in its sets. */
+    std::vector<std::vector<FolderGroup::ClipRef>> clipPitchTargets() const;
+    /** In the background, and only for one clip, or clips that go together. */
+    void findPresentPitch();
     std::vector<EditSnapshot> undoStack, redoStack;
     std::optional<EditSnapshot> activeEdit;
     std::set<juce::String> chordSelection;
 
     EditSnapshot makeSnapshot() const;
+    /** Hands the repeated range to the engine. */
+    void applyRepeatRange (bool entering);
     void restoreSnapshot (const EditSnapshot& snapshot);
     static bool sameContent (const EditSnapshot& a, const EditSnapshot& b);
     void recordClipEdit();                 // pushes the current state as one undo step
@@ -1012,8 +1051,8 @@ private:
         bool changed = false;   // a clip plays another file now
         juce::String error;
     };
-    /** Gives every following clip the copy for the song's tempo where it now is.
-        Its start stays where it is; its end and fades keep their place in the
+    /** Gives every following clip the copy for the song's tempo where it now is,
+        and every clip with a changed pitch one with that pitch. Its start stays where it is; its end and fades keep their place in the
         recording. When it fails, no clip is changed. */
     StretchResult refreshStretchedClips();
     /** ClipStretcher::run, with what the views show made safe to draw meanwhile. */
@@ -1023,7 +1062,7 @@ private:
     int takenBackEdits = 0;
     /** Makes copies that are gone again (a deleted Stretched folder), as they were. */
     void restoreMissingStretchedFiles();
-    /** Deletes stretched copies no project here plays: they are made again when needed. */
+    /** Deletes converted copies no project here plays: they are made again when needed. */
     void deleteUnusedStretchedFiles (const std::vector<juce::File>& others);
     void resetHistory();
     /** After a command changed clips: engine and views follow. */

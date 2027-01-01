@@ -691,6 +691,38 @@ void registerClipCommands (CommandRegistry& registry)
                         return clipGroupJSON (members, state);
                     } });
 
+    registry.add ({ "clip.set_pitch",
+                    "Changes the pitch a clip is heard at, keeping its length, e.g. to correct an off-pitch phrase: split it out first (clip.split, best at breaths or between notes). The value replaces the present one (pitchSemitones in clip.list) and counts from the recording, which is not changed; 0 goes back to it. In a group folder the clips that go with it get the same pitch: send it for one of them only.",
+                    Schema::properties ({ { "clip", clipSchema() }, { "track", Schema::track() }, { "take", takeSchema() },
+                                          { "semitones", Schema::number ("-12 to 12, to a hundredth (one cent): -0.2 is 20 cents lower.") },
+                                          { "keep_formants", Schema::boolean ("Keeps a voice's character when moving it far. Left out: as it is now, off at first.") } }),
+                    { "clip", "semitones" }, Attribute::needsProject | Attribute::mutating | Attribute::longRunning, {},
+                    [] (Context& c) -> juce::var
+                    {
+                        auto& state = c.state;
+                        notRecording (state);
+                        if (! state.canChangeClipPitch())
+                            throw ControlError (ControlError::Reason::busy, "MyDAW is finishing a recording.", {}, "Wait a moment and try again.");
+                        const auto ref = audioClipRef (c.params, state);
+                        const auto semitones = c.params.number ("semitones");
+                        if (! semitones)
+                            throw ControlError::missing ("semitones");
+                        const auto keepsFormants = c.params.boolean ("keep_formants");
+                        const double cents = std::round (*semitones * 100.0);
+                        if (! (std::abs (cents) <= (double) ClipPitch::highestCents))
+                            throw ControlError::invalid ("semitones", "from -12 to 12");
+                        const auto members = membersOf (ref, state);
+                        for (const auto& member : members)
+                            if (! clipFileExists (state, *state.clip (member.trackID, member.clipID)))
+                                throw ControlError (ControlError::Reason::notFound, "The clip's file is missing (\""
+                                                        + Takes::recordingName (state.document(), *state.track (member.trackID)) + "\").");
+                        const auto present = state.clip (ref.first, ref.second)->pitch();
+                        const auto pitch = ClipPitch::make (cents, keepsFormants.value_or (present && present->keepsFormants));
+                        if (std::any_of (members.begin(), members.end(), [&] (const auto& m) { return state.clip (m.trackID, m.clipID)->pitch() != pitch; }))
+                            state.setClipPitch ({ { ref.first, ref.second } }, [&] (const ClipDocument&) { return pitch; });
+                        return clipGroupJSON (members, state);
+                    } });
+
     registry.add ({ "clip.reverse", "Reverses a clip's audio (written as a new file in Recordings; Undo goes back to the original). In a group folder the clips that go with it are reversed too: send it for one of them only.",
                     Schema::properties ({ { "clip", clipSchema() }, { "track", Schema::track() }, { "take", takeSchema() } }),
                     { "clip" }, Attribute::needsProject | Attribute::mutating | Attribute::longRunning, {},

@@ -142,7 +142,7 @@ class ProgressWindow final : public juce::AlertWindow, private juce::Timer
 {
 public:
     explicit ProgressWindow (Work& w)
-        : juce::AlertWindow (tr ("Stretch to Follow the Tempo"), tr ("Fitting recordings to the tempo…"), juce::MessageBoxIconType::NoIcon),
+        : juce::AlertWindow (tr ("Convert Recordings"), tr ("Converting recordings…"), juce::MessageBoxIconType::NoIcon),
           stretching (w)
     {
         addProgressBarComponent (fraction);

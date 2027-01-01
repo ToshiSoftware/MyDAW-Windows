@@ -252,6 +252,14 @@ std::optional<TempoMap> readTempoMap (const juce::var& v)
     return TempoMap (std::move (tempos), std::move (meters));
 }
 
+/** No change of pitch when an edited file makes no sense. */
+std::optional<ClipPitch> readClipPitch (const juce::var& v)
+{
+    const auto cents = v.getProperty ("cents", {}), keeps = v.getProperty ("keepsFormants", {});
+    const bool isNumber = cents.isInt() || cents.isInt64() || cents.isDouble();
+    return ClipPitch::make (isNumber ? (double) cents : 0.0, keeps.isBool() && (bool) keeps);
+}
+
 /** Nothing when it is damaged or an edited file makes no sense. */
 std::optional<ClipTempo> readClipTempo (const juce::var& v)
 {
@@ -263,6 +271,7 @@ std::optional<ClipTempo> readClipTempo (const juce::var& v)
     t.tempos = readTempos (r, v);
     t.origin = r.requireDouble (v, "origin");
     t.follows = r.optionalBool (v, "follows").value_or (true);
+    t.pitch = readClipPitch (v["pitch"]);
     if (const auto rendered = r.optionalObject (v, "rendered"))
     {
         ClipTempo::Rendered c;
@@ -278,12 +287,15 @@ std::optional<ClipTempo> readClipTempo (const juce::var& v)
         }
         else
             c.together = { c.original };
+        c.start = r.optionalDouble (*rendered, "start");
         c.duration = r.requireDouble (*rendered, "duration");
+        c.pitch = readClipPitch ((*rendered)["pitch"]);
         c.tempos = readTempos (r, *rendered);
         c.offset = r.requireDouble (*rendered, "offset");
         const std::set<juce::String> different (c.together.begin(), c.together.end());
         if (c.tempos.empty() || different.count (c.original) == 0 || different.size() != c.together.size()
-            || ! (std::abs (c.offset) < (double) MIDITiming::maximumTicks) || ! (c.duration > 0.0 && c.duration < 1e7))
+            || ! (std::abs (c.offset) < (double) MIDITiming::maximumTicks) || ! (c.duration > 0.0 && c.duration < 1e7)
+            || ! (c.start.value_or (0.0) >= 0.0 && c.start.value_or (0.0) < 1e7))
             return std::nullopt;
         t.rendered = std::move (c);
     }
@@ -567,6 +579,7 @@ std::optional<ProjectDocument> ProjectDocument::fromJSON (const juce::String& te
         d.punchRange.startBeat = ProjectFileLimits::beats (pr.requireDouble (*punch, "startBeat"));
         d.punchRange.endBeat = ProjectFileLimits::beats (pr.requireDouble (*punch, "endBeat"));
         d.punchRange.enabled = pr.requireBool (*punch, "enabled");
+        d.punchRange.repeats = pr.optionalBool (*punch, "repeats").value_or (false) && ! d.punchRange.enabled;
     }
     if (auto song = r.optionalObject (root, "songRange"))
     {
@@ -717,12 +730,21 @@ juce::var meterVar (const MusicalMeter& meter)
     return o;
 }
 
+juce::var clipPitchVar (const ClipPitch& pitch)
+{
+    auto o = json::object();
+    set (o, "cents", json::integer (pitch.cents));
+    set (o, "keepsFormants", pitch.keepsFormants);
+    return o;
+}
+
 juce::var clipTempoVar (const ClipTempo& t)
 {
     auto o = json::object();
     set (o, "tempos", temposVar (t.tempos));
     set (o, "origin", t.origin);
     if (! t.follows) set (o, "follows", false);
+    if (t.pitch) set (o, "pitch", clipPitchVar (*t.pitch));
     if (t.rendered)
     {
         auto c = json::object();
@@ -734,7 +756,9 @@ juce::var clipTempoVar (const ClipTempo& t)
                 paths.add (path);
             set (c, "together", paths);
         }
+        if (t.rendered->start) set (c, "start", *t.rendered->start);
         set (c, "duration", t.rendered->duration);
+        if (t.rendered->pitch) set (c, "pitch", clipPitchVar (*t.rendered->pitch));
         set (c, "tempos", temposVar (t.rendered->tempos));
         set (c, "offset", t.rendered->offset);
         set (o, "rendered", c);
@@ -851,7 +875,7 @@ juce::var trackVar (const TrackDocument& t)
 std::vector<juce::String> ClipDocument::filePaths() const
 {
     std::vector<juce::String> paths { filePath };
-    if (isStretched())
+    if (playsCopy())
     {
         paths.push_back (tempo->rendered->original);
         paths.insert (paths.end(), tempo->rendered->together.begin(), tempo->rendered->together.end());
@@ -862,7 +886,7 @@ std::vector<juce::String> ClipDocument::filePaths() const
 void ClipDocument::changeFilePaths (const std::function<juce::String (const juce::String&)>& change)
 {
     filePath = change (filePath);
-    if (! isStretched())
+    if (! playsCopy())
         return;
     tempo->rendered->original = change (tempo->rendered->original);
     for (auto& path : tempo->rendered->together)
@@ -871,13 +895,17 @@ void ClipDocument::changeFilePaths (const std::function<juce::String (const juce
 
 int ProjectDocument::versionToWrite() const
 {
-    if (! tempoMap.isConstant())
-        return currentVersion;
+    // Only what older versions cannot read makes it a newer file.
+    int version = tempoMap.isConstant() ? 8 : 9;
     for (const auto& track : tracks)
         for (const auto& clip : track.clips)
-            if (clip.isStretched() || ! clip.followsTempo())
+        {
+            if (clip.pitch() || (clip.playsCopy() && clip.tempo->rendered->start))
                 return currentVersion;
-    return 8;
+            if (clip.playsCopy() || ! clip.followsTempo())
+                version = 9;
+        }
+    return version;
 }
 
 juce::var ProjectDocument::toVar() const
@@ -972,6 +1000,7 @@ juce::var ProjectDocument::toVar() const
         set (p, "startBeat", punchRange.startBeat);
         set (p, "endBeat", punchRange.endBeat);
         set (p, "enabled", punchRange.enabled);
+        set (p, "repeats", punchRange.repeats);
         set (o, "punchRange", p);
     }
     {

@@ -61,6 +61,7 @@ void ProjectState::showStripSilence (const juce::String& trackID, const juce::St
     if (isEditLocked())
         return;
     cancelStripSilence();
+    closeClipPitch();
     selectForMenu (trackID, clipID);
     const auto folder = projectOpen ? projectFolder() : juce::File();
     std::vector<FolderGroup::ClipRef> refs;

@@ -119,4 +119,31 @@ std::vector<juce::uint32> MIDIPlaybackPlan::chase (juce::int64 frame) const
     return result;
 }
 
+std::vector<juce::uint32> MIDIPlaybackPlan::returnMessages (juce::int64 start, juce::int64 end) const
+{
+    // Controllers with a value they rest at (modulation, expression and the pedals).
+    static constexpr std::pair<int, int> restingValues[] = { { 1, 0 }, { 11, 127 }, { 64, 0 }, { 66, 0 }, { 67, 0 } };
+    std::set<juce::uint32> moved, known;
+    for (size_t i = 0; i < messages.size() && frames[i] < end; ++i)
+    {
+        const auto message = messages[i];
+        const auto kind = message & 0xF0;
+        if (kind == 0xB0 || kind == 0xD0)
+            (frames[i] < start ? known : moved).insert (kind == 0xB0 ? message & 0x7FFF : message & 0xFF);
+    }
+    auto needsRest = [&] (juce::uint32 key) { return moved.count (key) != 0 && known.count (key) == 0; };
+    std::vector<juce::uint32> result;
+    for (int channel = 0; channel < 16; ++channel)
+    {
+        for (const auto& [controller, value] : restingValues)
+            if (const auto message = pack (0xB0 | channel, controller, value); needsRest (message & 0x7FFF))
+                result.push_back (message);
+        if (needsRest ((juce::uint32) (0xD0 | channel)))
+            result.push_back (pack (0xD0 | channel, 0, 0));
+    }
+    const auto state = chase (start);
+    result.insert (result.end(), state.begin(), state.end());
+    return result;
+}
+
 } // namespace mydaw

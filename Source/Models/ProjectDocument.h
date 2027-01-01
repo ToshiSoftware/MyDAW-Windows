@@ -138,10 +138,14 @@ struct ClipDocument
 
     /** Every clip does, unless the user took it out. */
     bool followsTempo() const { return ! tempo || tempo->follows; }
-    bool isStretched() const { return tempo && tempo->rendered; }
-    /** The recording, also when a stretched copy of it is played. */
-    const juce::String& recordingPath() const { return isStretched() ? tempo->rendered->original : filePath; }
-    /** Every file the clip needs: the one it plays and, for a stretched copy, what it is made from. */
+    /** Plays a converted copy of its recording (another tempo or pitch). */
+    bool playsCopy() const { return tempo && tempo->rendered; }
+    /** Heard at another tempo than it was recorded at. */
+    bool isStretched() const { return tempo && tempo->isStretched(); }
+    std::optional<ClipPitch> pitch() const { return tempo ? tempo->pitch : std::nullopt; }
+    /** The recording, also when a converted copy of it is played. */
+    const juce::String& recordingPath() const { return playsCopy() ? tempo->rendered->original : filePath; }
+    /** Every file the clip needs: the one it plays and, for a converted copy, what it is made from. */
     std::vector<juce::String> filePaths() const;
     /** Writes every one of them another way (another base folder). */
     void changeFilePaths (const std::function<juce::String (const juce::String&)>& change);
@@ -267,11 +271,14 @@ struct PluginStateDocument
     juce::String format = "binary-plist";
 };
 
+/** The range shared by the punch and the repeat. */
 struct PunchRangeDocument
 {
     double startBeat = 4.0;
     double endBeat = 8.0;
     bool enabled = false;
+    /** Playback repeats the range. Never on together with enabled (the punch). */
+    bool repeats = false;
 };
 
 struct SongRangeDocument
@@ -283,7 +290,7 @@ struct SongRangeDocument
 struct ProjectDocument
 {
     /** The newest format this version writes and reads. */
-    static constexpr int currentVersion = 9;
+    static constexpr int currentVersion = 10;
 
     int version = 8;                 // as read; written by versionToWrite()
     /** Only what older versions cannot read makes it a newer file: tempo or

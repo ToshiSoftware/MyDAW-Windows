@@ -1,10 +1,10 @@
 // MyDAW for Windows — Copyright (C) 2026 ToshiSoftware
 // SPDX-License-Identifier: AGPL-3.0-only
 //
-// The tempo an audio clip was recorded at, and whether it follows the song's
-// (ClipTempo.swift), as clips do unless they are taken out: where the two
-// differ it plays a stretched copy of its recording, at the same pitch. The
-// recording itself is never changed.
+// The tempo an audio clip was recorded at, whether it follows the song's, as
+// clips do unless they are taken out, and a change of its pitch
+// (ClipTempo.swift). Where the tempos differ or the pitch is changed it plays
+// a converted copy of its recording. The recording itself is never changed.
 
 #pragma once
 
@@ -14,21 +14,45 @@ namespace mydaw
 {
 class ClipWarp;
 
+/** A change of an audio clip's pitch, its length staying the same. */
+struct ClipPitch
+{
+    static constexpr int lowestCents = -1200, highestCents = 1200;
+
+    /** Never 0 in a clip: that is no ClipPitch. */
+    int cents = 0;
+    /** Whether a voice keeps its character. */
+    bool keepsFormants = false;
+
+    /** Within the range; nothing for no change. */
+    static std::optional<ClipPitch> make (double cents, bool keepsFormants);
+
+    bool operator== (const ClipPitch&) const = default;
+
+    /** In semitones, as on the clip: "+3", "−0.2", "+3 F" with the formants kept. */
+    juce::String label() const;
+};
+
 struct ClipTempo
 {
-    /** A stretched copy, in Recordings\Stretched. It can be made again from
+    /** A converted copy, in Recordings\Stretched. It can be made again from
         what is here, so it may be deleted at any time. Paths are written as
         the clip's own (relative to the project folder). */
     struct Rendered
     {
         /** The clip's recording. */
         juce::String original;
-        /** The recordings stretched together, `original` among them: the
+        /** The recordings converted together, `original` among them: the
             microphones of one group keep their phases to each other. */
         std::vector<juce::String> together;
-        /** Length of the recording in seconds. */
+        /** Where the converted part begins in the recording, in seconds;
+            nothing when all of it was converted, as without a change of pitch. */
+        std::optional<double> start;
+        /** Length of what was converted, in seconds. */
         double duration = 0.0;
-        /** The song's tempos the copy was made for. */
+        std::optional<ClipPitch> pitch;
+        /** The song's tempos the copy was made for; the recording's own when
+            only the pitch is changed. */
         std::vector<TempoPoint> tempos;
         /** Ticks from a place in the recording's own tempos to where it is
             heard in the song. */
@@ -42,10 +66,14 @@ struct ClipTempo
     /** The time, at those tempos, where the recording's file begins. */
     double origin = 0.0;
     bool follows = true;
-    /** Set while the clip plays a stretched copy. */
+    std::optional<ClipPitch> pitch;
+    /** Set while the clip plays a converted copy. */
     std::optional<Rendered> rendered;
 
     bool operator== (const ClipTempo&) const = default;
+
+    /** Whether the clip is heard at another tempo than it was recorded at. */
+    bool isStretched() const { return rendered && (rendered->tempos != tempos || rendered->offset != 0.0); }
 
     /** How the recording is heard in the copy, if it plays one. */
     std::optional<ClipWarp> warp() const;
@@ -54,11 +82,12 @@ struct ClipTempo
     double contentTick (double fileTime) const;
 };
 
-/** The curve between times in a recording and times in its stretched copy. */
+/** The curve between times in a recording, or in the part of it from partStart
+    on, and times in its converted copy. */
 class ClipWarp
 {
 public:
-    ClipWarp (const ClipTempo& tempo, const std::vector<TempoPoint>& tempos, double offset);
+    ClipWarp (const ClipTempo& tempo, const std::vector<TempoPoint>& tempos, double offset, double partStart = 0.0);
 
     double heardTimeAtTick (double tick) const { return song.seconds (tick + offset) - start; }
     double heardTime (double recordingTime) const { return heardTimeAtTick (recorded.ticks (origin + recordingTime)); }
@@ -69,7 +98,8 @@ public:
 
     /** A name for the copy: the same for the same recordings and curve,
         wherever in the song it is heard (and the same on the Mac). */
-    juce::String fileName (const juce::String& original, const std::vector<juce::String>& together, double duration) const;
+    juce::String fileName (const juce::String& original, const std::vector<juce::String>& together, double duration,
+                           std::optional<double> partStart = {}, const std::optional<ClipPitch>& pitch = {}) const;
 
 private:
     TempoMap recorded;

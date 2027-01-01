@@ -304,7 +304,9 @@ TrackRenderer::TrackRenderer (double sampleRate)
       leftData ((size_t) slotCount * blockFrames, true),
       rightData ((size_t) slotCount * blockFrames, true),
       scratchLeft ((size_t) blockFrames, true),
-      scratchRight ((size_t) blockFrames, true)
+      scratchRight ((size_t) blockFrames, true),
+      seamLeft ((size_t) blockFrames, true),
+      seamRight ((size_t) blockFrames, true)
 {
     for (auto& s : sequences)
         s.store (0);
@@ -322,6 +324,18 @@ void TrackRenderer::setPlan (TrackPlaybackPlan newPlan)
     {
         const juce::ScopedLock sl (lock);
         plan = std::move (shared);
+        ++planGeneration;
+    }
+    TrackStreamer::instance().wake();
+}
+
+void TrackRenderer::setLoop (const TransportLoop& newLoop)
+{
+    {
+        const juce::ScopedLock sl (lock);
+        if (loop == newLoop)
+            return;
+        loop = newLoop;
         ++planGeneration;
     }
     TrackStreamer::instance().wake();
@@ -470,9 +484,11 @@ bool TrackRenderer::service()
     int generation;
     bool active;
     juce::int64 request, from;
+    TransportLoop currentLoop;
     {
         const juce::ScopedLock sl (lock);
         currentPlan = plan;
+        currentLoop = loop;
         generation = planGeneration;
         active = isActive;
         request = resetRequest;
@@ -513,7 +529,7 @@ bool TrackRenderer::service()
         // thread could meet it half written and play silence.
         if (present && isRunning && block < firstBlock + 2)
             continue;
-        writeBlock (block, s, *currentPlan);
+        writeBlock (block, s, *currentPlan, currentLoop);
         slotPlanGenerations[(size_t) s] = generation;
         if (++written >= 4)
             break;
@@ -527,7 +543,7 @@ bool TrackRenderer::service()
     return written > 0;
 }
 
-void TrackRenderer::writeBlock (juce::int64 block, int slotIndex, const TrackPlaybackPlan& p)
+void TrackRenderer::writeBlock (juce::int64 block, int slotIndex, const TrackPlaybackPlan& p, const TransportLoop& turns)
 {
     ++blockCounter;
     const auto s = (size_t) slotIndex;
@@ -535,18 +551,55 @@ void TrackRenderer::writeBlock (juce::int64 block, int slotIndex, const TrackPla
     sequences[s].store (sequence + 1, std::memory_order_release);
     std::atomic_thread_fence (std::memory_order_seq_cst);
 
-    p.mix (block << blockShift, blockFrames, rate, leftData + s * blockFrames, rightData + s * blockFrames,
-           scratchLeft, scratchRight, [this] (const juce::File& file)
+    // One stretch, or more when a repeated range turns back in this block.
+    for (int done = 0; done < blockFrames;)
+    {
+        const auto position = turns.position ((block << blockShift) + done);
+        const auto count = (int) std::min<juce::int64> (blockFrames - done, turns.framesLeft (position));
+        auto* l = leftData + s * blockFrames + done;
+        auto* r = rightData + s * blockFrames + done;
+        mix (p, position, count, l, r);
+        if (turns.isRepeating())
+            fadeToStart (turns, p, position, count, l, r);
+        done += count;
+    }
+
+    std::atomic_thread_fence (std::memory_order_seq_cst);
+    blockIDs[s].store (block, std::memory_order_release);
+    sequences[s].store (sequence + 2, std::memory_order_release);
+}
+
+void TrackRenderer::mix (const TrackPlaybackPlan& p, juce::int64 position, int count, float* left, float* right)
+{
+    p.mix (position, count, rate, left, right, scratchLeft, scratchRight, [this] (const juce::File& file)
            {
                auto* r = reader (file);
                if (r != nullptr)
                    r->lastUsed = blockCounter;
                return r;
            });
+}
 
-    std::atomic_thread_fence (std::memory_order_seq_cst);
-    blockIDs[s].store (block, std::memory_order_release);
-    sequences[s].store (sequence + 2, std::memory_order_release);
+/** Before a repeated range turns back, crosses over to what comes before its
+    start, so the turn does not click and the start itself, often a drum on the
+    beat, plays untouched. */
+void TrackRenderer::fadeToStart (const TransportLoop& turns, const TrackPlaybackPlan& p, juce::int64 position, int count, float* left,
+                                 float* right)
+{
+    const auto seam = std::min<juce::int64> (std::llround (rate * 0.005), turns.length() / 2);
+    const auto first = std::max (position, turns.end - seam);
+    const auto frames = (int) std::max<juce::int64> (0, position + count - first);
+    if (frames == 0)
+        return;
+    mix (p, first - turns.length(), frames, seamLeft, seamRight);
+    left += first - position;
+    right += first - position;
+    for (int i = 0; i < frames; ++i)
+    {
+        const auto gain = (float) (first + i + 1 - (turns.end - seam)) / (float) (seam + 1);
+        left[i] += (seamLeft[i] - left[i]) * gain;
+        right[i] += (seamRight[i] - right[i]) * gain;
+    }
 }
 
 ClipReader* TrackRenderer::reader (const juce::File& file)

@@ -211,7 +211,7 @@ juce::var CommandRegistry::run (const juce::String& method, const juce::var& par
     auto& engine = state.engine();
 
     if (ClipStretcher::isRunning())   // the edit that waits for it must not see the project change
-        throw ControlError (ControlError::Reason::busy, "MyDAW is fitting recordings to the tempo.", {}, "Wait a moment and try again.");
+        throw ControlError (ControlError::Reason::busy, "MyDAW is converting recordings (tempo or pitch).", {}, "Wait a moment and try again.");
     if ((command->attributes & Attribute::needsProject) != 0 && ! state.isProjectOpen())
         throw ControlError (ControlError::Reason::noProject, "No project is open.", {},
                             "Open one with project.open or create one with project.new.");
@@ -242,14 +242,14 @@ juce::var CommandRegistry::run (const juce::String& method, const juce::var& par
             throw ControlError (ControlError::Reason::needsConfirmation, *loss, {},
                                 "Ask the user, then call again with \"confirm\": true.");
     }
-    // An edit whose recordings could not be fitted to the tempo is taken back
+    // An edit whose recordings could not be converted is taken back
     // when it ends, unseen by the command: it must not report what is gone.
     const int takenBack = state.takenBackEditCount();
     const auto failIfTakenBack = [&]
     {
         if (state.takenBackEditCount() != takenBack)
             throw ControlError (ControlError::Reason::internalError,
-                                "The recordings could not be fitted to the tempo, or the user cancelled it, so the change was taken back.", {},
+                                "The recordings could not be converted to the tempo or pitch, or the user cancelled it, so the change was taken back.", {},
                                 "Ask the user before trying again.");
     };
     try

@@ -12,11 +12,14 @@
 // plays a torn block (it plays silence and counts an underrun instead).
 //
 // On the Mac the renderer finds its position from host times; here the audio
-// callback passes the timeline frame it renders, which is simpler and exact.
+// callback passes the frame it renders, which is simpler and exact. Frames count
+// the transport clock: the song position until a repeated range turns back (only
+// the mixing of the blocks knows about that, see TransportLoop).
 
 #pragma once
 
 #include "../Models/ClipLayering.h"
+#include "TransportLoop.h"
 
 #include <juce_audio_formats/juce_audio_formats.h>
 
@@ -102,6 +105,10 @@ public:
     /** Takes a new plan; while playing, the blocks ahead are read again. */
     void setPlan (TrackPlaybackPlan plan);
 
+    /** While playing, the caller sees to it that nothing about to be heard
+        changes; the blocks ahead are read again. */
+    void setLoop (const TransportLoop& loop);
+
     /** Stops output and starts reading from frame for the next start. */
     void prepare (juce::int64 frame);
 
@@ -119,7 +126,7 @@ public:
 
     // Audio thread ------------------------------------------------------------
 
-    /** Writes frames [firstFrame, firstFrame + count) of the timeline into left / right.
+    /** Writes frames [firstFrame, firstFrame + count) of the clock into left / right.
         With wait (never on a device's audio thread), waits for blocks not read yet. */
     void render (juce::int64 firstFrame, float* left, float* right, int count, BlockWait* wait = nullptr) noexcept;
 
@@ -147,6 +154,7 @@ private:
     mutable juce::CriticalSection lock;
     std::shared_ptr<const TrackPlaybackPlan> plan;
     int planGeneration = 0;
+    TransportLoop loop;
     bool isActive = false;
     juce::int64 resetRequest = 0;
     juce::int64 resetFrom = 0;
@@ -157,11 +165,13 @@ private:
     juce::int64 writeFrom = 0;
     std::map<juce::String, std::unique_ptr<ClipReader>> readers;
     int blockCounter = 0;
-    juce::HeapBlock<float> scratchLeft, scratchRight;
+    juce::HeapBlock<float> scratchLeft, scratchRight, seamLeft, seamRight;
 
     static int slot (juce::int64 block) { return (int) (block % slotCount); }
     bool waitForBlock (juce::int64 frame, BlockWait& wait) noexcept;
-    void writeBlock (juce::int64 block, int slotIndex, const TrackPlaybackPlan& plan);
+    void writeBlock (juce::int64 block, int slotIndex, const TrackPlaybackPlan& plan, const TransportLoop& loop);
+    void mix (const TrackPlaybackPlan& plan, juce::int64 position, int count, float* left, float* right);
+    void fadeToStart (const TransportLoop& loop, const TrackPlaybackPlan& plan, juce::int64 position, int count, float* left, float* right);
     ClipReader* reader (const juce::File& file);
 
     JUCE_DECLARE_NON_COPYABLE (TrackRenderer)

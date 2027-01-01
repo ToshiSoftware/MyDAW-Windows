@@ -1,6 +1,6 @@
 # MyDAW for Windows
 
-**Version 6.0** · [日本語版 README](README_jp.md)
+**Version 6.1** · [日本語版 README](README_jp.md)
 
 The Windows edition of [MyDAW](https://github.com/ToshiSoftware/MyDAW), a multitrack audio recording, editing and mixing DAW. It has the same features as the Mac version, and the two read and write the same project files (`.mydaw` and its `Recordings/` folder).
 

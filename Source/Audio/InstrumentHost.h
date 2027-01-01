@@ -20,6 +20,7 @@
 #include "PluginHost.h"
 #include "../Models/MIDIPlaybackPlan.h"
 #include "RealtimeSwap.h"
+#include "TransportLoop.h"
 
 #include <array>
 #include <optional>
@@ -67,6 +68,8 @@ public:
     bool isOutputBusEnabled (int bus) const;
 
     void setPlan (MIDIPlaybackPlan plan);
+    /** The range playback repeats, and the messages its return sends. */
+    void setLoop (const TransportLoop& loop);
     /** Before the transport starts: the chase messages go out first. */
     void queueChase (const std::vector<juce::uint32>& messages);
 
@@ -85,14 +88,15 @@ public:
 
     // Audio thread ---------------------------------------------------------------
 
-    /** The transport started: the plan plays from timeline frame renderFrom on. */
+    /** The transport started: the plan plays from clock frame renderFrom on
+        (clock and song position: see TransportLoop). */
     void startPlayback (juce::int64 renderFrom) noexcept;
     /** The transport stopped: the plan's notes and the sustain pedal are released. */
     void stopPlayback() noexcept;
     bool isPlaying() const noexcept { return playing; }
-    /** Renders frames: the plan's messages in [firstFrame, firstFrame + frames)
-        while playing, and the queued ones. */
-    void render (juce::int64 firstFrame, int frames, double deviceRate) noexcept;
+    /** Renders frames: the plan's messages in the clock frames [firstClock,
+        firstClock + frames) while playing, and the queued ones. */
+    void render (juce::int64 firstClock, int frames, double deviceRate) noexcept;
     /** After render: a bus's sound (a mono bus gives the same channel twice);
         silence for a bus that is off. */
     const float* busChannel (int bus, int side) const noexcept;
@@ -111,6 +115,16 @@ private:
     void resume();
 
     RealtimeSwap<MIDIPlaybackPlan> planSwap;
+    struct Turns
+    {
+        TransportLoop loop;
+        std::vector<juce::uint32> messages;   // sent at each return
+    };
+    RealtimeSwap<Turns> turnsSwap;
+    // Message thread: what the messages are made from.
+    MIDIPlaybackPlan currentPlan;
+    TransportLoop currentLoop;
+    void publishTurns();
     juce::AbstractFifo queue { 2048 };
     std::vector<juce::uint32> queueData = std::vector<juce::uint32> (2048);
     juce::SpinLock producerLock;   // the MIDI input threads and the message thread
@@ -123,13 +137,15 @@ private:
     juce::HeapBlock<float> zeros;
     juce::MidiBuffer midi;
     const MIDIPlaybackPlan* renderPlan = nullptr;
-    bool playing = false, stopRequested = false, needsSeek = true, needsReconcile = false;
+    bool playing = false, stopRequested = false, needsSeek = true, needsReconcile = false, isNewStart = false;
+    juce::int64 renderOffset = 0;   // clock less song position: it grows when the range turns back
     juce::int64 renderFrom = 0;
     size_t cursor = 0;
     std::array<juce::uint8, 16 * 128> activeNotes {};
     void send (juce::uint32 packed, int offset, bool tracksNote) noexcept;
     void addSilence() noexcept;
-    void releaseActiveNotes() noexcept;
+    void releaseActiveNotes (int offset) noexcept;
+    void playPlan (juce::int64 firstClock, int frames) noexcept;
     void reconcileActiveNotes() noexcept;
     size_t lowerBound (juce::int64 frame) const noexcept;
     void updateBusMap();

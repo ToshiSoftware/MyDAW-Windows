@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.22)
 
-project(MyDAW VERSION 6.0 LANGUAGES C CXX)
+project(MyDAW VERSION 6.1 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -115,6 +115,8 @@ set(MYDAW_MODEL_SOURCES
     Source/Models/ClipEditing.h
     Source/Models/AutomaticFades.cpp
     Source/Models/AutomaticFades.h
+    Source/Models/ClipPitchEditing.cpp
+    Source/Models/ClipPitchEditing.h
     Source/Models/SilenceStripping.cpp
     Source/Models/SilenceStripping.h
     Source/Models/Takes.cpp
@@ -264,6 +266,8 @@ target_sources(MyDAW PRIVATE
     Source/Audio/PluginHost.h
     Source/Audio/RealtimeSwap.h
     Source/Audio/SoundLoading.h
+    Source/Audio/BasePitch.cpp
+    Source/Audio/BasePitch.h
     Source/Audio/ClipStretching.cpp
     Source/Audio/ClipStretching.h
     Source/Audio/TimeStretch.cpp
@@ -284,6 +288,7 @@ target_sources(MyDAW PRIVATE
     Source/Models/ProjectStateExport.cpp
     Source/Models/ProjectStateFiles.cpp
     Source/Models/ProjectStateFolderGroup.cpp
+    Source/Models/ProjectStatePitch.cpp
     Source/Models/ProjectStateSilence.cpp
     Source/Models/ProjectStateMIDI.cpp
     Source/Models/ProjectStateMixer.cpp
@@ -345,6 +350,8 @@ target_sources(MyDAW PRIVATE
     Source/Views/ProjectSelectionView.h
     Source/Views/SettingsDialog.cpp
     Source/Views/SettingsDialog.h
+    Source/Views/ClipPitchWindow.cpp
+    Source/Views/ClipPitchWindow.h
     Source/Views/SilenceStripWindow.cpp
     Source/Views/SilenceStripWindow.h
     Source/Views/StartupSplash.cpp
@@ -458,7 +465,8 @@ juce_add_console_app(MyDAWTests PRODUCT_NAME "MyDAWTests")
 target_sources(MyDAWTests PRIVATE ${MYDAW_MODEL_SOURCES} ${MYDAW_DSP_SOURCES}
     tests/ProjectDocumentRoundTrip.cpp tests/MixingTests.cpp tests/PluginTests.cpp tests/BuiltInTests.cpp tests/MIDITests.cpp tests/ExportTests.cpp tests/LayeringTests.cpp tests/AutomaticFadeTests.cpp tests/SilenceTests.cpp tests/TakeTests.cpp tests/FolderGroupTests.cpp tests/RecoveryTests.cpp Source/Platform/ProcessUtils.cpp
     tests/ChannelMeterTests.cpp Source/Audio/ChannelMeterAnalyzer.cpp
-    tests/TempoMapTests.cpp Source/Audio/TimeStretch.cpp)
+    tests/TempoMapTests.cpp Source/Audio/TimeStretch.cpp
+    tests/ClipPitchTests.cpp Source/Audio/BasePitch.cpp)
 target_include_directories(MyDAWTests SYSTEM PRIVATE ThirdParty/signalsmith)
 target_compile_definitions(MyDAWTests PRIVATE
     JUCE_WEB_BROWSER=0

@@ -371,9 +371,12 @@ void registerSettingsCommands (CommandRegistry& registry)
                     } });
 
     registry.add ({ "project.set_punch_range",
-                    "Sets the punch-in / punch-out range and / or turns punch recording on or off.",
+                    "Sets the punch-in / punch-out range and / or turns punch recording on or off. Playback repeats the same range with "
+                    "'repeat' on (recordings and exports do not); while it is on, playback started outside the range starts at the range's "
+                    "start. Punch and repeat turn each other off.",
                     Schema::properties ({ { "start", Schema::position() }, { "end", Schema::position() },
-                                          { "enabled", Schema::boolean ("Punch on.") } }),
+                                          { "enabled", Schema::boolean ("Punch on.") },
+                                          { "repeat", Schema::boolean ("Playback repeats the range.") } }),
                     {}, Attribute::needsProject | Attribute::mutating, {},
                     [] (Context& c) -> juce::var
                     {
@@ -387,9 +390,13 @@ void registerSettingsCommands (CommandRegistry& registry)
                         const double end = endSeconds ? beat (*endSeconds) : punch.endBeat;
                         if (end <= start)
                             throw ControlError::invalid ("end", "after 'start'");
-                        const bool enabled = c.params.boolean ("enabled").value_or (punch.enabled);
+                        const auto enabled = c.params.boolean ("enabled"), repeats = c.params.boolean ("repeat");
+                        if (enabled.value_or (false) && repeats.value_or (false))
+                            throw ControlError::invalid ("repeat", "off while 'enabled' is on");
                         state.setPunchRange (start, end);
-                        state.setPunchEnabled (enabled);
+                        state.setPunchEnabled (enabled.value_or (punch.enabled && ! repeats.value_or (false)));
+                        if (repeats.has_value())
+                            state.setRepeatEnabled (*repeats);
                         return subObject (subObject (StateSerializer::state (state, false), "project"), "punch");
                     } });
 

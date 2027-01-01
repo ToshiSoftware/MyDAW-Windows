@@ -172,6 +172,30 @@ TransportBar::TransportBar (ProjectState& state, AudioDeviceService& audioServic
     rewindButton.onClick = [this] { projectState.rewindToSongStart(); };
     rewindButton.setTooltip (tr ("Rewind to Song Start (on or before it: to 00:00.000)"));
 
+    // Shares the punch's range; one turns the other off.
+    repeatButton.drawFace = [this] (juce::Graphics& g, juce::Rectangle<float> r, bool, bool)
+    {
+        const bool isOn = projectState.document().punchRange.repeats;
+        const auto face = r.withSizeKeepingCentre (34.0f, 20.0f);
+        roundedFill (g, face, isOn ? green : white (0.08), 3.0f);
+        // Two arrows that chase each other round.
+        const auto c = face.getCentre();
+        juce::Path lines, heads;
+        for (const float side : { 1.0f, -1.0f })
+        {
+            const auto at = [&] (float x, float y) { return juce::Point<float> (c.x + side * x, c.y + side * y); };
+            lines.startNewSubPath (at (-6.5f, 0.0f));
+            lines.lineTo (at (-6.5f, -1.5f));
+            lines.quadraticTo (at (-6.5f, -4.0f), at (-4.0f, -4.0f));
+            lines.lineTo (at (3.5f, -4.0f));
+            heads.addTriangle (at (3.0f, -7.0f), at (3.0f, -1.0f), at (7.0f, -4.0f));
+        }
+        g.setColour (isOn ? juce::Colours::black : green.withAlpha (0.75f));
+        g.strokePath (lines, juce::PathStrokeType (1.8f, juce::PathStrokeType::curved));
+        g.fillPath (heads);
+    };
+    repeatButton.onClick = [this] { projectState.setRepeatEnabled (! projectState.document().punchRange.repeats); };
+
     playButton.drawFace = [this] (juce::Graphics& g, juce::Rectangle<float> r, bool, bool)
     {
         const bool active = projectState.engine().isPlaying();
@@ -333,7 +357,7 @@ TransportBar::TransportBar (ProjectState& state, AudioDeviceService& audioServic
     };
     autoScrollButton.onClick = [this] { projectState.setAutoScrollEnabled (! projectState.autoScrollEnabled()); };
 
-    for (auto* b : { &settingsButton, &undoButton, &redoButton, &rewindButton, &playButton, &recordButton,
+    for (auto* b : { &settingsButton, &undoButton, &redoButton, &rewindButton, &repeatButton, &playButton, &recordButton,
                      &punchButton, &rollbackButton, &midiModeButton, &metronomeButton, &tunerButton, &saveButton, &openButton,
                      &snapButton, &autoScrollButton })
         addAndMakeVisible (*b);
@@ -514,6 +538,7 @@ void TransportBar::refresh()
     saveButton.setEnabled (! running);
     openButton.setEnabled (! running);
     punchButton.setEnabled (! e.isRecordPass());
+    repeatButton.setEnabled (! e.isRecordPass());
     rollbackButton.setEnabled (! running);
     midiModeButton.setEnabled (! e.isRecordPass());
     midiModeButton.setTooltip (projectState.midiRecordMode() == MIDIRecordMode::replace
@@ -525,6 +550,7 @@ void TransportBar::refresh()
     const bool anyArmed = std::any_of (doc.tracks.begin(), doc.tracks.end(), [] (const TrackDocument& t) { return t.isRecordArmed; });
     recordButton.setTooltip (anyArmed ? tr ("Record Armed Tracks (R)") : tr ("No Tracks Armed for Recording"));
     punchButton.setTooltip (doc.punchRange.enabled ? tr ("Disable Punch In/Out") : tr ("Enable Punch In/Out"));
+    repeatButton.setTooltip (doc.punchRange.repeats ? tr ("Disable Repeat") : tr ("Repeat the Range on Playback"));
     rollbackButton.setTooltip (trFormat (projectState.recordRollbackEnabled() ? "Disable Rollback Recording (%lld bars)"
                                                                              : "Enable Rollback Recording (%lld bars)",
                                          { juce::String (projectState.recordRollbackBars()) }));
@@ -722,6 +748,7 @@ void TransportBar::resized()
     place (undoButton, buttonWidth);
     place (redoButton, buttonWidth);
     place (rewindButton, buttonWidth);
+    place (repeatButton, buttonWidth);
     place (playButton, 40);
     place (recordButton, buttonWidth);
     place (punchButton, buttonWidth);

@@ -1286,7 +1286,7 @@ void ProjectState::locateClipFile (const juce::String& trackID, const juce::Stri
                 {
                     c.filePath = newPath;
                     // A stretched copy's tempo says nothing about another file.
-                    if (c.isStretched())
+                    if (c.playsCopy())
                         c.tempo.reset();
                 }
         self->refreshClipMetadata();
@@ -1517,6 +1517,7 @@ bool ProjectState::sameContent (const EditSnapshot& a, const EditSnapshot& b)
 
 void ProjectState::restoreSnapshot (const EditSnapshot& s)
 {
+    closeClipPitch();
     if (s.restoresTempoMap)
     {
         const auto old = doc.tempoMap;
@@ -1558,6 +1559,7 @@ void ProjectState::beginClipEdit()
     if (activeEdit.has_value())
         return;
     cancelStripSilence();   // its preview is of the clips as they are now
+    closeClipPitch();
     noteRecordedTempos();
     activeEdit = makeSnapshot();
 }
@@ -1599,7 +1601,7 @@ void ProjectState::endClipEdit (bool syncEngineAfter, const std::vector<std::set
             ++takenBackEdits;
             restoreSnapshot (snapshot);
             if (! stretched.cancelled)
-                presentError (trFormat ("The recordings could not be fitted to the tempo, so the change was taken back.\n\n%@", { stretched.error }));
+                presentError (trFormat ("The recordings could not be converted, so the change was taken back.\n\n%@", { stretched.error }));
             return;
         }
         syncEngineAfter = syncEngineAfter || stretched.changed;
@@ -1623,6 +1625,7 @@ void ProjectState::recordClipEdit()
     if (clipEditHoldDepth > 0 && activeEdit.has_value())
         return;   // the batch's undo step holds it
     cancelStripSilence();
+    closeClipPitch();
     undoStack.push_back (makeSnapshot());
     redoStack.clear();
 }
@@ -1630,6 +1633,7 @@ void ProjectState::recordClipEdit()
 void ProjectState::resetHistory()
 {
     cancelStripSilence();
+    closeClipPitch();
     trimmedClips.clear();
     undoStack.clear();
     redoStack.clear();

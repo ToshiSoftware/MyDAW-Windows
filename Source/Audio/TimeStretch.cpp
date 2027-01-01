@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 #include "TimeStretch.h"
+#include "BasePitch.h"
 
 #include <juce_audio_formats/juce_audio_formats.h>
 
@@ -20,11 +21,126 @@
 
 #include <algorithm>
 #include <cmath>
+#include <memory>
 
 namespace mydaw
 {
 namespace
 {
+/** Reads a source faster or slower by ratio, which raises or lowers its pitch
+    exactly (windowed sinc). Frames must be asked for in order. */
+class PitchReader
+{
+public:
+    PitchReader (int channelCount, double r) : ratio (r), history ((size_t) channelCount), pointers ((size_t) channelCount)
+    {
+        // Above the new Nyquist frequency nothing may stay.
+        const double cutoff = 0.96 * std::min (1.0, 1.0 / ratio);
+        halfWidth = (int) std::ceil (zeroCrossings / cutoff);
+        taps = (2 * halfWidth + 7) / 8 * 8;
+        table.resize ((size_t) (phases + 1) * (size_t) taps);
+        const double scale = bessel (beta);
+        for (int phase = 0; phase <= phases; ++phase)
+        {
+            float* row = &table[(size_t) phase * (size_t) taps];
+            double sum = 0.0;
+            for (int tap = 0; tap < 2 * halfWidth; ++tap)
+            {
+                const double x = tap - (halfWidth - 1) - (double) phase / phases;
+                const double u = x / halfWidth, angle = juce::MathConstants<double>::pi * x * cutoff;
+                const double window = std::abs (u) < 1.0 ? bessel (beta * std::sqrt (1.0 - u * u)) / scale : 0.0;
+                row[tap] = (float) ((angle == 0.0 ? 1.0 : std::sin (angle) / angle) * window);
+                sum += row[tap];
+            }
+            for (int tap = 0; tap < taps; ++tap)
+                row[tap] = (float) (row[tap] / sum);
+        }
+    }
+
+    /** read (start, frames, channels) gives source frames; false: stop. */
+    template <class Read>
+    bool operator() (juce::int64 start, int frames, std::vector<float*>& outputs, Read&& read)
+    {
+        const auto from = (juce::int64) std::floor ((double) start * ratio) - (halfWidth - 1);
+        const auto to = (juce::int64) std::floor ((double) (start + frames - 1) * ratio) - (halfWidth - 1) + taps;
+        if (! hold (from, to, read))
+            return false;
+        for (int frame = 0; frame < frames; ++frame)
+        {
+            const double position = (double) (start + frame) * ratio;
+            const double whole = std::floor (position);
+            const double phase = (position - whole) * phases;
+            const int row = std::min ((int) phase, phases - 1);
+            const float mix = (float) (phase - row);
+            const float* a = &table[(size_t) row * (size_t) taps];
+            const float* b = a + taps;
+            const auto offset = (size_t) ((juce::int64) whole - (halfWidth - 1) - first);
+            for (size_t c = 0; c < history.size(); ++c)
+            {
+                const float* x = history[c].data() + offset;
+                float sums[8] = {};
+                for (int tap = 0; tap < taps; tap += 8)
+                    for (int lane = 0; lane < 8; ++lane)
+                        sums[lane] += x[tap + lane] * (a[tap + lane] + (b[tap + lane] - a[tap + lane]) * mix);
+                float sum = 0.0f;
+                for (float value : sums)
+                    sum += value;
+                outputs[c][frame] = sum;
+            }
+        }
+        return true;
+    }
+
+private:
+    static constexpr double beta = 9.0;
+    static constexpr int zeroCrossings = 48, phases = 1024;
+    const double ratio;
+    int halfWidth = 0, taps = 0;
+    std::vector<float> table;
+    /** Source frames from `first` on. */
+    std::vector<std::vector<float>> history;
+    std::vector<float*> pointers;
+    juce::int64 first = 0;
+
+    static double bessel (double x)
+    {
+        double sum = 1.0, term = 1.0;
+        for (int k = 1; k < 40; ++k)
+        {
+            term *= x * x / 4.0 / k / k;
+            sum += term;
+        }
+        return sum;
+    }
+
+    template <class Read>
+    bool hold (juce::int64 from, juce::int64 to, Read&& read)
+    {
+        const auto held = first + (juce::int64) history[0].size();
+        const bool continues = ! history[0].empty() && from >= first;
+        const auto dropped = continues ? std::min (from, held) - first : 0;
+        for (auto& channel : history)
+        {
+            if (continues)
+                channel.erase (channel.begin(), channel.begin() + (std::ptrdiff_t) dropped);
+            else
+                channel.clear();
+        }
+        first = continues ? first + dropped : from;
+        // A gap is read along with the rest.
+        const auto next = first + (juce::int64) history[0].size();
+        if (next >= to)
+            return true;
+        for (size_t c = 0; c < history.size(); ++c)
+        {
+            const auto size = history[c].size();
+            history[c].resize (size + (size_t) (to - next));
+            pointers[c] = history[c].data() + size;
+        }
+        return read (next, (int) (to - next), pointers);
+    }
+};
+
 /** A file just written can be held for a moment by a virus scanner or by
     Google Drive. */
 bool moveIntoPlace (const juce::File& part, const juce::File& destination)
@@ -96,12 +212,33 @@ juce::Result render (const StretchJob& job, Files& files, const std::function<bo
     const auto freeBytes = job.destinations.front().getParentDirectory().getBytesFreeOnVolume();
     if (freeBytes > 0 && (double) outputFrames * channelCount * (double) sizeof (float) > (double) freeBytes)
         return juce::Result::fail (job.destinations.front().getFullPathName());
-    auto position = [&] (double frame) { return job.warp.recordingTime (frame / rate) * rate; };
     const auto unreadable = juce::Result::fail (job.originals.front().getFullPathName());
 
     // A fixed seed: the same clip always gives the same file.
     signalsmith::stretch::SignalsmithStretch<float> stretch (1);
     stretch.presetDefault (channelCount, (float) rate);
+    // Resampling changes the pitch, stretching brings back the length. The
+    // library's own transposing leaves low notes up to 20 cents off.
+    const double ratio = job.pitch ? std::pow (2.0, job.pitch->cents / 1200.0) : 1.0;
+    std::unique_ptr<PitchReader> resample;
+    if (job.pitch)
+    {
+        resample = std::make_unique<PitchReader> (channelCount, ratio);
+        if (job.pitch->keepsFormants)
+        {
+            std::vector<juce::AudioFormatReader*> readers;
+            for (const auto& reader : files.readers)
+                readers.push_back (reader.get());
+            std::optional<double> base;
+            if (! BasePitch::find (readers, job.start, job.duration, base))
+                return unreadable;
+            stretch.setFormantFactor ((float) (1.0 / ratio));
+            // Its own search for the base breaks up steady tones.
+            stretch.setFormantBase ((float) (base.value_or (BasePitch::fallback) * ratio / rate));
+        }
+    }
+    auto position = [&] (double frame) { return job.warp.recordingTime (frame / rate) * rate / ratio; };
+    const auto firstFrame = (juce::int64) std::llround (job.start * rate);
     const int inputLatency = stretch.inputLatency();
     const int outputLatency = stretch.outputLatency();
 
@@ -119,7 +256,13 @@ juce::Result render (const StretchJob& job, Files& files, const std::function<bo
                 input[c].resize ((size_t) frames);
             inputs[c] = input[c].data();
         }
-        return frames == 0 || readAll (files, start, frames, inputs);
+        if (frames == 0)
+            return true;
+        auto source = [&] (juce::int64 from, int count, std::vector<float*>& channels)
+        {
+            return readAll (files, firstFrame + from, count, channels);
+        };
+        return resample != nullptr ? (*resample) (start, frames, inputs, source) : source (start, frames, inputs);
     };
 
     const double first = position (0.0);
@@ -166,7 +309,7 @@ juce::Result render (const StretchJob& job, Files& files, const std::function<bo
 juce::Result renderStretched (const StretchJob& job, const std::function<bool (double)>& advance)
 {
     if (job.originals.empty() || job.originals.size() != job.destinations.size())
-        return juce::Result::fail ("Nothing to stretch.");
+        return juce::Result::fail ("Nothing to convert.");
     juce::Array<juce::File> parts;
     juce::int64 expectedFrames = 0;
     auto deleteParts = [&] { for (const auto& part : parts) part.deleteFile(); };

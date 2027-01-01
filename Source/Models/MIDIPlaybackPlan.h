@@ -31,6 +31,11 @@ struct MIDIPlaybackPlan
         controllers, pitch bend, pressure), to send before playing from there.
         A channel whose bend changes later starts centred. */
     std::vector<juce::uint32> chase (juce::int64 frame) const;
+
+    /** What to send when a repeated range turns back from end to start: the
+        state before start, and the resting value of what only the range itself
+        moves (a pedal still down at its end, say). */
+    std::vector<juce::uint32> returnMessages (juce::int64 start, juce::int64 end) const;
 };
 
 } // namespace mydaw

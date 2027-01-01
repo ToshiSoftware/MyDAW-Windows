@@ -231,6 +231,10 @@ public:
 
     /** The position heard now while playing; the playhead otherwise. */
     double currentTime() const;
+    /** Repeats this range (quarter-note beats) in plain playback; nullopt: no
+        range. entering: playback running before the range goes to its start at
+        once, instead of when it gets there. */
+    void setRepeatRange (const std::optional<std::pair<double, double>>& beats, bool entering = false);
     /** Moves the playhead (stopped only; ProjectState stops first). */
     void setCurrentTime (double seconds);
 
@@ -253,6 +257,11 @@ public:
 
     std::function<void (std::vector<RecordedTake>)> onTakesRecorded;
     std::function<void()> onReachSongEnd;
+    /** Playback went to the start of the repeated range, at that time. */
+    std::function<void (double)> onReturnToRepeatStart;
+    /** A changed range reaches into what is already being played: the owner
+        starts playback anew from that time. */
+    std::function<void (double)> onRestartPlayback;
     /** A recording is not on the disk completely (the disk is full); it has
         been stopped and what there is handed to onTakesRecorded. */
     std::function<void()> onRecordingWriteFailed;
@@ -557,7 +566,23 @@ private:
     std::optional<std::pair<double, double>> takePunch;
     std::set<juce::String> punchArmedTracks;
     int punchState = 0;
+    /** Let go past the song end flag: as if started there, it stops nothing. */
     bool reachedSongEnd = false;
+
+    /** The range plain playback repeats, in quarter-note beats (nullopt: none).
+        Recordings and exports never do. */
+    std::optional<std::pair<double, double>> repeatBeats;
+    /** Plain playback runs: not a recording, not an export. */
+    bool isRepeatablePass = false;
+    /** Where the running clock is in the song. */
+    TransportLoop transportLoop;
+    double lastTimerTime = 0.0;   // to see the position go back
+    std::optional<std::pair<double, double>> repeatSeconds() const;
+    TransportLoop loopOver (const std::optional<std::pair<double, double>>& range, juce::int64 offset) const;
+    void updateTransportLoop (bool entering);
+    void applyTransportLoop (const TransportLoop& loop);
+    /** The clock heard now, in seconds: the position if no range had turned back. */
+    double heardClock() const;
     double recordingStartTime = 0.0;
     double recordingCompensation = 0.0;
     std::unique_ptr<RecordSession> session;
@@ -573,6 +598,7 @@ private:
     // Shared with the audio thread.
     RealtimeSwap<Graph> graphSwap;
     RealtimeSwap<TempoMap> tempoSwap;
+    RealtimeSwap<TransportLoop> loopSwap;
     AudioLoadMonitor load;
     std::atomic<double> idleTime { 0.0 };   // the playhead while stopped (automation holds there)
     std::atomic<double> rate { 0.0 };
@@ -600,7 +626,8 @@ private:
     // Audio thread state.
     const TempoMap* audioTempoMap = nullptr;   // for one callback
     bool audioPlaying = false;
-    juce::int64 transportFrame = 0;
+    juce::int64 transportFrame = 0;   // the clock; audioLoop gives the song position
+    TransportLoop audioLoop;
     juce::int64 audioStartFrame = 0;   // the start position; before it is the pre-roll
     RecordSession* audioSession = nullptr;
     float masterGain = 1.0f;
@@ -622,10 +649,10 @@ private:
 
     void renderChunk (const float* const* inputs, int numInputs, int inputOffset, float* left, float* right,
                       int frames, Graph* graph) noexcept;
-    /** Multiplies by the line's gain, read every automationStepFrames frames from time on. */
-    void applyAutomation (Automation& automation, float* l, float* r, int frames, double time) noexcept;
-    /** The transport for the plug-ins of the next chain; frame: where its sound is on the timeline. */
-    void setPlayHead (juce::int64 frame) noexcept;
+    /** Multiplies by the line's gain, read every automationStepFrames frames from the clock frame on. */
+    void applyAutomation (Automation& automation, float* l, float* r, int frames, juce::int64 clock) noexcept;
+    /** The transport for the plug-ins of the next chain; clock: the clock frame its sound is due at. */
+    void setPlayHead (juce::int64 clock) noexcept;
     void publishGraph();
     void setStoredTime (double t);
     void addClicks (float* left, float* right, int frames) noexcept;

@@ -227,6 +227,54 @@ struct Settler
         }
     }
 
+    /** Where two pieces of a split meet, the sound goes on. Once the pitch of one is
+        changed it no longer does: both get a fade there, unless they have one. When
+        it goes on again, fades of just that length are taken away, or the level
+        would dip for nothing. */
+    void settlePitchSeams (TrackDocument& t)
+    {
+        const auto& before = lane (edit.before, t.id);
+        IDs repitched;
+        for (const auto& c : t.clips)
+            if (const auto* old = find (before, c.id); old != nullptr && old->pitch() != c.pitch())
+                repitched.insert (c.id);
+        if (repitched.empty())
+            return;
+        auto goesOn = [] (const ClipDocument& a, const ClipDocument& b)
+        {
+            return a.filePath == b.filePath && std::abs (origin (a) - origin (b)) < 1e-5;
+        };
+        const double out = doc.fadeSettings.duration (false), into = doc.fadeSettings.duration (true);
+        for (auto& second : t.clips)
+            for (auto& first : t.clips)
+            {
+                if (&first == &second || first.isMuted || second.isMuted
+                    || std::abs (first.startTime + first.duration - second.startTime) >= 1e-6
+                    || repitched.count (first.id) + repitched.count (second.id) == 0)
+                    continue;
+                const auto* oldFirst = find (before, first.id);
+                const auto* oldSecond = find (before, second.id);
+                if (oldFirst == nullptr || oldSecond == nullptr)
+                    continue;
+                const bool wentOn = goesOn (*oldFirst, *oldSecond), goesOnNow = goesOn (first, second);
+                if (wentOn && ! goesOnNow)
+                {
+                    if (first.fadeOutDuration == 0.0 && addFade (first, false, doc.fadeSettings))
+                        added.insert ({ first.id, false });
+                    if (second.fadeInDuration == 0.0 && addFade (second, true, doc.fadeSettings))
+                        added.insert ({ second.id, true });
+                }
+                else if (! wentOn && goesOnNow && std::abs (first.fadeOutDuration - out) < 1e-6
+                         && std::abs (second.fadeInDuration - into) < 1e-6)
+                {
+                    ClipEdit::setFadeOut (first, 0.0);
+                    first.fadeOutCurve = {};
+                    ClipEdit::setFadeIn (second, 0.0);
+                    second.fadeInCurve = {};
+                }
+            }
+    }
+
     /** Replaces the .auto shape of fades by a fixed one. A fade that was there keeps
         the shape it had before the edit; one just added gets the shape in the
         settings, or else the one that fits its place. */
@@ -283,6 +331,7 @@ void settle (ProjectDocument& doc, const Edit& edit)
     {
         s.addFarEdgeFades (*t);
         s.addBaredEdgeFades (*t);
+        s.settlePitchSeams (*t);
     }
     for (auto* t : s.changed)
         s.fixShapes (*t);

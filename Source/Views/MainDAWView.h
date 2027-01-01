@@ -14,6 +14,7 @@
 #include "../Models/RecentProjects.h"
 #include "ArrangerView.h"
 #include "AudioLoadIndicator.h"
+#include "ClipPitchWindow.h"
 #include "MIDIInputIndicator.h"
 #include "MIDIMonitorWindow.h"
 #include "MixerView.h"
@@ -111,6 +112,7 @@ private:
     void toggleTuner();
     std::unique_ptr<MIDIMonitorHost> midiMonitor;
     std::unique_ptr<SilenceStripHost> silenceStrip;
+    std::unique_ptr<ClipPitchHost> clipPitch;
     // The chat: over or beside the arranger, or in its own window.
     std::unique_ptr<ChatPanel> chatPanel;
     std::unique_ptr<ChatWindow> chatWindow;

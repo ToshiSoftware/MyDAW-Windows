@@ -75,6 +75,8 @@ ProjectState::ProjectState (AudioDeviceService& audioService, RecentProjects& re
         doc.currentTime = audioEngine->currentTime();
         sendChangeMessage();
     };
+    audioEngine->onReturnToRepeatStart = [this] (double time) { revealPlayhead (time); };
+    audioEngine->onRestartPlayback = [this] (double time) { seek (time); };
     pianoRollController = std::make_unique<PianoRollController> (*this);
     syncEngine();
     autosave = std::make_unique<AutosaveController> (*this);
@@ -89,6 +91,8 @@ ProjectState::~ProjectState()
     audioEngine->onMIDIRecordingStopped = nullptr;
     audioEngine->onRecordingWriteFailed = nullptr;
     audioEngine->onReachSongEnd = nullptr;
+    audioEngine->onReturnToRepeatStart = nullptr;
+    audioEngine->onRestartPlayback = nullptr;
     midiTakeTimer.reset();
     shutDownMasterExport();
     shutDownRecordingOptimization();
@@ -564,6 +568,7 @@ void ProjectState::syncEngine()
 {
     auto& e = *audioEngine;
     e.setTempoMap (doc.tempoMap);
+    applyRepeatRange (false);
     e.setMetronome (doc.metronomeEnabled, doc.metronomeTimingOffsetMs, doc.metronomeVolume);
     e.setMasterVolume (doc.masterVolume);
     e.setManualRecordingCompensationMs (doc.manualRecordingCompensationMs);
@@ -1055,7 +1060,54 @@ void ProjectState::setMetronomeVolume (double volume)
 void ProjectState::setPunchEnabled (bool enabled)
 {
     doc.punchRange.enabled = enabled;
+    doc.punchRange.repeats = doc.punchRange.repeats && ! enabled;
+    applyRepeatRange (false);
     sendChangeMessage();
+}
+
+void ProjectState::setRepeatEnabled (bool repeats)
+{
+    doc.punchRange.repeats = repeats;
+    doc.punchRange.enabled = doc.punchRange.enabled && ! repeats;
+    applyRepeatRange (repeats);
+    sendChangeMessage();
+}
+
+void ProjectState::useTimeSelection (bool repeating)
+{
+    if (audioEngine->isRecordPass() || ! timeRange.has_value())
+        return;
+    const auto [start, end] = widenedToGrid (timeRange->start, timeRange->end);
+    auto& range = doc.punchRange;
+    range.startBeat = doc.tempoMap.beat (start);
+    range.endBeat = doc.tempoMap.beat (end);
+    range.enabled = ! repeating;
+    range.repeats = repeating;
+    applyRepeatRange (repeating);
+    sendChangeMessage();
+}
+
+void ProjectState::applyRepeatRange (bool entering)
+{
+    // An edited file can hold an end before its start.
+    const auto& range = doc.punchRange;
+    audioEngine->setRepeatRange (range.repeats && range.startBeat < range.endBeat
+                                     ? std::make_optional (std::make_pair (range.startBeat, range.endBeat)) : std::nullopt,
+                                 entering);
+}
+
+std::pair<double, double> ProjectState::widenedToGrid (double start, double end) const
+{
+    if (! snapToGrid())
+        return { start, end };
+    const auto& map = doc.tempoMap;
+    // A tenth of a tick beside a beat is on it.
+    const auto first = (juce::int64) std::floor (map.ticks (start) + 0.1);
+    const auto last = (juce::int64) std::ceil (map.ticks (end) - 0.1);
+    const auto bar = map.barAtTick (first);
+    const auto unit = MIDITiming::ticksPerMeterBeat (bar.meter);
+    const auto startTick = bar.startTick + std::max<juce::int64> (0, first - bar.startTick) / unit * unit;
+    return { map.seconds (startTick), map.seconds (map.beatAtOrAfter (std::max (startTick + 1, last)).tick) };
 }
 
 void ProjectState::setPunchRange (double startBeat, double endBeat)
@@ -1064,6 +1116,7 @@ void ProjectState::setPunchRange (double startBeat, double endBeat)
     const double upper = std::max (lower + 1.0, std::max (startBeat, endBeat));
     doc.punchRange.startBeat = lower;
     doc.punchRange.endBeat = upper;
+    applyRepeatRange (false);
     sendChangeMessage();
 }
 
