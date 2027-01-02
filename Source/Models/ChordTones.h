@@ -1,7 +1,7 @@
 // MyDAW for Windows — Copyright (C) 2026 ToshiSoftware
 // SPDX-License-Identifier: AGPL-3.0-only
 //
-// The notes of the chord track's chords (ChordTones.swift, V6.3), for the
+// The notes of the chord track's chords (ChordTones.swift, V6.2), for the
 // piano roll's colouring.
 
 #pragma once

@@ -1,8 +1,8 @@
 # MyDAW for Windows
 
-**Version 6.3** · [English README](README.md)
+**Version 6.2** · [English README](README.md)
 
-Mac 版 [MyDAW](https://github.com/ToshiSoftware/MyDAW)（v6.3）の Windows 版です。機能は Mac 版と同じです。
+Mac 版 [MyDAW](https://github.com/ToshiSoftware/MyDAW)（v6.2）の Windows 版です。機能は Mac 版と同じです。
 
 - 技術: C++20 + [JUCE](https://juce.com/) 8、CMake、Visual Studio（MSVC x64）
 - オーディオ: ASIO® と WASAPI

@@ -4,7 +4,7 @@
 
 Download: [Releases](https://github.com/ToshiSoftware/MyDAW-Windows/releases) (`MyDAW-<version>-Setup.exe`) · Mac version: [MyDAW](https://github.com/ToshiSoftware/MyDAW)
 
-## Changes in 6.3 (Latest)
+## Changes in 6.2 (Latest)
 
 Released: 2027-01-02
 
@@ -17,11 +17,6 @@ Released: 2027-01-02
 - The piano roll's Qtz button is now orange whenever there are notes to quantize.
 - **MIDI clips now work like audio clips**: drag the upper half to move the clip, the lower half to select a time range. Ctrl+T then splits at both ends of the range, and the range can be deleted, copied and so on.
 - Where clips overlap, the **left and right edges of the lower clip can now be dragged** even where they lie under the upper one. MIDI clips work the same way.
-
-## Changes in 6.2
-
-Released: 2027-01-02
-
 - **Instruments that take the tempo through ARA**, such as singing synthesizers, now follow MyDAW's tempo and time signature automatically, including changes during the song and gradual ones. The ARA plug-in (VST3) of the same product has to be installed as well. A tempo entered in the instrument is replaced.
 - Fixed 44.1 kHz and 88.2 kHz being shown as "44 kHz" and "88 kHz" in Settings and the transport bar.
 - Dragging the start or end of a clip where it was split now **moves the neighbouring clip's edge with it**, without adding a fade. If there is a fade at the cut, or the volumes differ, only the dragged edge moves.

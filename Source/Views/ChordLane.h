@@ -13,7 +13,7 @@
 // Name, Delete Chord, Add Chord, Hide Chord Track. A click anywhere else
 // drops the chord selection (so Delete acts on clips again).
 //
-// The same row lies over the piano roll's ruler (V6.3), on the piano roll's own
+// The same row lies over the piano roll's ruler (V6.2), on the piano roll's own
 // time scale: its Host says where the beats are. Both rows show and edit the
 // same chords, so a click in one is not "elsewhere" for the other.
 
