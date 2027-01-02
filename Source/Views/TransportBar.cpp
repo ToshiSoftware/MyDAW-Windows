@@ -176,8 +176,10 @@ TransportBar::TransportBar (ProjectState& state, AudioDeviceService& audioServic
     repeatButton.drawFace = [this] (juce::Graphics& g, juce::Rectangle<float> r, bool, bool)
     {
         const bool isOn = projectState.document().punchRange.repeats;
+        // Stays on during a recording, which does not repeat: gray then.
+        const bool rests = isOn && projectState.engine().isRecordPass();
         const auto face = r.withSizeKeepingCentre (34.0f, 20.0f);
-        roundedFill (g, face, isOn ? green : white (0.08), 3.0f);
+        roundedFill (g, face, rests ? juce::Colours::grey : isOn ? green : white (0.08), 3.0f);
         // Two arrows that chase each other round.
         const auto c = face.getCentre();
         juce::Path lines, heads;

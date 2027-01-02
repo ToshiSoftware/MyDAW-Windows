@@ -768,3 +768,9 @@
 "You can wait, or restart MyDAW with ARA turned off. After a restart, MyDAW offers the project as it was last autosaved or saved. Changes made since then are lost. ARA can be turned on again in the settings." = "このまま待つか、ARAをオフにしてMyDAWを再起動できます。再起動すると、最後に自動保存または保存した状態からプロジェクトを開き直せます。その後の変更は失われます。ARAは設定でもう一度オンにできます。";
 "Wait" = "待つ";
 "Restart with ARA Off" = "ARAをオフにして再起動";
+"A plug-in does not respond, so the export cannot be ended." = "プラグインが応答しないため、書き出しを中止できません。";
+"MyDAW needs to restart. You can save the project first; the plug-in settings are saved as they were when the export started. If the plug-in responds again, this message closes by itself." = "MyDAWの再起動が必要です。再起動の前にプロジェクトを保存できます。プラグインの設定は、書き出しを始めたときの内容で保存されます。プラグインが応答すると、このメッセージは自動的に閉じます。";
+"Cancelling…" = "中止しています…";
+"The export is waiting for a plug-in." = "書き出しは、プラグインの応答を待っています。";
+"When the plug-in responds, the export goes on and this message closes by itself." = "プラグインが応答すると、書き出しは続き、このメッセージは自動的に閉じます。";
+"Cancel Export" = "書き出しを中止";

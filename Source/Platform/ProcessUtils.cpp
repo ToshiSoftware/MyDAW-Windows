@@ -52,6 +52,16 @@ void suppressErrorDialogs()
     SetErrorMode (SEM_FAILCRITICALERRORS | SEM_NOGPFAULTERRORBOX | SEM_NOOPENFILEERRORBOX);
 }
 
+void setWindowTakesInput (void* window, bool takesInput)
+{
+    const auto handle = (HWND) window;
+    if (handle == nullptr || (IsWindowEnabled (handle) != FALSE) == takesInput)
+        return;
+    EnableWindow (handle, takesInput ? TRUE : FALSE);
+    if (takesInput && GetForegroundWindow() == handle)
+        SetFocus (handle);   // a window that is disabled loses it
+}
+
 void exitNow()
 {
     TerminateProcess (GetCurrentProcess(), 0);

@@ -39,6 +39,7 @@ juce::var jobJSON (ProjectState& state)
     auto entry = obj ({ { "exporting", running },
                         { "path", current->path },
                         { "stage", exportState.converting           ? "converting"
+                                   : state.isExportCancelling()     ? "cancelling"
                                    : exportState.loadingInstruments ? "loading_instruments"
                                                                     : "capturing" },
                         { "progress", rounded (running ? exportState.progress : (exportState.completed ? 1.0 : exportState.progress), 3) },
@@ -56,6 +57,13 @@ bool contains (std::initializer_list<double> values, double value)
     return std::any_of (values.begin(), values.end(), [value] (double v) { return std::abs (v - value) < 0.5; });
 }
 } // namespace
+
+void cancelExportJob (ProjectState& state)
+{
+    if (job())
+        job()->cancelled = true;
+    state.cancelMasterExport();
+}
 
 void registerExportCommands (CommandRegistry& registry)
 {
@@ -151,9 +159,18 @@ void registerExportCommands (CommandRegistry& registry)
                     } });
 
     registry.add ({ "export.status",
-                    juce::String::fromUTF8 ("The running or last export: stage (loading_instruments, capturing, converting), progress 0\xe2\x80\xa6" "1, done, error, file."),
+                    juce::String::fromUTF8 ("The running or last export: stage (loading_instruments, capturing, converting, cancelling, plugin_not_responding), progress 0\xe2\x80\xa6" "1, done, error, file."),
                     {}, {}, Attribute::core, {},
-                    [] (Context& c) -> juce::var { return jobJSON (c.state); } });
+                    [] (Context& c) -> juce::var
+                    {
+                        auto status = jobJSON (c.state);
+                        if (c.state.isExportRenderHung())
+                        {
+                            set (status, "stage", "plugin_not_responding");
+                            set (status, "hint", hungExportHint);
+                        }
+                        return status;
+                    } });
 
     registry.add ({ "export.cancel", "Stops the running export (the partial file is removed).",
                     {}, {}, 0, {},
@@ -161,8 +178,7 @@ void registerExportCommands (CommandRegistry& registry)
                     {
                         if (! job() || ! c.state.masterExport().exporting)
                             throw ControlError (ControlError::Reason::invalidParams, "No export is running.");
-                        job()->cancelled = true;
-                        c.state.cancelMasterExport();
+                        cancelExportJob (c.state);
                         return obj ({ { "cancelled", true } });
                     } });
 

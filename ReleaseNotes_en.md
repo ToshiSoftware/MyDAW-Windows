@@ -9,7 +9,7 @@ Download: [Releases](https://github.com/ToshiSoftware/MyDAW-Windows/releases) (`
 - The **pitch of an audio clip can be changed** without changing its length, in semitones and cents (hundredths of a semitone): Change Pitch… in the right-click menu. Use it to correct notes that are slightly out of tune. The character of a voice can be kept. The recorded files are not changed.
 - Audio clips can be **opened in Melodyne to correct the pitch note by note** (ARA support): Edit with ARA in the right-click menu. This needs the VST3 version of Melodyne, sold separately. The edits are saved with the project and the recorded files are not changed. It can be turned off in Settings.
 - **Instruments that take the tempo through ARA**, such as singing synthesizers, now follow MyDAW's tempo and time signature automatically, including changes during the song and gradual ones. The ARA plug-in (VST3) of the same product has to be installed as well. A tempo entered in the instrument is replaced.
-- Added **repeat playback**: the Repeat button to the left of Play plays a range again and again without a gap. It uses the same range as the punch-in, so turning one on turns the other off. Recordings and exports do not repeat.
+- Added **repeat playback**: the Repeat button to the left of Play plays a range again and again without a gap. It uses the same range as the punch-in, so turning one on turns the other off. Recordings and exports do not repeat; while recording, repeat stays on but is shown in gray.
 - Right-click a selected range to choose **Repeat This Range** or **Punch This Range**.
 - The range on the ruler shows "PUNCH" only while punch is on, and "REPEAT" only while repeat is on.
 - The **Snap button blinks** while the mouse moves something on the beats, such as a clip or a range selection.
@@ -17,6 +17,7 @@ Download: [Releases](https://github.com/ToshiSoftware/MyDAW-Windows/releases) (`
 - Fixed 44.1 kHz and 88.2 kHz being shown as "44 kHz" and "88 kHz" in Settings and the transport bar.
 - Dragging the start or end of a clip where it was split now **moves the neighbouring clip's edge with it**, without adding a fade. If there is a fade at the cut, or the volumes differ, only the dragged edge moves.
 - When the volume of only one piece of a split clip is changed, the cut now becomes a **crossfade** automatically, so the level no longer jumps.
+- When a plug-in stops responding and the export cannot be cancelled, MyDAW now offers to **save the project and restart**. Before, it could freeze without a chance to save.
 
 **Opening in an older MyDAW**: a project with clips whose pitch was changed gives a warning in MyDAW 6.0 (earlier versions may give none). If you edit it there anyway, the pitch may go back or the sound may shift. The same goes for projects with clips edited in Melodyne; saving one in an older MyDAW loses those edits.
 

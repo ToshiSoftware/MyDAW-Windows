@@ -136,19 +136,21 @@ public:
         if (auto end = state.songEndTime())
             drawFlag (g, false, *end);
 
-        // The range of the punch (red) and the repeat (green), gray with both off;
+        // The range of the punch (red) and the repeat (green), gray with both off
+        // and for the repeat during a recording, which does not repeat;
         // the punch blinks while standing by and is lit while recording inside.
         const float startX = drawable (map.secondsAtBeat (doc.punchRange.startBeat) * pps - scroll);
         const float endX = drawable (map.secondsAtBeat (doc.punchRange.endBeat) * pps - scroll);
         auto& engine = state.engine();
         const bool enabled = doc.punchRange.enabled, isActive = enabled || doc.punchRange.repeats;
-        const auto rangeColour = enabled ? red : (isActive ? green : juce::Colours::grey);
+        const bool repeatRests = ! enabled && isActive && engine.isRecordPass();
+        const auto rangeColour = enabled ? red : (isActive && ! repeatRests ? green : juce::Colours::grey);
         const bool lit = ! (enabled && engine.isRecordPass() && ! engine.isPunchRecording()) || blinkLit();
         g.setColour (rangeColour.withAlpha (isActive ? (lit ? 0.38f : 0.12f) : 0.08f));
         g.fillRect (startX, 0.0f, std::max (1.0f, endX - startX), 10.0f);
         if (isActive)
         {
-            g.setColour (white (0.95));
+            g.setColour (white (repeatRests ? 0.5 : 0.95));
             g.setFont (font (8.0f, true));
             g.drawText (enabled ? tr ("PUNCH") : tr ("REPEAT"), juce::Rectangle<float> (startX + 7.0f, 0.0f, 60.0f, 11.0f),
                         juce::Justification::centredLeft, false);

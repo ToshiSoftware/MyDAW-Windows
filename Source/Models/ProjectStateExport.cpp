@@ -152,8 +152,6 @@ juce::File ProjectState::masterExportFolder() const
 
 bool ProjectState::beginMasterExportDialog()
 {
-    if (exportCancelled)
-        presentError (tr ("The export has not ended yet, because a plug-in does not respond. Try again later, or save the project and restart MyDAW."));
     if (audioEngine->isPlaying() || exportState.exporting)
         return false;
 
@@ -337,6 +335,9 @@ bool ProjectState::isExportWaitingForTempos()
 void ProjectState::beginMasterCapture()
 {
     exportState.loadingInstruments = false;
+    exportPluginStates.reset();
+    if (! exportInRealTime)
+        exportPluginStates = currentPluginStates();
     juce::String error;
     switch (audioEngine->startExport (doc, exportStart, exportEnd, exportCapture, exportInRealTime))
     {
@@ -381,9 +382,10 @@ bool ProjectState::interruptControlExport()
     if (! exportFromControl || ! exportState.exporting || exportState.converting || exportState.loadingInstruments)
         return false;
     const double now = currentTime();
-    if (! audioEngine->stopExportRender (exportCancelled ? 0.0 : exportEndTimeout))
+    const double asked = juce::Time::getMillisecondCounterHiRes();
+    if (! audioEngine->stopExportRender (exportCancelled ? 0.0 : 0.5))
     {
-        exportCancelled = true;   // pollMasterExport does the rest
+        awaitExportEnd (asked);   // pollMasterExport does the rest
         return false;
     }
     audioEngine->finishExport();
@@ -469,6 +471,7 @@ void ProjectState::finishMasterExport (bool ok, const juce::String& error, bool 
 {
     exportTimer.reset();
     exportCancelled = false;
+    exportPluginStates.reset();
     exportFromControl = false;
     // A partly written file is not kept.
     if (! ok && exportState.converting)
@@ -498,14 +501,15 @@ void ProjectState::cancelMasterExport()
 
 /** Ends a capture without a file. False when its render still runs after
     the given seconds: it was asked to end, and pollMasterExport does the rest once it
-    has. MyDAW can be used (and quit) meanwhile. */
+    has. Views/ExportGuard keeps the user from the engine meanwhile. */
 bool ProjectState::endMasterCapture (double seconds)
 {
     if (! exportState.exporting || exportState.converting)
         return true;
+    const double asked = juce::Time::getMillisecondCounterHiRes();
     if (! audioEngine->stopExportRender (seconds))
     {
-        exportCancelled = true;
+        awaitExportEnd (asked);
         return false;
     }
     audioEngine->finishExport();
@@ -516,9 +520,30 @@ bool ProjectState::endMasterCapture (double seconds)
     return true;
 }
 
+void ProjectState::awaitExportEnd (double since)
+{
+    if (! exportCancelled)
+        exportCancelledMs = since;
+    exportCancelled = true;
+    masterExportChanged();
+    if (onExportEndAwaited)
+        onExportEndAwaited();
+}
+
+bool ProjectState::isExportRenderHung() const
+{
+    return exportCancelled && audioEngine->isExportRunning()
+        && juce::Time::getMillisecondCounterHiRes() - exportCancelledMs >= exportEndTimeout * 1000.0;
+}
+
+double ProjectState::exportStallSeconds() const
+{
+    return exportState.exporting && ! exportState.converting ? audioEngine->exportBlockAge() : 0.0;
+}
+
 bool ProjectState::endExportForQuit()
 {
-    return audioEngine->stopExportRender (exportEndTimeout);
+    return audioEngine->stopExportRender (isExportRenderHung() ? 0.0 : exportEndTimeout);
 }
 
 void ProjectState::shutDownMasterExport()

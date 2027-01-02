@@ -1273,6 +1273,7 @@ public:
         const auto total = run_.endFrame - run_.startFrame;
         while (! threadShouldExit() && run_.written.load() < total)
         {
+            run_.blockStart.store (juce::Time::getMillisecondCounterHiRes());
             try
             {
                 engine.audioDeviceIOCallbackWithContext (nullptr, 0, outputs, 2, offlineBlockFrames, {});
@@ -1289,6 +1290,7 @@ public:
             if (run_.problem.load() != ExportProblem::none || ! engine.audioPlaying)
                 break;
         }
+        run_.blockStart.store (0.0);
         run_.ended.store (true);
     }
 
@@ -1465,6 +1467,12 @@ bool AudioEngine::isExportComplete() const
 bool AudioEngine::stopExportRender (double seconds)
 {
     return exportRun == nullptr || exportRun->render == nullptr || exportRun->render->finish (seconds);
+}
+
+double AudioEngine::exportBlockAge() const
+{
+    const double start = exportRun != nullptr ? exportRun->blockStart.load() : 0.0;
+    return start > 0.0 ? std::max (0.0, (juce::Time::getMillisecondCounterHiRes() - start) / 1000.0) : 0.0;
 }
 
 bool AudioEngine::finishExport()

@@ -55,6 +55,9 @@ private:
     void settingsChanged();
     void startExport();
     void close();
+    class Window;
+    bool closing = false;      // Cancel was pressed: closes once the export has ended
+    void cancelOrClose();
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (MasterExportDialog)
 };

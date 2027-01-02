@@ -15,6 +15,7 @@
 #include "ArrangerView.h"
 #include "AudioLoadIndicator.h"
 #include "ClipPitchWindow.h"
+#include "ExportGuard.h"
 #include "MIDIInputIndicator.h"
 #include "MIDIMonitorWindow.h"
 #include "MixerView.h"
@@ -128,7 +129,8 @@ private:
     void changeListenerCallback (juce::ChangeBroadcaster*) override;
     void updateContent();
     void updateWindowTitle();
-    void relaunch();
+    bool relaunch();
+    std::unique_ptr<ExportGuard> exportGuard;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (MainDAWView)
 };

@@ -351,6 +351,8 @@ target_sources(MyDAW PRIVATE
     Source/Views/FadeSettingsDialog.h
     Source/Views/FolderHeader.cpp
     Source/Views/FolderHeader.h
+    Source/Views/ExportGuard.cpp
+    Source/Views/ExportGuard.h
     Source/Views/MainDAWView.cpp
     Source/Views/MainDAWView.h
     Source/Views/MasterExportDialog.cpp

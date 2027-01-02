@@ -219,10 +219,16 @@ juce::var CommandRegistry::run (const juce::String& method, const juce::var& par
     {
         if (engine.isRecording() || engine.isRecordPass())
             throw ControlError (ControlError::Reason::recording, "Not possible while recording.", {}, "Stop first (transport.stop).");
-        if (engine.isPlaying())
+        if (engine.isPlaying() && ! state.isExportRenderHung())   // the project can still be saved then
             throw ControlError (ControlError::Reason::engineRunning, "Only possible while the transport is stopped.", {},
                                 "Stop first (transport.stop).");
     }
+    if (state.isExportRenderHung()
+        && ((command->attributes & Attribute::mutating) != 0 || method.startsWith ("transport.") || method == "export.mix"))
+        throw ControlError (ControlError::Reason::busy, "A plug-in does not respond, so the cancelled export cannot be ended.", {}, hungExportHint);
+    // Asks the plug-in itself, which may not answer while it hangs in the export.
+    if (method == "plugin.get_state" && (state.isExportCancelling() || state.exportStallSeconds() > ProjectState::exportStallLimit))
+        throw ControlError (ControlError::Reason::busy, "The export is waiting for a plug-in.", {}, "Look at export.status, then try again.");
     const auto& exportState = state.masterExport();
     if ((exportState.exporting || exportState.converting)
         && ((command->attributes & Attribute::mutating) != 0 || method.startsWith ("transport.")))

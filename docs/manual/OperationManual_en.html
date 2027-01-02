@@ -203,7 +203,7 @@ pre { background: #f3f5f7; padding: 8px 12px; border-radius: 4px; font-size: 9.5
 <tr><td class="n">2</td><td>Undo</td><td>Undoes the last clip edit (<span class="key">Ctrl+Z</span>).</td></tr>
 <tr><td class="n">3</td><td>Redo</td><td>Redoes an undone edit (<span class="key">Ctrl+Shift+Z</span> or <span class="key">Ctrl+Y</span>).</td></tr>
 <tr><td class="n">4</td><td>Rewind</td><td>Returns to the start, 00:00:00.000 (<span class="key">←</span>). With a song start flag, it first returns to the flag (chapter 13).</td></tr>
-<tr><td class="n">5</td><td>Repeat (circling arrows)</td><td>Turns repeat playback of the range on/off (green when on; chapter 5). It uses the same range as P, so turning it on turns P off. It cannot be pressed while recording.</td></tr>
+<tr><td class="n">5</td><td>Repeat (circling arrows)</td><td>Turns repeat playback of the range on/off (green when on; chapter 5). It uses the same range as P, so turning it on turns P off. It cannot be pressed while recording, and is shown in gray then if it is on.</td></tr>
 <tr><td class="n">6</td><td>Play / Pause</td><td>Starts and stops playback (<span class="key">Space</span>). <b>This button does not record.</b></td></tr>
 <tr><td class="n">7</td><td>Record (red circle)</td><td>Starts recording on record-armed (R) tracks (<span class="key">R</span> key).</td></tr>
 <tr><td class="n">8</td><td>P</td><td>Turns punch in/out on (chapter 7), and repeat off. It cannot be pressed from the moment you click Record until you stop; with punch on, P blinks meanwhile before (and after) the punch range and stays lit while recording inside it.</td></tr>
@@ -315,7 +315,7 @@ pre { background: #f3f5f7; padding: 8px 12px; border-radius: 4px; font-size: 9.5
 <li><b>Changing the range</b>: drag the handles at its ends on the ruler (they move in beats).</li>
 <li><b>Starting outside the range</b>: playback starts at the start of the range. The same happens when you click the ruler outside the range while it repeats.</li>
 <li><b>Repeat and punch-in</b> use the same range. Turning one on turns the other off.</li>
-<li>Recordings and exports do not repeat.</li>
+<li>Recordings and exports do not repeat. While recording, the button and the range are shown in gray even if repeat is on.</li>
 </ul>
 
 <h2 class="chapter" id="ch6">6. Editing clips</h2>
@@ -1668,6 +1668,7 @@ gemini mcp list</pre>
 <tr><td>Edit with ARA is missing from the right-click menu</td><td>Check that the VST3 version of pitch correction software that supports ARA is installed and that <b>Use ARA plug-ins for pitch correction, voice synthesis and more</b> is on in Settings. Software MyDAW has not been tested with is not shown, even if it supports ARA.</td></tr>
 <tr><td>“(name of the software) can't be used on this PC because its license is not activated”</td><td>Start that pitch correction software by itself, activate its license, then restart MyDAW. Until then, edited clips still play their corrected sound.</td></tr>
 <tr><td>A singing (voice synthesis) instrument makes no sound, or is missing from the export</td><td>Open the instrument's window and check that you are logged in and its license is active. Otherwise the instrument is silent, and MyDAW shows no warning.</td></tr>
+<tr><td>“A plug-in does not respond, so the export cannot be ended.” appears</td><td>Click <b>Save and Restart</b>. Plug-in settings are saved as they were when the export started. If the plug-in responds again, the message closes. If it keeps happening, update or remove the plug-in.</td></tr>
 <tr><td>“MyDAW is waiting for (name of the software), which does not respond”</td><td>Click <b>Wait</b> to give it more time; the message goes away when it responds again. If it does not, click <b>Restart with ARA Off</b>. You can then open the project as it was last autosaved or saved; later changes are lost. To use ARA plug-ins again, turn them on in Settings.</td></tr>
 <tr><td>Cannot import a WAV</td><td>Check that the file is an intact audio file such as WAV. Other sample rates and bit depths are converted automatically.</td></tr>
 <tr><td>The device is not in the list, or makes no sound when chosen</td><td>Check that the device is connected and that no other app is using it. Most ASIO drivers work with only one app at a time: quit other DAWs and similar apps, then choose the device again in Settings.</td></tr>

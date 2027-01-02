@@ -49,10 +49,12 @@ MainDAWView::MainDAWView (AudioDeviceService& audioService, ProjectState& state,
         chat->addChangeListener (this);
     updateContent();
     setSize (1400, 900);
+    exportGuard = std::make_unique<ExportGuard> (projectState, *this, [this] { return relaunch(); });
 }
 
 MainDAWView::~MainDAWView()
 {
+    exportGuard = nullptr;
     if (auto* chat = ChatCenter::instance())
         chat->removeChangeListener (this);
     chatWindow = nullptr;
@@ -677,7 +679,8 @@ void MainDAWView::promptRestart()
     });
 }
 
-void MainDAWView::relaunch()
+/** False, with a message, when the new process could not be started. */
+bool MainDAWView::relaunch()
 {
     // The new process waits for this one to end before it starts (Main.cpp),
     // so the settings file and the audio device are free by then.
@@ -692,9 +695,10 @@ void MainDAWView::relaunch()
     {
         ProjectState::presentError (trFormat ("MyDAW could not restart itself. Please quit and reopen it manually.\n\n%@",
                                               { exe.getFullPathName() }));
-        return;
+        return false;
     }
     projectState.endSession();
     juce::JUCEApplication::getInstance()->quit();
+    return true;
 }
 } // namespace mydaw

@@ -180,12 +180,22 @@ std::vector<PluginStateDocument> ProjectState::currentPluginStates() const
 
     std::vector<PluginStateDocument> states;
     std::set<juce::String> done;
-    for (const auto& id : inUse)
-        if (auto live = audioEngine->capturePluginState (id))
-        {
-            states.push_back (*live);
-            done.insert (id);
-        }
+    const bool mayHang = exportCancelled || exportStallSeconds() > exportStallLimit;
+    if (mayHang && exportPluginStates.has_value())
+    {
+        for (const auto& s : *exportPluginStates)
+            if (inUse.count (s.pluginID) != 0 && done.insert (s.pluginID).second)
+                states.push_back (s);
+    }
+    else
+    {
+        for (const auto& id : inUse)
+            if (auto live = audioEngine->capturePluginState (id))
+            {
+                states.push_back (*live);
+                done.insert (id);
+            }
+    }
     // Plug-ins not loaded here keep what the file had.
     for (const auto& s : doc.pluginStates)
         if (inUse.count (s.pluginID) != 0 && done.insert (s.pluginID).second)

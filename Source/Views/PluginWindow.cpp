@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 #include "PluginWindow.h"
+#include "ExportGuard.h"
 #include "../Audio/ARAClipEditor.h"
 #include "../Audio/AudioEngine.h"
 #include "../Audio/InstrumentHost.h"
@@ -19,6 +20,7 @@ public:
         : DocumentWindow (title, juce::Colour (0xff2a2a2a), DocumentWindow::closeButton),
           slot (std::move (loaded.owner)), hidden (std::move (onHide))
     {
+        getProperties().set (ExportGuard::plugInWindow, true);
         auto& plugin = *loaded.plugin;
         if (! genericOnly)
             editor.reset (guardedPluginCall ("createEditor", (juce::AudioProcessorEditor*) nullptr,

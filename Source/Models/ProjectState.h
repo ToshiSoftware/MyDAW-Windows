@@ -917,7 +917,19 @@ public:
     void chooseMasterExportFolder (std::function<void()> chosen);
     /** Renders [start, end) of the master and converts it (asks before replacing a file). */
     void exportMasterMix (double start, double end);
+    /** Ends the export, at once as a rule. When a plug-in is slow to return, it
+        ends a little later: isExportCancelling() until then. */
     void cancelMasterExport();
+    bool isExportCancelling() const { return exportCancelled; }
+    /** A cancelled export whose plug-in has not returned for 10 s: as a rule
+        only the end of the process ends it. */
+    bool isExportRenderHung() const;
+    /** For how long a plug-in has kept the export waiting (0: it goes on). */
+    double exportStallSeconds() const;
+    /** The export has to end, but a plug-in has not returned yet. */
+    std::function<void()> onExportEndAwaited;
+    /** Above this, controls that reach the engine could freeze MyDAW. */
+    static constexpr double exportStallLimit = 0.3;
     /** Before anything is taken down on quitting: false when a plug-in hangs in
         the export's render. The process must then end as it is. */
     bool endExportForQuit();
@@ -1268,6 +1280,11 @@ private:
     void restoreViewAfterExport();
     void shutDownMasterExport();
     bool exportCancelled = false;       // the render was asked to end, but has not yet
+    double exportCancelledMs = 0.0;     // since when
+    void awaitExportEnd (double since);
+    /** The plug-ins' settings when an offline render started: one that hangs
+        there may never answer when asked for them. */
+    std::optional<std::vector<PluginStateDocument>> exportPluginStates;
     static constexpr double exportEndTimeout = 10.0;   // seconds, as on the Mac
     bool endMasterCapture (double seconds);
     void startMasterExport (double start, double end, const juce::File& destination);

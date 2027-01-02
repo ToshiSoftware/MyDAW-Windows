@@ -297,6 +297,11 @@ public:
         while it still runs (a plug-in may hang in there): finishExport would
         wait for it without limit, and nothing of the engine may be taken down. */
     bool stopExportRender (double seconds);
+    /** For how many seconds the block an offline render is at has been under way
+        (0 between blocks): a fraction of a second, unless a plug-in hangs in it. */
+    double exportBlockAge() const;
+    /** Where the playhead was before the export, and will be after it. */
+    double timeBeforeExport() const { return exportPreviousTime; }
     /** The capture's sample rate (the device's when it started). */
     double exportSampleRate() const { return exportRate; }
 
@@ -505,6 +510,7 @@ private:
         juce::uint32 renderFrom = 0;                // when the thread starts (getMillisecondCounter)
         BlockWait wait;
         std::atomic<bool> ended { false };          // the thread has nothing more to do
+        std::atomic<double> blockStart { 0.0 };     // of the block under way (hi-res ms), or 0
         std::atomic<ExportProblem> problem { ExportProblem::none };
         std::unique_ptr<OfflineRender> render;      // last: gone before what it uses
     };

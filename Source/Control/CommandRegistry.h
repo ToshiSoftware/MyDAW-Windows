@@ -111,6 +111,10 @@ void registerAutomationCommands (CommandRegistry&);
 void registerChordCommands (CommandRegistry&);
 void registerSettingsCommands (CommandRegistry&);
 void registerExportCommands (CommandRegistry&);
+/** As export.cancel, for the user's own Cancel (Views/ExportGuard). */
+void cancelExportJob (ProjectState&);
+/** What an AI can do when a plug-in hangs in a cancelled export. */
+inline constexpr const char* hungExportHint = "MyDAW needs to restart: its window asks the user whether to save the project first. project.save works as well. Should the plug-in respond again, the export ends.";
 void registerAnalyzeViewCommands (CommandRegistry&);
 void registerBatchCommand (CommandRegistry&);
 } // namespace mydaw::control

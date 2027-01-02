@@ -41,6 +41,10 @@ void initialiseCom();
     the owner and is minimised with it (the plug-in windows). */
 void setOwnerWindow (void* window, void* owner);
 
+/** Whether window (an HWND) takes clicks and keys. The others of this process
+    still do, unlike with a modal component: a plug-in's own dialog, too. */
+void setWindowTakesInput (void* window, bool takesInput);
+
 /** Brings its owner to the front if the window is there now: before hiding one
     whose focus is in a plug-in, after which Windows may pick another program. */
 void giveFrontToOwner (void* window);

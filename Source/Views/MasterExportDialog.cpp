@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 #include "MasterExportDialog.h"
+#include "ExportGuard.h"
 #include "Theme.h"
 #include "../Models/ExportEncoder.h"
 #include "../Models/Localization.h"
@@ -27,6 +28,27 @@ void setUpNumberEditor (juce::TextEditor& editor, double value)
     editor.setJustification (juce::Justification::centredRight);
 }
 } // namespace
+
+/** Its close box and Escape are the Cancel button. */
+class MasterExportDialog::Window final : public juce::DialogWindow
+{
+public:
+    Window (MasterExportDialog* content, juce::Component* parent)
+        : DialogWindow (tr ("Export Master Mix"), background, true, true,
+                        parent != nullptr ? juce::Component::getApproximateScaleFactorForComponent (parent) : 1.0f),
+          dialog (*content)
+    {
+        getProperties().set (ExportGuard::exportDialog, true);
+        setContentOwned (content, true);
+        centreAroundComponent (parent, getWidth(), getHeight());
+        setResizable (false, false);
+        setUsingNativeTitleBar (true);
+    }
+    void closeButtonPressed() override { dialog.cancelOrClose(); }
+
+private:
+    MasterExportDialog& dialog;
+};
 
 MasterExportDialog::MasterExportDialog (ProjectState& state)
     : projectState (state), mp3Available (ExportEncoder::isMP3Available())
@@ -79,12 +101,7 @@ MasterExportDialog::MasterExportDialog (ProjectState& state)
 
     addChildComponent (progressBar);
 
-    cancelButton.onClick = [this]
-    {
-        if (projectState.masterExport().exporting)
-            projectState.cancelMasterExport();
-        close();
-    };
+    cancelButton.onClick = [this] { cancelOrClose(); };
     cancelButton.addShortcut (juce::KeyPress (juce::KeyPress::escapeKey));
     addAndMakeVisible (cancelButton);
     exportButton.setButtonText (tr ("Export"));
@@ -101,7 +118,7 @@ MasterExportDialog::MasterExportDialog (ProjectState& state)
 MasterExportDialog::~MasterExportDialog()
 {
     projectState.onMasterExportChanged = nullptr;
-    // Closed with the window's close box while running: the export stops too.
+    // Gone while running (MyDAW quits): the export stops too.
     if (projectState.masterExport().exporting)
         projectState.cancelMasterExport();
 }
@@ -157,6 +174,11 @@ void MasterExportDialog::refresh()
 {
     const auto& ex = projectState.masterExport();
     const bool busy = ex.exporting;
+    if (closing && ! busy)
+    {
+        close();
+        return;
+    }
     const auto folder = projectState.masterExportFolder().getFullPathName();
     folderLabel.path = folder;
     folderLabel.setTooltip (folder);
@@ -167,11 +189,13 @@ void MasterExportDialog::refresh()
         c->setEnabled (! busy);
 
     progressValue = ex.progress;
-    progressBar.setTextToDisplay (ex.converting           ? tr ("Converting…")
+    progressBar.setTextToDisplay (closing                 ? tr ("Cancelling…")
+                                  : ex.converting                   ? tr ("Converting…")
                                   : ex.loadingInstruments ? tr ("Waiting for the instruments' sounds to load…")
                                                           : tr ("Exporting master mix…"));
     progressBar.setVisible (busy);
 
+    cancelButton.setEnabled (! closing);
     cancelButton.setButtonText (ex.completed ? tr ("Close") : tr ("Cancel"));
     exportButton.setEnabled (! busy && ! ex.completed && ! (ex.settings.format == "mp3" && ! mp3Available));
     // Return: Export, or Close once done.
@@ -363,6 +387,20 @@ void MasterExportDialog::PathLabel::paint (juce::Graphics& g)
     g.drawText (text, area, juce::Justification::centredLeft, false);
 }
 
+/** Closes when the export has ended, at once as a rule: until then the engine is
+    not free, and the dialog keeps the main window from it. */
+void MasterExportDialog::cancelOrClose()
+{
+    if (closing)
+        return;
+    closing = true;
+    juce::Component::SafePointer<MasterExportDialog> self (this);
+    if (projectState.masterExport().exporting)
+        projectState.cancelMasterExport();
+    if (self != nullptr)
+        self->refresh();
+}
+
 void MasterExportDialog::close()
 {
     if (auto* window = findParentComponentOfClass<juce::DialogWindow>())
@@ -373,14 +411,6 @@ void MasterExportDialog::show (juce::Component* parent, ProjectState& state)
 {
     if (! state.beginMasterExportDialog())
         return;
-    juce::DialogWindow::LaunchOptions options;
-    options.content.setOwned (new MasterExportDialog (state));
-    options.dialogTitle = tr ("Export Master Mix");
-    options.dialogBackgroundColour = background;
-    options.componentToCentreAround = parent;
-    options.useNativeTitleBar = true;
-    options.resizable = false;
-    options.escapeKeyTriggersCloseButton = true;
-    options.launchAsync();
+    (new Window (new MasterExportDialog (state), parent))->enterModalState (true, nullptr, true);
 }
 } // namespace mydaw

@@ -147,9 +147,12 @@ ProjectDocument ProjectState::makeProjectDocument()
 {
     if (audio.currentSampleRate() > 0.0)
         doc.sampleRate = audio.currentSampleRate();
-    doc.currentTime = audioEngine->currentTime();
+    const bool exporting = audioEngine->isExporting();
+    doc.currentTime = exporting ? audioEngine->timeBeforeExport() : audioEngine->currentTime();
     storeSelectionInDocument();
     auto document = Takes::forSaving (doc);
+    if (exporting && autoScrollEnabled())
+        document.timelineScrollTime = exportScrollTime;
     document.pluginStates = currentPluginStates();
     return document;
 }
