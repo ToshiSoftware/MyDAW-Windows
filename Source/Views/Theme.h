@@ -164,6 +164,13 @@ namespace Icons
                   rows = 0xE8FD, timeline = 0xE8B3, warning = 0xE7BA, chevronDown = 0xE70D;
 }
 
+/** "44.1 kHz", "48 kHz" (the Mac's sampleRateLabel). */
+inline juce::String sampleRateLabel (double rate)
+{
+    const int tenths = juce::roundToInt (rate / 100.0);
+    return (tenths % 10 == 0 ? juce::String (tenths / 10) : juce::String (tenths / 10.0, 1)) + " kHz";
+}
+
 /** Draws text centred in r. */
 inline void centredText (juce::Graphics& g, const juce::String& text, juce::Rectangle<float> r, juce::Colour c, const juce::Font& f)
 {

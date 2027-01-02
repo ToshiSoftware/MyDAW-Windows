@@ -916,6 +916,9 @@ public:
     /** Renders [start, end) of the master and converts it (asks before replacing a file). */
     void exportMasterMix (double start, double end);
     void cancelMasterExport();
+    /** Before anything is taken down on quitting: false when a plug-in hangs in
+        the export's render. The process must then end as it is. */
+    bool endExportForQuit();
     /** Told when the export's state or progress changes (the dialog). */
     std::function<void()> onMasterExportChanged;
 
@@ -1262,6 +1265,9 @@ private:
     bool interruptControlExport();
     void restoreViewAfterExport();
     void shutDownMasterExport();
+    bool exportCancelled = false;       // the render was asked to end, but has not yet
+    static constexpr double exportEndTimeout = 10.0;   // seconds, as on the Mac
+    bool endMasterCapture (double seconds);
     void startMasterExport (double start, double end, const juce::File& destination);
     bool isExportWaitingForTempos();
     void beginMasterCapture();

@@ -20,13 +20,6 @@ const std::vector<double> wavRates { 44100.0, 48000.0, 96000.0 };
 const std::vector<double> mp3Rates { 44100.0, 48000.0 };
 const std::vector<int> bitrates { 128, 192, 256, 320 };
 
-/** "44.1 kHz", "48 kHz" (as the Mac's sampleRateLabel). */
-juce::String rateLabel (double rate)
-{
-    return std::fmod (rate, 1000.0) == 0.0 ? juce::String ((int) (rate / 1000.0)) + " kHz"
-                                           : juce::String (rate / 1000.0, 1) + " kHz";
-}
-
 void setUpNumberEditor (juce::TextEditor& editor, double value)
 {
     editor.setText (juce::String (value, 3), false);
@@ -123,7 +116,7 @@ void MasterExportDialog::fillChoices()
     const auto& rates = mp3 ? mp3Rates : wavRates;
     for (size_t i = 0; i < rates.size(); ++i)
     {
-        rateBox.addItem (rateLabel (rates[i]), (int) i + 1);
+        rateBox.addItem (Theme::sampleRateLabel (rates[i]), (int) i + 1);
         if (std::abs (rates[i] - s.sampleRate) < 0.5)
             rateBox.setSelectedId ((int) i + 1, juce::dontSendNotification);
     }

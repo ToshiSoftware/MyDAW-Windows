@@ -642,6 +642,13 @@ void TransportBar::showMeterMenu (bool beatsPerBar)
     menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&target));
 }
 
+/** Wide enough for the longest rate, so that the bar does not move with it. */
+static int rateBadgeWidth()
+{
+    static const int width = juce::GlyphArrangement::getStringWidthInt (font (10.0f, true), "176.4 kHz") + 8;
+    return width;
+}
+
 juce::String TransportBar::timeText() const
 {
     const double time = std::max (0.0, projectState.currentTime());
@@ -709,8 +716,8 @@ void TransportBar::paint (juce::Graphics& g)
         g.setFont (monoFont (11.0f, true));
         const int formatY = beatsUnitButton.getY();
         g.drawText ("24-bit WAV", formatX, formatY, 80, 16, juce::Justification::centredLeft);
-        const auto rateText = juce::String (juce::roundToInt (audio.currentSampleRate() / 1000.0)) + " kHz";
-        const auto badge = juce::Rectangle<float> ((float) formatX + 82.0f, (float) formatY + 1.0f, 44.0f, 14.0f);
+        const auto rateText = sampleRateLabel (audio.currentSampleRate());
+        const auto badge = juce::Rectangle<float> ((float) formatX + 82.0f, (float) formatY + 1.0f, (float) rateBadgeWidth(), 14.0f);
         g.setColour (white (0.15));
         g.fillRoundedRectangle (badge, 3.0f);
         centredText (g, rateText, badge, juce::Colours::white, font (10.0f, true));
@@ -772,7 +779,7 @@ void TransportBar::resized()
     const int gap = 12;
     auto lcdWidth = [&]
     {
-        return 14 + timeWidth + 17 + 38 + 3 + 26 + (showsMeter ? 16 + 22 + 9 + 22 : 0) + (showsFormat ? 16 + 82 + 44 : 0) + 14;
+        return 14 + timeWidth + 17 + 38 + 3 + 26 + (showsMeter ? 16 + 22 + 9 + 22 : 0) + (showsFormat ? 16 + 82 + rateBadgeWidth() : 0) + 14;
     };
     auto rightWidth = [&] (int zoomLength, int otherLength)
     {

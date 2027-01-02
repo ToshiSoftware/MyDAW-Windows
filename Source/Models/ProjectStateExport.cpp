@@ -152,6 +152,8 @@ juce::File ProjectState::masterExportFolder() const
 
 bool ProjectState::beginMasterExportDialog()
 {
+    if (exportCancelled)
+        presentError (tr ("The export has not ended yet, because a plug-in does not respond. Try again later, or save the project and restart MyDAW."));
     if (audioEngine->isPlaying() || exportState.exporting)
         return false;
 
@@ -291,14 +293,18 @@ void ProjectState::startMasterExport (double start, double end, const juce::File
     // A note held in the plug-in's window is not part of the mix.
     ARAClipEditor::instance().close();
     syncEngine();
-    exportCapture = juce::File::getSpecialLocation (juce::File::tempDirectory)
-                        .getChildFile ("MyDAW-export-" + juce::Uuid().toString() + ".wav");
+    // Left behind when MyDAW ended during an export.
+    const auto temporary = juce::File::getSpecialLocation (juce::File::tempDirectory);
+    for (const auto& old : temporary.findChildFiles (juce::File::findFiles, false, "MyDAW-export-*.wav"))
+        old.deleteFile();
+    exportCapture = temporary.getChildFile ("MyDAW-export-" + juce::Uuid().toString() + ".wav");
     exportDestination = destination;
     exportStart = start;
     exportEnd = end;
     exportInRealTime = exportState.settings.rendersInRealTime;
     exportScrollTime = doc.timelineScrollTime;
     exportState.exporting = true;
+    exportCancelled = false;
     exportState.converting = false;
     exportState.progress = 0.0;
     exportTimer = std::make_unique<ExportTimer> ([this] { pollMasterExport(); });
@@ -375,6 +381,11 @@ bool ProjectState::interruptControlExport()
     if (! exportFromControl || ! exportState.exporting || exportState.converting || exportState.loadingInstruments)
         return false;
     const double now = currentTime();
+    if (! audioEngine->stopExportRender (exportCancelled ? 0.0 : exportEndTimeout))
+    {
+        exportCancelled = true;   // pollMasterExport does the rest
+        return false;
+    }
     audioEngine->finishExport();
     exportCapture.deleteFile();
     audioEngine->setCurrentTime (now);
@@ -402,6 +413,13 @@ void ProjectState::pollMasterExport()
             beginMasterCapture();   // may end the export, and this timer with it
         else if (juce::Time::getMillisecondCounterHiRes() >= exportDeadlineMs)
             finishMasterExport (false, tr ("The instruments' sounds could not be loaded in time."), false);
+        return;
+    }
+
+    if (exportCancelled)
+    {
+        if (! audioEngine->isExportRunning())
+            endMasterCapture (exportEndTimeout);   // and this timer with it
         return;
     }
 
@@ -450,6 +468,7 @@ void ProjectState::pollMasterExport()
 void ProjectState::finishMasterExport (bool ok, const juce::String& error, bool cancelled)
 {
     exportTimer.reset();
+    exportCancelled = false;
     exportFromControl = false;
     // A partly written file is not kept.
     if (! ok && exportState.converting)
@@ -474,11 +493,32 @@ void ProjectState::cancelMasterExport()
             exportConversion->signalThreadShouldExit();
         return;
     }
+    endMasterCapture (0.5);
+}
+
+/** Ends a capture without a file. False when its render still runs after
+    the given seconds: it was asked to end, and pollMasterExport does the rest once it
+    has. MyDAW can be used (and quit) meanwhile. */
+bool ProjectState::endMasterCapture (double seconds)
+{
+    if (! exportState.exporting || exportState.converting)
+        return true;
+    if (! audioEngine->stopExportRender (seconds))
+    {
+        exportCancelled = true;
+        return false;
+    }
     audioEngine->finishExport();
     restoreViewAfterExport();
     exportCapture.deleteFile();
     sendChangeMessage();
     finishMasterExport (false, {}, true);
+    return true;
+}
+
+bool ProjectState::endExportForQuit()
+{
+    return audioEngine->stopExportRender (exportEndTimeout);
 }
 
 void ProjectState::shutDownMasterExport()

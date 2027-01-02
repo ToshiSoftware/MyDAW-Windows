@@ -352,10 +352,13 @@ void MainDAWView::getCommandInfo (juce::CommandID id, juce::ApplicationCommandIn
         case saveProject:
             info.setInfo (tr ("Save Project…"), {}, file, 0);
             info.addDefaultKeypress ('s', ctrl);
+            // Not while playing, as on the Mac (the buttons are off then, too).
+            info.setActive (! projectState.engine().isPlaying());
             break;
         case saveProjectAs:
             info.setInfo (tr ("Save Project As…"), {}, file, 0);
             info.addDefaultKeypress ('s', ctrlShift);
+            info.setActive (! projectState.engine().isPlaying());
             break;
         case importMidi:
             info.setInfo (tr ("Import MIDI File…"), {}, file, 0);
@@ -383,6 +386,7 @@ void MainDAWView::getCommandInfo (juce::CommandID id, juce::ApplicationCommandIn
         case settings:
             info.setInfo (tr ("Settings…"), {}, file, 0);
             info.addDefaultKeypress (',', ctrl);
+            info.setActive (! projectState.engine().isPlaying());
             break;
         case exitApp:
             info.setInfo (tr ("Exit"), {}, file, 0);

@@ -129,6 +129,14 @@ public:
             controlCenter->shutdown();
         if (chatCenter != nullptr)
             chatCenter->shutdown();
+        if (projectState != nullptr && ! projectState->endExportForQuit())
+        {
+            // A plug-in hangs in the export's thread, which uses the engine:
+            // nothing of it can be taken down any more. The process ends with it.
+            audio->manager().closeAudioDevice();
+            settings->saveNow();
+            mydaw::ProcessUtils::exitNow();
+        }
         mainWindow = nullptr;
         chatCenter = nullptr;
         controlCenter = nullptr;

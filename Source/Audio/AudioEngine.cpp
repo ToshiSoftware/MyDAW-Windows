@@ -1246,12 +1246,24 @@ public:
     /** On return the thread no longer touches the engine. */
     void finish()
     {
+        while (! finish (60.0)) {}
+    }
+
+    /** The same, but false when it still runs after the given seconds. */
+    bool finish (double seconds)
+    {
         run_.wait.cancelled.store (true);
         signalThreadShouldExit();
+        const auto end = juce::Time::getMillisecondCounterHiRes() + seconds * 1000.0;
         // Never killed: it may be inside a plug-in, which may itself wait there
         // for the message thread (a singing instrument, until its voice is made).
         while (! waitForThreadToExit (10))
+        {
+            if (juce::Time::getMillisecondCounterHiRes() >= end)
+                return false;
             ProcessUtils::dispatchPluginMessages();
+        }
+        return true;
     }
 
     void run() override
@@ -1448,6 +1460,11 @@ double AudioEngine::exportFraction() const
 bool AudioEngine::isExportComplete() const
 {
     return exportRun != nullptr && exportRun->written.load() >= exportRun->endFrame - exportRun->startFrame;
+}
+
+bool AudioEngine::stopExportRender (double seconds)
+{
+    return exportRun == nullptr || exportRun->render == nullptr || exportRun->render->finish (seconds);
 }
 
 bool AudioEngine::finishExport()

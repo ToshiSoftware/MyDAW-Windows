@@ -337,6 +337,11 @@ bool ProjectState::loadProject (const juce::File& file, const std::optional<juce
     }
 
     cancelMasterExport();   // one started by export.mix, without a dialog
+    if (! endMasterCapture (exportEndTimeout))
+    {
+        presentError (tr ("The export has not ended yet, because a plug-in does not respond. Try again later, or save the project and restart MyDAW."));
+        return false;
+    }
     audioEngine->stop();
     ARAClipHost::closeAll();
     // Before anything that a plug-in, a driver or a file could make fail.

@@ -293,6 +293,10 @@ public:
     /** Stops playback, closes the file and puts the playhead back. True when
         the whole range was captured without a frame lost. */
     bool finishExport();
+    /** Asks an offline render to end and waits for it up to the given seconds. False
+        while it still runs (a plug-in may hang in there): finishExport would
+        wait for it without limit, and nothing of the engine may be taken down. */
+    bool stopExportRender (double seconds);
     /** The capture's sample rate (the device's when it started). */
     double exportSampleRate() const { return exportRate; }
 

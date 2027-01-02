@@ -238,8 +238,7 @@ void SettingsDialog::refreshRatesAndBuffers()
         const auto rate = AudioDeviceService::sampleRates[i];
         if (currentDevice && ! audio.supportsSampleRate (rate))
             continue;
-        // "44 kHz", as on the Mac.
-        sampleRateBox.addItem (trFormat ("%lld kHz", { juce::String ((int) (rate / 1000.0)) }), i + 1);
+        sampleRateBox.addItem (Theme::sampleRateLabel (rate), i + 1);
         if (std::abs (rate - previousRate) <= 0.5)
             sampleRateBox.setSelectedId (i + 1, juce::dontSendNotification);
     }
