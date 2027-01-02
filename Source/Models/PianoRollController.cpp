@@ -18,6 +18,7 @@ namespace mydaw
 PianoRollController::PianoRollController (ProjectState& state) : projectState (state), chosenLanes (NoteEditing::defaultLanes())
 {
     const auto& settings = AppSettings::get().properties();
+    chordLaneShown = settings.getBoolValue (AppSettings::pianoRollChordLaneKey, true);
     if (! settings.containsKey (AppSettings::pianoRollLanesKey))
         return;
     const auto saved = juce::StringArray::fromTokens (settings.getValue (AppSettings::pianoRollLanesKey), ",", {});
@@ -128,6 +129,18 @@ void PianoRollController::closeLaneWithoutTab()
         lane = Lane::velocity;
 }
 
+void PianoRollController::setShowsChordLane (bool shows)
+{
+    chordLaneShown = shows;
+    AppSettings::get().properties().setValue (AppSettings::pianoRollChordLaneKey, shows);
+    changed();
+}
+
+bool PianoRollController::canColourByChord() const
+{
+    return projectState.chordTrack().has_value() && drumKit() == nullptr;
+}
+
 juce::String PianoRollController::laneTitle (Lane lane)
 {
     switch (lane)
@@ -233,7 +246,8 @@ void PianoRollController::quantize()
     for (const int i : selection)
         targets.push_back ((size_t) i);
     beginEdit();
-    NoteEditing::quantize (*c, targets, gridTicks(), projectState.tempoMap(), startQuantize, endQuantize, keepLengthQuantize, quantizeStrength);
+    NoteEditing::quantize (*c, targets, gridTicks(), projectState.tempoMap(), startQuantize, endQuantize, keepLengthQuantize,
+                           quantizeStrength, isTripletGrid ? 0 : quantizeSwing);
     endEdit();
 }
 
@@ -743,11 +757,26 @@ void PianoRollController::copySelection()
     auto* c = clip();
     if (c == nullptr)
         return;
+    if (const auto points = selectedLanePoints(); ! points.empty())
+    {
+        CopiedPoints copied { lane, {} };
+        for (const int i : points)
+            copied.events.push_back (c->events[(size_t) i]);
+        std::stable_sort (copied.events.begin(), copied.events.end(), [] (const auto& a, const auto& b) { return a.tick < b.tick; });
+        const auto first = copied.events.front().tick;
+        for (auto& e : copied.events)
+            e.tick -= first;
+        clipboard.clear();
+        pointClipboard = std::move (copied);
+        changed();
+        return;
+    }
     std::vector<MIDINote> notes;
     for (const int i : validSelection())
         notes.push_back (c->notes[(size_t) i]);
     if (notes.empty())
         return;
+    pointClipboard.reset();
     auto origin = NoteEditing::timelineTick (*c, notes.front().startTick);
     for (const auto& n : notes)
         origin = std::min (origin, NoteEditing::timelineTick (*c, n.startTick));
@@ -762,15 +791,41 @@ void PianoRollController::copySelection()
 
 void PianoRollController::cutSelection()
 {
-    // Points of the lane cannot be copied, so not cut either.
-    if (selection.empty())
+    if (selection.empty() && selectedLanePoints().empty())
         return;
     copySelection();
     deleteSelection();
 }
 
+void PianoRollController::pastePoints()
+{
+    auto* c = clip();
+    if (c == nullptr || ! pointClipboard.has_value())
+        return;
+    const auto origin = snappedDown (projectState.playheadTick()) - c->startTick + c->contentOffsetTicks;
+    const auto target = lane == Lane::velocity ? pointClipboard->lane : lane;
+    // Tried on a copy: nothing inside the clip is no edit.
+    auto pasted = *c;
+    const auto points = NoteEditing::pasteLanePoints (pasted, pointClipboard->lane, target, pointClipboard->events, origin);
+    if (points.empty())
+    {
+        juce::LookAndFeel::getDefaultLookAndFeel().playAlertSound();
+        return;
+    }
+    beginEdit();
+    lane = target;
+    clip()->events = std::move (pasted.events);
+    setSelectedLanePoints (points);
+    endEdit();
+}
+
 void PianoRollController::paste()
 {
+    if (pointClipboard.has_value())
+    {
+        pastePoints();
+        return;
+    }
     auto* c = clip();
     if (c == nullptr || clipboard.empty())
         return;

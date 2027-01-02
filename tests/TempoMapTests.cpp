@@ -58,6 +58,20 @@ void places()
         check (p.bar == bar && p.beat == beat && p.tick == rest && map.nearestGridLine (tick, 960) == line && map.nearestBeat (tick) == nearest,
                "Mac: bar, beat and grid at tick " + juce::String (tick));
     }
+    const TempoMap straight;
+    for (const auto& [swing, late] : { std::pair (0, 480), std::pair (33, 640), std::pair (20, 576), std::pair (50, 720) })
+        check (straight.nearestGridLine (960 + 480, 480, swing) == 960 + late, "the off-beat eighth with swing " + juce::String (swing));
+    bool isSteady = true;
+    for (juce::int64 tick = 0; tick < 8 * 960; tick += 7)
+    {
+        const auto line = straight.nearestGridLine (tick, 240, 24);
+        isSteady = isSteady && straight.nearestGridLine (line, 240, 24) == line
+                && straight.nearestGridLine (tick, 240, 0) == straight.nearestGridLine (tick, 240);
+    }
+    check (isSteady, "a swung line stays where it is; no swing is the plain grid");
+    const TempoMap sevenEight ({ { 0, 120.0 } }, { { 0, { 7, 8 } } });
+    check (sevenEight.nearestGridLine (6 * 480 + 5, 480, 33) == 6 * 480 && sevenEight.nearestGridLine (8 * 480, 480, 50) == 7 * 480 + 720,
+           "7/8: the last eighth is straight, the pairs begin with the bar");
     const TempoMap shortBars ({ { 0, 400.0 } }, { { 0, { 1, 8 } } });
     const auto last = shortBars.barAtTick (MIDITiming::maximumTicks);
     check (shortBars.bar (last.index + 1).startTick > last.startTick, "the bars go on as far as there are ticks");

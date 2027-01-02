@@ -533,7 +533,7 @@ void ProjectState::endTimeSelection()
     }
 }
 
-void ProjectState::editTimeSelection (const std::function<void (std::vector<ClipDocument>&, const TimeSelection&)>& edit)
+void ProjectState::editTimeSelection (const std::function<void (TrackDocument&, const TimeSelection&)>& edit)
 {
     if (isEditLocked() || ! timeRange.has_value())
         return;
@@ -541,18 +541,32 @@ void ProjectState::editTimeSelection (const std::function<void (std::vector<Clip
     beginClipEdit();
     for (auto& t : doc.tracks)
         if (std::find (selection.trackIDs.begin(), selection.trackIDs.end(), t.id) != selection.trackIDs.end())
-            edit (t.clips, selection);
+            edit (t, selection);
     endClipEdit();
+}
+
+std::pair<juce::int64, juce::int64> ProjectState::ticksOf (const TimeSelection& selection) const
+{
+    const auto start = doc.tempoMap.tick (selection.start);
+    return { start, std::max (start, doc.tempoMap.tick (selection.end)) };
 }
 
 void ProjectState::deleteTimeSelection()
 {
-    editTimeSelection ([] (std::vector<ClipDocument>& clips, const TimeSelection& s) { ClipEdit::removeAudio (clips, s.start, s.end); });
+    editTimeSelection ([this] (TrackDocument& t, const TimeSelection& s)
+    {
+        ClipEdit::removeAudio (t.clips, s.start, s.end);
+        NoteEditing::removeRange (t.midiClips, ticksOf (s));
+    });
 }
 
 void ProjectState::cropToTimeSelection()
 {
-    editTimeSelection ([] (std::vector<ClipDocument>& clips, const TimeSelection& s) { ClipEdit::cropAudio (clips, s.start, s.end); });
+    editTimeSelection ([this] (TrackDocument& t, const TimeSelection& s)
+    {
+        ClipEdit::cropAudio (t.clips, s.start, s.end);
+        NoteEditing::cropToRange (t.midiClips, ticksOf (s));
+    });
 }
 
 void ProjectState::splitAtTimeSelection()
@@ -566,6 +580,7 @@ void ProjectState::splitAtTimeSelection()
     {
         if (std::find (selection.trackIDs.begin(), selection.trackIDs.end(), t.id) == selection.trackIDs.end())
             continue;
+        NoteEditing::splitAtRange (t.midiClips, ticksOf (selection));
         std::set<juce::String> before, all, made;
         for (const auto& c : t.clips)
             before.insert (c.id);
@@ -731,6 +746,8 @@ void ProjectState::copySelection()
     }
     struct Copied { int trackIndex; ClipDocument clip; };
     std::vector<Copied> copied;
+    struct CopiedMIDI { int trackIndex; MIDIClipDocument clip; };
+    std::vector<CopiedMIDI> copiedMIDI;   // of a time range
     double origin = 0.0;
     const auto lanes = visibleTrackIDs();
     auto laneIndex = [&] (const juce::String& id)
@@ -749,6 +766,8 @@ void ProjectState::copySelection()
                 continue;
             for (auto& p : ClipEdit::clipPieces (t.clips, timeRange->start, timeRange->end))
                 copied.push_back ({ index, p });
+            for (auto& p : NoteEditing::piecesIn (t.midiClips, ticksOf (*timeRange)))
+                copiedMIDI.push_back ({ index, p });
         }
         origin = timeRange->start;
     }
@@ -762,14 +781,12 @@ void ProjectState::copySelection()
         for (const auto& c : copied)
             origin = std::min (origin, c.clip.startTime);
     }
-    // MIDI clips are copied as clips only (a time range takes audio).
-    if (timeRange.has_value())
-        midiClipboard.clear();
-    else
+    if (! timeRange.has_value())
         copySelectedMIDIClips();
-    if (copied.empty())
+    if (copied.empty() && copiedMIDI.empty())
     {
-        if (! midiClipboard.empty())
+        // An empty range leaves what was copied before.
+        if (! timeRange.has_value() && ! midiClipboard.empty())
         {
             clipboard.clear();
             double midiStart = std::numeric_limits<double>::max();
@@ -788,6 +805,15 @@ void ProjectState::copySelection()
     int topIndex = std::numeric_limits<int>::max();
     for (const auto& c : copied)
         topIndex = std::min (topIndex, c.trackIndex);
+    for (const auto& c : copiedMIDI)
+        topIndex = std::min (topIndex, c.trackIndex);
+    if (timeRange.has_value())
+    {
+        const auto start = ticksOf (*timeRange).first;
+        midiClipboard.clear();
+        for (const auto& c : copiedMIDI)
+            midiClipboard.push_back ({ c.clip, c.clip.startTick - start, c.trackIndex - topIndex });
+    }
     const auto folder = projectOpen ? projectFolder() : juce::File();
     clipboard.clear();
     for (const auto& c : copied)

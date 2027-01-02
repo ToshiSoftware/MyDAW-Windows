@@ -117,7 +117,7 @@ private:
             g.setColour (white (0.5));
             g.drawText (e.date.formatted ("%H:%M:%S"), x, 0, 60, height, juce::Justification::centredLeft);
             x += 62;
-            g.setColour (e.ok ? juce::Colour (0xff34c759) : juce::Colour (0xffff3b30));
+            g.setColour (e.ok ? green : red);
             g.fillEllipse ((float) x, (float) height / 2.0f - 4.0f, 8.0f, 8.0f);
             x += 14;
             g.setColour (juce::Colours::white);
@@ -149,11 +149,11 @@ TransportBar::TransportBar (ProjectState& state, AudioDeviceService& audioServic
 
     // Undo and redo of clip edits: not while playing or recording.
     undoButton.drawFace = [this] (juce::Graphics& g, juce::Rectangle<float> r, bool, bool)
-    { iconFace (g, r, Icons::undo, white (undoButton.isEnabled() ? 0.75 : 0.3), white (0.08)); };
+    { iconFace (g, r, Icons::undo, white (undoButton.isEnabled() ? 1.0 : 0.3), white (0.08)); };
     undoButton.onClick = [this] { projectState.undo(); };
     undoButton.setTooltip (tr ("Undo Clip Edit"));
     redoButton.drawFace = [this] (juce::Graphics& g, juce::Rectangle<float> r, bool, bool)
-    { iconFace (g, r, Icons::redo, white (redoButton.isEnabled() ? 0.75 : 0.3), white (0.08)); };
+    { iconFace (g, r, Icons::redo, white (redoButton.isEnabled() ? 1.0 : 0.3), white (0.08)); };
     redoButton.onClick = [this] { projectState.redo(); };
     redoButton.setTooltip (tr ("Redo Clip Edit"));
 
@@ -289,8 +289,8 @@ TransportBar::TransportBar (ProjectState& state, AudioDeviceService& audioServic
     metronomeButton.drawFace = [this] (juce::Graphics& g, juce::Rectangle<float> r, bool, bool)
     {
         const bool on = projectState.document().metronomeEnabled;
-        roundedFill (g, r, on ? orange : white (0.12));
-        metronomeSymbol (g, r, on ? juce::Colours::black : juce::Colours::white, 14.0f);
+        roundedFill (g, r, on ? orange : systemButton);
+        metronomeSymbol (g, r, juce::Colours::white, 14.0f);
     };
     metronomeButton.onClick = [this] { projectState.setMetronomeEnabled (! projectState.document().metronomeEnabled); };
     metronomeButton.onRightClick = [this] { showClickVolume(); };
@@ -299,7 +299,7 @@ TransportBar::TransportBar (ProjectState& state, AudioDeviceService& audioServic
     tunerButton.drawFace = [this] (juce::Graphics& g, juce::Rectangle<float> r, bool, bool)
     {
         const bool on = isTunerShown && isTunerShown();
-        roundedFill (g, r, on ? cyan : white (0.12));
+        roundedFill (g, r, on ? cyan : systemButton);
         // A tuning fork: two prongs on a stem.
         const auto c = r.getCentre();
         juce::Path fork;
@@ -310,7 +310,7 @@ TransportBar::TransportBar (ProjectState& state, AudioDeviceService& audioServic
         fork.lineTo (c.x + 3.5f, c.y - 8.0f);
         fork.startNewSubPath (c.x, c.y + 2.5f);
         fork.lineTo (c.x, c.y + 8.5f);
-        g.setColour (on ? juce::Colours::black : juce::Colours::white);
+        g.setColour (juce::Colours::white);
         g.strokePath (fork, juce::PathStrokeType (1.7f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
     };
     tunerButton.onClick = [this]
@@ -442,7 +442,7 @@ TransportBar::TransportBar (ProjectState& state, AudioDeviceService& audioServic
         const bool lit = center != nullptr && center->activity().isLit();
         const bool failed = center != nullptr && center->serverError().isNotEmpty();
         roundedFill (g, r, lit ? cyan : white (0.08), 4.0f);
-        centredText (g, "AI", r, lit ? juce::Colours::black : (failed ? juce::Colour (0xffff3b30) : cyan), font (10.5f, true));
+        centredText (g, "AI", r, lit ? juce::Colours::black : (failed ? red : cyan), font (10.5f, true));
     };
     aiLampButton.onClick = [this] { showRecentCommands(); };
     aiLampButton.setTooltip (tr ("External control is on. Click to see recent commands."));
@@ -456,7 +456,7 @@ TransportBar::TransportBar (ProjectState& state, AudioDeviceService& audioServic
         icon (g, 0xE8F2, r, shown ? juce::Colours::black : orange, 13.0f);
         if (isChatResponding && isChatResponding())
         {
-            g.setColour (juce::Colour (0xff34c759));
+            g.setColour (green);
             g.fillEllipse (r.getRight() - 9.0f, r.getY() + 3.0f, 6.0f, 6.0f);
         }
     };

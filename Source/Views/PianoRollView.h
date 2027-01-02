@@ -6,7 +6,8 @@
 // with the keyboard (or a drum map's rows), the ruler, the notes and the lane
 // below them (velocity, pitch bend, aftertouch or a control change, by the tabs
 // over it; the three-line tab chooses which have one; its height is dragged by
-// the empty part of the tab row), and scroll bars for time and rows.
+// the empty part of the tab row), and scroll bars for time and rows. Over the
+// ruler lies the chord track, when the project has one (ChordLane).
 //
 // The canvas takes the keyboard when clicked: Delete, ↑↓ (transpose, or the
 // next way of striking on a drum map), ←→ (move in time, with a selection), Q
@@ -16,6 +17,7 @@
 
 #pragma once
 
+#include "ChordLane.h"
 #include "../Models/PianoRollController.h"
 #include "../Models/ProjectState.h"
 
@@ -45,6 +47,9 @@ private:
     std::unique_ptr<Inspector> inspector;
     std::unique_ptr<Toolbar> toolbar;
     std::unique_ptr<Canvas> canvas;
+    /** The chord track over the ruler, on the canvas's time scale. */
+    std::unique_ptr<ChordLane> chordLane;
+    bool showsChordLane() const;
     juce::ScrollBar scrollBar { false }, rowsScrollBar { true };
     bool hadClip = false;
 

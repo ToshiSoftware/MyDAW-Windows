@@ -4,9 +4,11 @@
 // Checks of the MIDI model (phase 7): ticks and seconds, what an instrument
 // track's clips play (MIDIPlaybackPlan), the chase before playing from a
 // position, mute / solo through output routing, the piano roll's note and lane
-// edits, writing MIDI files, the sustain pedal written into notes, and drum maps.
+// edits, writing MIDI files, the sustain pedal written into notes, drum maps,
+// the notes of chord names, and a time range on MIDI clips.
 
 #include "../Source/Models/Audibility.h"
+#include "../Source/Models/ChordTones.h"
 #include "../Source/Models/DrumMap.h"
 #include "../Source/Models/NoteEditing.h"
 #include "../Source/Audio/TransportLoop.h"
@@ -413,6 +415,11 @@ void noteTools()
     check (clip.notes[1].startTick == 75 && clip.notes[1].lengthTicks == 200, "a quarter of the way keeping the length");
 
     clip.notes = { note (0, 100, 60), note (30, 100, 64), note (960, 2000, 62), note (1920, 300, 65) };
+    clip.notes[0].startTick = 500;
+    auto swung = clip;
+    quantize (swung, { 0 }, 480, TempoMap(), false, false, true, 100, 33);
+    check (swung.notes[0].startTick == 640, "with swing the off-beat eighth goes to the triplet");
+    clip.notes[0].startTick = 0;
     legato (clip, { 0, 1, 2, 3 });
     check (clip.notes[0].lengthTicks == 960 && clip.notes[1].lengthTicks == 930 && clip.notes[2].lengthTicks == 960
                && clip.notes[3].lengthTicks == 300,
@@ -775,6 +782,147 @@ void drumMaps()
            "a folded drum is one row holding all its notes");
 }
 
+/** The chord track's names as notes (the Mac's table). */
+void chordTones()
+{
+    using namespace mydaw;
+    std::cout << "ChordTones" << std::endl;
+    const std::pair<const char*, const char*> table[] = {
+        { "C", "0 4 7" }, { "Cm", "0 3 7" }, { "C-", "0 3 7" }, { "Cmin7", "0 3 7 10" }, { "C7", "0 4 7 10" }, { "Cmaj7", "0 4 7 11" },
+        { "CM7", "0 4 7 11" }, { "C△7", "0 4 7 11" }, { "CΔ", "0 4 7 11" }, { "Cm7", "0 3 7 10" }, { "Cmi7", "0 3 7 10" }, { "CmM7", "0 3 7 11" },
+        { "Cm(maj7)", "0 3 7 11" }, { "Cm7b5", "0 3 6 10" }, { "Cm7-5", "0 3 6 10" }, { "Cm7(b5)", "0 3 6 10" }, { "Cø", "0 3 6 10" },
+        { "Cø7", "0 3 6 10" }, { "Cdim", "0 3 6" }, { "Cdim7", "0 3 6 9" }, { "C°7", "0 3 6 9" }, { "Co7", "0 3 6 9" }, { "Caug", "0 4 8" },
+        { "C+", "0 4 8" }, { "C+7", "0 4 8 10" }, { "Caug7", "0 4 8 10" }, { "C7#5", "0 4 8 10" }, { "Csus4", "0 5 7" }, { "Csus2", "0 2 7" },
+        { "Csus", "0 5 7" }, { "C7sus4", "0 5 7 10" }, { "C9sus4", "0 2 5 7 10" }, { "C6", "0 4 7 9" }, { "Cm6", "0 3 7 9" }, { "C69", "0 2 4 7 9" },
+        { "C6/9", "0 2 4 7 9" }, { "C6(9)", "0 2 4 7 9" }, { "Cadd9", "0 2 4 7" }, { "Cmadd9", "0 2 3 7" }, { "C(9)", "0 2 4 7" },
+        { "C(add9)", "0 2 4 7" }, { "C9", "0 2 4 7 10" }, { "Cmaj9", "0 2 4 7 11" }, { "CM9", "0 2 4 7 11" }, { "Cm9", "0 2 3 7 10" },
+        { "C7(9)", "0 2 4 7 10" }, { "C7(b9)", "0 1 4 7 10" }, { "C7-9", "0 1 4 7 10" }, { "C7(#9,b13)", "0 3 4 7 8 10" }, { "C7+9", "0 3 4 7 10" },
+        { "C7(9,13)", "0 2 4 7 9 10" }, { "C13", "0 2 4 7 9 10" }, { "Cm7(11)", "0 3 5 7 10" }, { "Cm11", "0 2 3 5 7 10" }, { "C7#11", "0 4 6 7 10" },
+        { "Cmaj7#11", "0 4 6 7 11" }, { "C7alt", "0 1 3 4 6 8 10" }, { "C5", "0 7" }, { "Comit3", "0 7" }, { "C7(no5)", "0 4 10" },
+        { "G/B", "2 7 11" }, { "Am7/G", "0 4 7 9" }, { "F on G", "0 5 7 9" }, { "FonG", "0 5 7 9" }, { "Bb", "2 5 10" }, { "B♭m7", "1 5 8 10" },
+        { "F#m7(b5)", "0 4 6 9" }, { "Ｆ＃ｍ７", "1 4 6 9" }, { "Db△7", "0 1 5 8" }, { "am7", "0 4 7 9" }, { "D/F#", "2 6 9" }, { "Gm7/C", "0 2 5 7 10" },
+        { "AMaj7", "1 4 8 9" }, { "Esus4", "4 9 11" }, { "Adim", "0 3 9" }, { "Cb", "3 6 11" }, { "C7/b9", "0 1 4 7 10" }, { "N.C.", "-" },
+        { "", "-" }, { "verse", "-" }, { "Am7-D7", "-" }, { "A/C#m", "-" }, { "Hello", "-" }, { "Chorus", "-" }, { "Bridge", "-" }, { "Ending", "-" },
+        { "C7z", "-" }, { "?", "-" }
+    };
+    for (const auto& [name, expected] : table)
+    {
+        const auto tones = ChordName::pitchClasses (juce::String::fromUTF8 (name));
+        juce::StringArray got;
+        if (tones.has_value())
+            for (const int tone : *tones)
+                got.add (juce::String (tone));
+        check ((tones.has_value() ? got.joinIntoString (" ") : juce::String ("-")) == expected,
+               juce::String::fromUTF8 (name) + " is " + got.joinIntoString (" ") + ", expected " + expected);
+    }
+
+    auto chord = [] (double start, double length, const char* name)
+    {
+        ChordEvent c;
+        c.startBeat = start;
+        c.lengthBeats = length;
+        c.name = name;
+        return c;
+    };
+    const ChordTones tones ({ chord (0, 4, "C"), chord (4, 2, "xyz"), chord (8, 4, "G7") });
+    check (tones.holds (64, 0, 100) == std::optional<bool> (true) && tones.holds (65, 960, 100) == std::optional<bool> (false),
+           "in the chord and outside it");
+    check (! tones.holds (65, 5 * 960, 100).has_value() && ! tones.holds (65, 7 * 960, 9999).has_value() && ! tones.holds (65, 12 * 960, 9).has_value(),
+           "no answer for an unknown name, between chords and after them");
+    check (tones.holds (65, 8 * 960 - 40, 960) == std::optional<bool> (true), "a note played early counts for the next chord");
+}
+
+/** Copied points into another place or lane. */
+void copiedPoints()
+{
+    using namespace mydaw;
+    using namespace mydaw::NoteEditing;
+    std::cout << "Copied points" << std::endl;
+    auto clip = midiClip (0, 3840);
+    clip.contentOffsetTicks = 960;
+    const auto bend = [] (juce::int64 tick, int value, int channel = 0) { return *laneEvent (Lane::pitchBend, tick, value, channel); };
+    clip.events = { bend (1000, 1), *laneEvent (controlLane (1), 2000, 9, 0), bend (2000, 2), bend (2050, 3, 1), bend (2100, 4), bend (2201, 5) };
+    const auto before = clip.events;
+    const std::vector<MIDIChannelEvent> copied { bend (0, 0), bend (100, 8192), bend (200, 16383) };
+
+    const auto pasted = pasteLanePoints (clip, Lane::pitchBend, Lane::pitchBend, copied, 2000);
+    check (pasted == std::set<int> { 2, 4, 5 } && clip.events.size() == 7 && clip.events[1].status == 0xB0 && clip.events[3].status == 0xE1,
+           "the lane's points they cover are replaced, other controls and channels stay");
+    clip.events = before;
+    check (pasteLanePoints (clip, Lane::pitchBend, controlLane (11), copied, 2000).size() == 3, "into another lane");
+    juce::String values;
+    for (const auto& e : clip.events)
+        if (laneShows (controlLane (11), e))
+            values << e.data2 << " ";
+    check (values == "0 64 127 ", "bend becomes 7 bits: " + values);
+    check (convertedLaneValue (0, controlLane (1), Lane::pitchBend) == 0 && convertedLaneValue (64, controlLane (1), Lane::pitchBend) == 8192
+               && convertedLaneValue (127, controlLane (1), Lane::pitchBend) == 16383 && convertedLaneValue (50, controlLane (1), controlLane (7)) == 50,
+           "and a control 14 bits, its middle the centre");
+    clip.events = before;
+    check (pasteLanePoints (clip, Lane::pitchBend, Lane::pitchBend, copied, 4700).size() == 1, "past the clip's end left out");
+    clip.events = before;
+    check (pasteLanePoints (clip, Lane::pitchBend, Lane::pitchBend, copied, 4800).empty() && sameEvents (clip.events, before),
+           "outside the clip nothing changes");
+}
+
+/** Splitting, deleting, cropping and copying a time range. */
+void clipRanges()
+{
+    using namespace mydaw;
+    using namespace mydaw::NoteEditing;
+    std::cout << "MIDI clip ranges" << std::endl;
+    auto first = midiClip (960, 3840);
+    first.id = "A";
+    first.contentOffsetTicks = 100;
+    first.notes = { note (100, 50), note (2000, 50) };
+    auto second = midiClip (3000, 4000);
+    second.id = "B";
+    const std::vector<MIDIClipDocument> clips { first, second };
+    auto places = [] (const std::vector<MIDIClipDocument>& list)
+    {
+        juce::StringArray text;
+        for (const auto& c : list)
+            text.add ((c.id == "A" || c.id == "B" ? c.id : juce::String ("new")) + " " + juce::String (c.startTick) + "+" + juce::String (c.lengthTicks)
+                      + "@" + juce::String (c.contentOffsetTicks));
+        return text.joinIntoString (", ");
+    };
+    auto expect = [&] (const std::vector<MIDIClipDocument>& list, const juce::String& expected, const juce::String& what)
+    {
+        check (places (list) == expected, what + ": " + places (list) + ", expected " + expected);
+    };
+
+    auto split = clips;
+    splitAtRange (split, { 1920, 2880 });
+    expect (split, "A 960+960@100, new 2880+1920@2020, B 3000+4000@0, new 1920+960@1060", "a split: the left keeps its ID, the piece cut out on top");
+    bool notesStay = true;
+    for (const auto& c : split)
+        if (c.id != "B")
+            notesStay = notesStay && c.notes.size() == 2 && timelineTick (c, c.notes[1].startTick) == timelineTick (first, 2000);
+    check (notesStay, "every piece's notes stay in place");
+    split = clips;
+    splitAtRange (split, { 0, 20000 });
+    expect (split, places (clips), "a range over whole clips splits nothing");
+    split = clips;
+    splitAtRange (split, { 965, 4795 });
+    expect (split, "A 960+3840@100, new 4795+2205@1795, B 3000+1795@0", "an edge close to a clip's end is that end");
+
+    auto removed = clips;
+    removeRange (removed, { 1920, 2880 });
+    expect (removed, "A 960+960@100, new 2880+1920@2020, B 3000+4000@0", "a hole");
+    removed = clips;
+    removeRange (removed, { 0, 3960 });
+    expect (removed, "A 3960+840@3100, B 3960+3040@960", "the start");
+    removed = clips;
+    removeRange (removed, { 0, 5000 });
+    expect (removed, "B 5000+2000@2000", "a whole clip");
+
+    auto cropped = clips;
+    cropToRange (cropped, { 1920, 2880 });
+    expect (cropped, "A 1920+960@1060", "a crop");
+    expect (piecesIn (clips, { 3960, 9000 }), "new 3960+840@3100, new 3960+3040@960", "the pieces copied");
+    check (piecesIn (clips, { 7000, 9000 }).empty(), "nothing outside the clips");
+}
+
 int runMIDITests()
 {
     failures = 0;
@@ -791,6 +939,9 @@ int runMIDITests()
     writtenMIDIFile();
     sustainToNotes();
     drumMaps();
+    chordTones();
+    copiedPoints();
+    clipRanges();
     std::cout << "  MIDI: " << (failures == 0 ? "OK" : juce::String (failures) + " failure(s)") << std::endl;
     return failures;
 }

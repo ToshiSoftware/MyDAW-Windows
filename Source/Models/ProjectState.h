@@ -1119,7 +1119,9 @@ private:
     void storeSelectionInDocument();
     std::vector<std::pair<juce::String, juce::String>> selectedAudioClips() const;
     std::optional<int> trackIndexNearestY (double y) const;
-    void editTimeSelection (const std::function<void (std::vector<ClipDocument>&, const TimeSelection&)>& edit);
+    void editTimeSelection (const std::function<void (TrackDocument&, const TimeSelection&)>& edit);
+    /** The time range in ticks (start, end). */
+    std::pair<juce::int64, juce::int64> ticksOf (const TimeSelection& selection) const;
     void editMenuTargets (const juce::String& trackID, const juce::String& clipID,
                           const std::function<void (const juce::String& trackID, ClipDocument&)>& edit);
     void releaseSelectionOfHiddenTracks();

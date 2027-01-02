@@ -2,10 +2,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 #include "ChordLane.h"
-#include "../Audio/AudioEngine.h"
 #include "../Models/ClipEditing.h"
 #include "../Models/Localization.h"
-#include "ArrangerView.h"
 #include "Theme.h"
 
 namespace mydaw
@@ -19,7 +17,7 @@ constexpr float edgeWidth = 6.0f;
 
 const juce::Colour ChordLane::boxColour = rgb (0.62, 0.45, 0.95);
 
-ChordLane::ChordLane (ArrangerView& o) : owner (o), projectState (o.state())
+ChordLane::ChordLane (ProjectState& state, std::unique_ptr<Host> h) : projectState (state), host (std::move (h))
 {
     setRepaintsOnMouseActivity (false);
     setTooltip (tr ("Chord track: double-click the lane to add a chord, double-click a chord to type its name."));
@@ -35,18 +33,17 @@ ChordLane::~ChordLane()
 
 juce::Rectangle<float> ChordLane::laneArea() const
 {
-    return getLocalBounds().toFloat().withTrimmedLeft ((float) ArrangerView::headerColumnWidth);
+    return getLocalBounds().toFloat().withTrimmedLeft (headerWidth());
 }
 
 float ChordLane::xOfBeat (double beat) const
 {
-    return (float) ArrangerView::headerColumnWidth
-         + drawable (projectState.tempoMap().secondsAtBeat (beat) * owner.pixelsPerSecond() - owner.scrollX());
+    return headerWidth() + drawable (host->xOfBeat (beat));
 }
 
 double ChordLane::beatAtX (float x) const
 {
-    return projectState.tempoMap().beat ((x - (float) ArrangerView::headerColumnWidth + owner.scrollX()) / owner.pixelsPerSecond());
+    return host->beatAtX ((double) (x - headerWidth()));
 }
 
 juce::Rectangle<float> ChordLane::rectOf (const ChordEvent& chord) const
@@ -84,15 +81,24 @@ void ChordLane::paint (juce::Graphics& g)
     const float height = (float) getHeight();
 
     // Header.
-    const auto header = getLocalBounds().withWidth (ArrangerView::headerColumnWidth);
+    const auto header = getLocalBounds().withWidth (host->headerWidth());
     g.setColour (rgb (0.15, 0.16, 0.18));
     g.fillRect (header);
-    g.setColour (boxColour);
-    g.setFont (font (10.0f, true));
-    g.drawText (juce::String::charToString ((juce::juce_wchar) 0x266B), header.withTrimmedLeft (10).withWidth (14), juce::Justification::centred);
-    g.setColour (white (0.85));
-    g.setFont (font (11.0f, true));
-    g.drawText (tr ("CHORD"), header.withTrimmedLeft (30), juce::Justification::centredLeft);
+    if (host->isOverPianoRoll())
+    {
+        g.setColour (white (0.85));
+        g.setFont (font (9.0f, true));
+        g.drawText (tr ("CHORD"), header, juce::Justification::centred);
+    }
+    else
+    {
+        g.setColour (boxColour);
+        g.setFont (font (10.0f, true));
+        g.drawText (juce::String::charToString ((juce::juce_wchar) 0x266B), header.withTrimmedLeft (10).withWidth (14), juce::Justification::centred);
+        g.setColour (white (0.85));
+        g.setFont (font (11.0f, true));
+        g.drawText (tr ("CHORD"), header.withTrimmedLeft (30), juce::Justification::centredLeft);
+    }
 
     // Lane.
     const auto lane = laneArea();
@@ -102,19 +108,16 @@ void ChordLane::paint (juce::Graphics& g)
     g.fillRect (lane);
 
     // Bar lines.
-    const double pps = owner.pixelsPerSecond();
-    if (pps > 0.0)
+    g.setColour (white (0.08));
+    const auto& map = projectState.tempoMap();
+    const auto ticksPerBeat = (double) MIDITiming::ticksPerBeat;
+    for (auto bar = map.barAtTick ((juce::int64) (std::max (0.0, beatAtX (lane.getX())) * ticksPerBeat));; bar = map.bar (bar.index + 1))
     {
-        g.setColour (white (0.08));
-        const auto& map = projectState.tempoMap();
-        for (auto bar = map.barAtTick (map.tick (owner.scrollX() / pps));; bar = map.bar (bar.index + 1))
-        {
-            const float x = (float) ArrangerView::headerColumnWidth + (float) (map.seconds (bar.startTick) * pps - owner.scrollX());
-            if (x > lane.getRight())
-                break;
-            if (x >= lane.getX())
-                g.fillRect (x, 0.0f, 1.0f, height);
-        }
+        const float x = xOfBeat ((double) bar.startTick / ticksPerBeat);
+        if (x > lane.getRight())
+            break;
+        if (x >= lane.getX())
+            g.fillRect (x, 0.0f, 1.0f, height);
     }
 
     if (const auto& track = projectState.chordTrack())
@@ -147,9 +150,12 @@ void ChordLane::paint (juce::Graphics& g)
     }
 
     // The playhead.
-    const float x = (float) ArrangerView::headerColumnWidth + drawable (owner.playheadTime() * pps - owner.scrollX());
-    g.setColour (owner.playheadColour());
-    g.fillRect (x - 1.0f, 0.0f, 2.0f, height);
+    const float x = headerWidth() + drawable (host->playheadX());
+    g.setColour (host->playheadColour());
+    if (host->isOverPianoRoll())
+        g.fillRect (x, 0.0f, 1.0f, height);
+    else
+        g.fillRect (x - 1.0f, 0.0f, 2.0f, height);
     lastPlayheadX = x;
 
     // Bottom line.
@@ -189,12 +195,12 @@ void ChordLane::mouseDown (const juce::MouseEvent& e)
 {
     if (nameField != nullptr)
         commitName();
-    if (e.position.x < (float) ArrangerView::headerColumnWidth)
+    if (e.position.x < headerWidth())
     {
         if (e.mods.isPopupMenu())
         {
             juce::PopupMenu menu;
-            menu.addItem (tr ("Hide Chord Track"), [s = &projectState] { s->hideChordTrack(); });
+            menu.addItem (tr ("Hide Chord Track"), [safe = juce::Component::SafePointer<ChordLane> (this)] { if (safe != nullptr) safe->host->hide(); });
             menu.showMenuAsync ({});
         }
         return;
@@ -285,12 +291,18 @@ void ChordLane::mouseUp (const juce::MouseEvent&)
 
 void ChordLane::mouseDoubleClick (const juce::MouseEvent& e)
 {
-    if (e.position.x < (float) ArrangerView::headerColumnWidth || e.mods.isPopupMenu())
+    if (e.position.x < headerWidth() || e.mods.isPopupMenu())
         return;
     if (auto* hit = chordAt (e.position))
         startEditing (hit->id);
     else
         startNewChord (beatAtX (e.position.x));
+}
+
+void ChordLane::mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelDetails& wheel)
+{
+    if (! host->wheel (e, wheel))
+        juce::Component::mouseWheelMove (e, wheel);
 }
 
 void ChordLane::globalMouseDown (const juce::MouseEvent& e)
@@ -300,7 +312,9 @@ void ChordLane::globalMouseDown (const juce::MouseEvent& e)
         return;
     if (getTopLevelComponent() != e.eventComponent->getTopLevelComponent())
         return;
-    projectState.clearChordSelection();
+    // The other chord row shows the same chords.
+    if (dynamic_cast<ChordLane*> (e.eventComponent) == nullptr && e.eventComponent->findParentComponentOfClass<ChordLane>() == nullptr)
+        projectState.clearChordSelection();
     if (nameField != nullptr)
         commitName();
 }
@@ -329,7 +343,7 @@ void ChordLane::showMenu (juce::Point<float> p)
                       [safe, beat] { if (safe != nullptr) safe->startNewChord (beat); });
     }
     menu.addSeparator();
-    menu.addItem (tr ("Hide Chord Track"), [s] { s->hideChordTrack(); });
+    menu.addItem (tr ("Hide Chord Track"), [safe] { if (safe != nullptr) safe->host->hide(); });
     menu.showMenuAsync ({});
 }
 

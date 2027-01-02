@@ -2,6 +2,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 #include "NoteEditing.h"
+#include "ClipEditing.h"
+#include "ClipLayering.h"
 #include "MIDITiming.h"
 
 #include <algorithm>
@@ -69,12 +71,12 @@ OverlapFixes overlapFixes (const std::vector<MIDINote>& notes)
 }
 
 void quantize (MIDIClipDocument& clip, const std::vector<size_t>& indices, juce::int64 step, const TempoMap& tempoMap,
-               bool starts, bool ends, bool keepLength, int strength)
+               bool starts, bool ends, bool keepLength, int strength, int swing)
 {
     const double share = juce::jlimit (1, 100, strength) / 100.0;
-    auto nearest = [&tempoMap, step, share] (juce::int64 tick)
+    auto nearest = [&tempoMap, step, share, swing] (juce::int64 tick)
     {
-        return tick + (juce::int64) std::llround ((double) (tempoMap.nearestGridLine (tick, step) - tick) * share);
+        return tick + (juce::int64) std::llround ((double) (tempoMap.nearestGridLine (tick, step, swing) - tick) * share);
     };
     for (auto index : indices)
     {
@@ -176,6 +178,126 @@ std::vector<MIDINote> changedNotes (const std::vector<MIDINote>& before, const s
             result.push_back (note);
     }
     return result;
+}
+
+std::optional<TickRange> partOf (const MIDIClipDocument& clip, TickRange range)
+{
+    constexpr juce::int64 shortest = 10;
+    const auto clipStart = clip.startTick, clipEnd = endTick (clip);
+    if (range.first >= clipEnd || range.second <= clipStart)
+        return std::nullopt;
+    auto start = std::max (range.first, clipStart), end = std::min (range.second, clipEnd);
+    if (start - clipStart < shortest)
+        start = clipStart;
+    if (clipEnd - end < shortest)
+        end = clipEnd;
+    if (end - start < shortest && ! (start == clipStart && end == clipEnd))
+        return std::nullopt;
+    return TickRange { start, end };
+}
+
+void keepRange (MIDIClipDocument& clip, TickRange range)
+{
+    clip.contentOffsetTicks += range.first - clip.startTick;
+    clip.startTick = range.first;
+    clip.lengthTicks = range.second - range.first;
+}
+
+namespace
+{
+MIDIClipDocument pieceOf (const MIDIClipDocument& clip, TickRange range)
+{
+    auto piece = clip;
+    piece.id = ClipEdit::newID();
+    keepRange (piece, range);
+    return piece;
+}
+} // namespace
+
+std::vector<MIDIClipDocument> piecesIn (const std::vector<MIDIClipDocument>& clips, TickRange range)
+{
+    std::vector<MIDIClipDocument> pieces;
+    for (const auto& clip : clips)
+        if (const auto part = partOf (clip, range))
+            pieces.push_back (pieceOf (clip, *part));
+    return pieces;
+}
+
+void splitAtRange (std::vector<MIDIClipDocument>& clips, TickRange range)
+{
+    std::vector<MIDIClipDocument> result;
+    std::set<juce::String> cut;
+    for (auto& clip : clips)
+    {
+        const auto part = partOf (clip, range);
+        const auto clipStart = clip.startTick, clipEnd = endTick (clip);
+        if (! part.has_value() || (part->first == clipStart && part->second == clipEnd))
+        {
+            result.push_back (std::move (clip));
+            continue;
+        }
+        // The first piece keeps the clip's ID.
+        auto inside = part->first > clipStart ? pieceOf (clip, *part) : clip;
+        keepRange (inside, *part);
+        cut.insert (inside.id);
+        std::optional<MIDIClipDocument> right;
+        if (part->second < clipEnd)
+            right = pieceOf (clip, { part->second, clipEnd });
+        if (part->first > clipStart)
+        {
+            keepRange (clip, { clipStart, part->first });
+            result.push_back (std::move (clip));
+        }
+        result.push_back (std::move (inside));
+        if (right.has_value())
+            result.push_back (std::move (*right));
+    }
+    clips = std::move (result);
+    if (! cut.empty())
+        ClipLayering::raiseClips (clips, cut, {});
+}
+
+void removeRange (std::vector<MIDIClipDocument>& clips, TickRange range)
+{
+    std::vector<MIDIClipDocument> result;
+    for (auto& clip : clips)
+    {
+        const auto part = partOf (clip, range);
+        const auto clipStart = clip.startTick, clipEnd = endTick (clip);
+        if (! part.has_value())
+        {
+            result.push_back (std::move (clip));
+            continue;
+        }
+        const bool hasLeft = part->first > clipStart, hasRight = part->second < clipEnd;
+        // What is left first keeps the clip's ID.
+        std::optional<MIDIClipDocument> right;
+        if (hasRight)
+        {
+            right = hasLeft ? pieceOf (clip, { part->second, clipEnd }) : clip;
+            keepRange (*right, { part->second, clipEnd });
+        }
+        if (hasLeft)
+        {
+            keepRange (clip, { clipStart, part->first });
+            result.push_back (std::move (clip));
+        }
+        if (right.has_value())
+            result.push_back (std::move (*right));
+    }
+    clips = std::move (result);
+}
+
+void cropToRange (std::vector<MIDIClipDocument>& clips, TickRange range)
+{
+    std::vector<MIDIClipDocument> result;
+    for (auto& clip : clips)
+        if (const auto part = partOf (clip, range))
+        {
+            keepRange (clip, *part);
+            result.push_back (std::move (clip));
+        }
+    clips = std::move (result);
 }
 
 void fitClip (MIDIClipDocument& clip, const std::vector<MIDINote>& notes, const TempoMap& tempoMap)
@@ -305,6 +427,15 @@ int laneValue (Lane lane, const MIDIChannelEvent& event)
         case Lane::aftertouch: return event.data1;
     }
     return event.data2;
+}
+
+int convertedLaneValue (int value, Lane from, Lane to)
+{
+    if (laneMaximum (to) == laneMaximum (from))
+        return value;
+    if (laneMaximum (to) < laneMaximum (from))
+        return value >> 7;
+    return value <= 64 ? value << 7 : 8192 + (value - 64) * 8191 / 63;
 }
 
 std::optional<MIDIChannelEvent> laneEvent (Lane lane, juce::int64 tick, int value, int channel)
@@ -491,5 +622,43 @@ void changeLanePoints (MIDIClipDocument& clip, Lane lane, const std::vector<MIDI
         if (auto changed = laneEvent (lane, e.tick, laneValue (lane, e) + change, eventChannel (e)))
             clip.events[(size_t) i] = *changed;
     }
+}
+
+std::set<int> pasteLanePoints (MIDIClipDocument& clip, Lane from, Lane to, const std::vector<MIDIChannelEvent>& copied,
+                               juce::int64 origin)
+{
+    const auto first = clip.contentOffsetTicks, last = first + clip.lengthTicks - 1;
+    std::vector<std::pair<MIDIChannelEvent, bool>> merged;   // true: pasted
+    std::set<int> channels;
+    for (const auto& e : copied)
+    {
+        const auto tick = origin + e.tick;
+        if (tick < first || tick > last)
+            continue;
+        if (const auto point = laneEvent (to, tick, convertedLaneValue (laneValue (from, e), from, to), eventChannel (e)))
+        {
+            merged.push_back ({ *point, true });
+            channels.insert (eventChannel (e));
+        }
+    }
+    if (merged.empty())
+        return {};
+    const auto low = std::max (origin, first), high = std::min (origin + copied.back().tick, last);
+    std::vector<std::pair<MIDIChannelEvent, bool>> kept;
+    for (const auto& e : clip.events)
+        if (! (laneShows (to, e) && e.tick >= low && e.tick <= high && channels.count (eventChannel (e)) > 0))
+            kept.push_back ({ e, false });
+    // In time order; at the same tick the pasted ones come last.
+    merged.insert (merged.begin(), kept.begin(), kept.end());
+    std::stable_sort (merged.begin(), merged.end(), [] (const auto& a, const auto& b) { return a.first.tick < b.first.tick; });
+    std::set<int> pasted;
+    clip.events.clear();
+    for (const auto& [event, isPasted] : merged)
+    {
+        if (isPasted)
+            pasted.insert ((int) clip.events.size());
+        clip.events.push_back (event);
+    }
+    return pasted;
 }
 } // namespace mydaw::NoteEditing

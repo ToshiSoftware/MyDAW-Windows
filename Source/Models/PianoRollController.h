@@ -58,6 +58,15 @@ public:
     double rowHeight = 12.0;
     /** Shows the same span as the arranger (scrolling with it); off after a scroll or zoom by hand. */
     bool followsArranger = false;
+    /** Shows the chord track over the ruler, when the project has one. Kept
+        for the next launch. */
+    bool showsChordLane() const { return chordLaneShown; }
+    void setShowsChordLane (bool shows);
+    /** Colours the notes by the chord track: red when not in the chord. */
+    bool marksNotesOutsideChords = false;
+    /** The colouring needs a chord track, and notes with a pitch (no drums). */
+    bool canColourByChord() const;
+    bool coloursByChord() const { return marksNotesOutsideChords && canColourByChord(); }
     /** Drums shown as one row. */
     std::set<juce::String> foldedDrums;
 
@@ -98,6 +107,10 @@ public:
     void toggleQuantizeKeepsLength();
     /** How far the quantize moves notes toward the grid, in percent. */
     int quantizeStrength = 100;
+    /** How late the quantize puts every second grid line, in percent of a
+        step: 0 is straight, 33 a triplet feel, 50 dotted. Not for a triplet grid. */
+    int quantizeSwing = 0;
+    static constexpr int maximumQuantizeSwing = 50;
     bool canQuantize() const;
     void quantize();
 
@@ -183,10 +196,12 @@ public:
     void applyVelocityOffset();
 
     // Clipboard -----------------------------------------------------------------------
-    bool canPaste() const { return ! clipboard.empty(); }
+    bool canPaste() const { return ! clipboard.empty() || pointClipboard.has_value(); }
+    /** The selected notes, or the points selected in the lane. */
     void copySelection();
     void cutSelection();
-    /** At the playhead (on the grid); the pasted notes are selected. */
+    /** At the playhead (on the grid); the pasted notes or points are selected.
+        Points go into the lane in view (into their own one from the velocity). */
     void paste();
 
     /** True while the piano roll has the keyboard (clicked, with a clip open). */
@@ -220,7 +235,17 @@ private:
     void closeLaneWithoutTab();
     void deleteSelectedLanePoints();
     bool startQuantize = true, endQuantize = false, keepLengthQuantize = false;
+    bool chordLaneShown = true;
+    /** What was copied last: notes, or points of the lane (their ticks from
+        the first one). Never both. */
     std::vector<MIDINote> clipboard;
+    struct CopiedPoints
+    {
+        Lane lane = Lane::velocity;
+        std::vector<MIDIChannelEvent> events;
+    };
+    std::optional<CopiedPoints> pointClipboard;
+    void pastePoints();
     struct EditStart
     {
         std::vector<MIDINote> notes;

@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>MyDAW for Windows Operation Manual v6.2</title>
+<title>MyDAW for Windows Operation Manual v6.3</title>
 <!-- MyDAW for Windows — Copyright (C) 2026 ToshiSoftware. SPDX-License-Identifier: AGPL-3.0-only -->
 <!-- The Windows edition of the Mac version's docs/manual/OperationManual_en.html. scripts/make-manual.ps1 makes the PDF. -->
 <style>
@@ -53,7 +53,7 @@ pre { background: #f3f5f7; padding: 8px 12px; border-radius: 4px; font-size: 9.5
 <div class="cover">
   <h1>MyDAW for Windows Operation Manual</h1>
   <div class="sub">From your first recording to editing, mixing and exporting</div>
-  <div><span class="ver">Version 6.2</span></div>
+  <div><span class="ver">Version 6.3</span></div>
   <div class="box">
     MyDAW is software (a DAW) for recording sound from a microphone or audio interface and for playing back, editing and mixing many tracks together. This manual describes the Windows version. Projects are shared with the Mac version: a project made on either one opens on the other.<br>
     This manual follows the order in which you actually work, so that even first-time DAW users will not get lost. Start by reading chapters 2 to 5 in order while you record your first song.<br>
@@ -325,7 +325,7 @@ pre { background: #f3f5f7; padding: 8px 12px; border-radius: 4px; font-size: 9.5
 <p>What you can do with a clip depends on where you take hold of it with the mouse.</p>
 <figure><img src="images/clip.svg" alt="Parts of a clip"><figcaption>Figure 6-1 Clip handles</figcaption></figure>
 <table>
-<tr><td class="n">1</td><td><b>Left / right edges (trim)</b>: move the pointer onto the clip&#8217;s left or right edge line and it turns into an arrow (pointing right → at the left edge, left ← at the right edge); drag to shorten or lengthen the audible part. Where a clip was split, the neighbouring clip's edge moves along, so only the place of the cut changes. If there is a fade at the cut, or the volumes differ, only the edge you drag moves.</td></tr>
+<tr><td class="n">1</td><td><b>Left / right edges (trim)</b>: move the pointer onto the clip&#8217;s left or right edge line and it turns into an arrow (|→ at the left edge, ←| at the right edge); drag to shorten or lengthen the audible part. Where a clip was split, the neighbouring clip's edge moves along, so only the place of the cut changes. If there is a fade at the cut, or the volumes differ, only the edge you drag moves.</td></tr>
 <tr><td class="n">2</td><td><b>Fade in</b>: drag the white dot at the top left to the right so the sound starts gradually. Over the dot, the pointer turns into a pointing hand.</td></tr>
 <tr><td class="n">3</td><td><b>Fade out</b>: drag the white dot at the top right to the left so the sound ends gradually (the pointer turns into a pointing hand, as for the fade in).</td></tr>
 <tr><td class="n">4</td><td><b>Gain</b>: drag the short bar at the top centre up or down to change the clip volume (−∞ to +36 dB; below −72 dB it becomes −∞, silence). Over the bar, the pointer turns into an up-down arrow.</td></tr>
@@ -385,18 +385,18 @@ pre { background: #f3f5f7; padding: 8px 12px; border-radius: 4px; font-size: 9.5
 <h3>Selecting a time range</h3>
 <p>Instead of whole clips, you can select “from this second to that second”. Use it to remove or keep just part of a clip.</p>
 <ol class="steps">
-<li>Drag in the <b>lower half</b> of a clip from where the range should start to where it should end. With <span class="key">Ctrl</span> held down, you can also start in the upper half of a clip or on an empty spot.</li>
+<li>Drag in the <b>lower half</b> of an audio or MIDI clip from where the range should start to where it should end. With <span class="key">Ctrl</span> held down, you can also start in the upper half of a clip or on an empty spot.</li>
 <li>The range is shown as a white band (figure 6-2, item 3). Drag up or down to extend it over several tracks. Volume automation dots in the range are selected with it and turn white (chapter 9). <span class="key">Shift</span>-click inside the range to deselect only the range; the dots stay selected.</li>
 <li>Then use one of these:</li>
 </ol>
 <table>
 <tr><th>Action</th><th>Result</th></tr>
-<tr><td><span class="key">Delete</span> (or right-click → <b>Delete Range</b>)</td><td>Removes the audio inside the range (leaving silence). Clips are split at the range edges. <span class="key">Delete</span> also deletes the automation dots that are selected (chapter 9).</td></tr>
-<tr><td>Right-click → <b>Crop to Range</b></td><td>Keeps only the audio inside the range and removes what is before and after it.</td></tr>
+<tr><td><span class="key">Delete</span> (or right-click → <b>Delete Range</b>)</td><td>Removes the audio (in MIDI clips, the notes) inside the range, leaving silence. Clips are split at the range edges. <span class="key">Delete</span> also deletes the automation dots that are selected (chapter 9).</td></tr>
+<tr><td>Right-click → <b>Crop to Range</b></td><td>Keeps only what is inside the range and removes what is before and after it.</td></tr>
 <tr><td><span class="key">Ctrl+T</span> (or right-click → <b>Split at Range Edges</b>)</td><td>Splits clips at both ends of the range. The piece cut out goes to the top layer (chapter 7).</td></tr>
 <tr><td>Right-click → <b>Repeat This Range</b></td><td>Plays the range again and again (chapter 5).</td></tr>
 <tr><td>Right-click → <b>Punch This Range</b></td><td>Makes it the punch range and turns P on (chapter 7).</td></tr>
-<tr><td><span class="key">Ctrl+C</span> / <span class="key">Ctrl+X</span></td><td>Copies / cuts the audio inside the range, along with the automation dots that are selected (chapter 9).</td></tr>
+<tr><td><span class="key">Ctrl+C</span> / <span class="key">Ctrl+X</span></td><td>Copies / cuts the audio (in MIDI clips, the notes) inside the range, along with the automation dots that are selected (chapter 9).</td></tr>
 </table>
 
 <h3>Cut, copy, paste and duplicate</h3>
@@ -517,6 +517,7 @@ pre { background: #f3f5f7; padding: 8px 12px; border-radius: 4px; font-size: 9.5
 <li>The joins automatically get a <b>crossfade</b> (item 3), so there are no gaps or clicks. The default is 10 ms with an equal-power shape. Across the crossfade, one waveform shows both sounds together, as you hear them.</li>
 <li>Moving the fade handles of the upper clip (item 4) changes the crossfade length, and the diamond in the middle of the fade line changes its shape (chapter 6). The lower clip automatically gets the same shape mirrored. You can also change the length and shape of the lower clip's fade while part of it shows beside the upper clip. When all of it is hidden, it has no line and no handles.</li>
 <li>If you move or delete the upper clip, the lower clip automatically plays normally again.</li>
+<li>You can also drag the <b>left and right edges of the lower clip</b> where they lie under the upper one. The pointer turns into an arrow over such an edge. The upper clip does not move. Where an edge or handle of the upper clip is at the same place, that one is used.</li>
 <li>You can punch in as many times as you like over the same place. A new take always starts on top, and every join gets its own crossfade.</li>
 </ul>
 <div class="tip"><b>Fine-tuning the range</b>The whole pass is saved, including audio outside the range. Drag the edges of the upper clip to extend the re-recorded part.</div>
@@ -1146,10 +1147,11 @@ pre { background: #f3f5f7; padding: 8px 12px; border-radius: 4px; font-size: 9.5
 <h3>Editing MIDI clips</h3>
 <table style="break-inside:auto;page-break-inside:auto">
 <tr><th>To</th><th>Do this</th></tr>
-<tr><td>Select</td><td>Click. <span class="key">Shift</span>-click adds to or removes from the selection.</td></tr>
-<tr><td>Move</td><td>Drag (on beats while snap is on). Drag up or down to move it to another instrument track.</td></tr>
+<tr><td>Select</td><td>Click. <span class="key">Shift</span>-click or <span class="key">Ctrl</span>-click adds to or removes from the selection.</td></tr>
+<tr><td>Move</td><td>Drag the <b>upper half</b> of the clip (on beats while snap is on). Drag up or down to move it to another instrument track.</td></tr>
 <tr><td>Copy</td><td><span class="key">Alt</span>-drag, or <span class="key">Ctrl+C</span> then <span class="key">Ctrl+V</span> (at the playhead).</td></tr>
-<tr><td>Trim</td><td>Drag the clip's left or right edge. Hidden notes do not play, and come back when the edge is moved back.</td></tr>
+<tr><td>Select a time range</td><td>Drag in the <b>lower half</b> of the clip. As with audio clips, you can then split at both ends of the range (<span class="key">Ctrl+T</span>), delete it, copy it and so on (“Selecting a time range” in chapter 6). A note that reaches over a cut stops where the clip before the cut ends.</td></tr>
+<tr><td>Trim</td><td>Drag the clip's left or right edge. Hidden notes do not play, and come back when the edge is moved back. An edge that lies under another clip can be dragged in the same way.</td></tr>
 <tr><td>Right-click menu</td><td>Mute Clip / Unmute Clip, Duplicate Clip (at the playhead), Split at Cursor, <b>Merge Clips</b>, <b>Apply Sustain to Notes…</b>, <b>Bring This Clip to Top</b>, Delete Clip, cut, copy and paste.</td></tr>
 <tr><td>Change the layer order</td><td>Each clip shows its layer number at the top left, counted through the whole track (1 is the bottom). Right-click and choose <b>Bring This Clip to Top</b> or <b>Bring Hidden Clip to Top</b>. Overlapping MIDI clips all play, so this only changes which one is drawn and clicked first.</td></tr>
 <tr><td>Merge clips</td><td>Select two or more clips on one track, right-click and choose <b>Merge Clips</b>: they become one clip that plays the same.</td></tr>
@@ -1161,14 +1163,15 @@ pre { background: #f3f5f7; padding: 8px 12px; border-radius: 4px; font-size: 9.5
 <h3>The piano roll</h3>
 <p>Double-click an empty part of an instrument track's lane: an empty MIDI clip one bar long is made from that bar and opened in the piano roll, for entering notes without a MIDI keyboard.</p>
 <p>Double-click a selected MIDI clip: the bottom panel switches to the piano roll and shows the whole clip (on a clip that is not selected, a double-click only selects it). The <b>Mixer</b> / <b>Piano Roll</b> tabs on the panel's bar switch too.</p>
-<figure class="shot"><img src="images/piano-roll.png" alt="Piano roll" style="width:100%"><figcaption>Figure 12-2 Piano roll (sustain in the lower lane)</figcaption></figure>
+<figure class="shot"><img src="images/piano-roll.png" alt="Piano roll" style="width:100%"><figcaption>Figure 12-2 Piano roll (notes outside the chord shown in red, sustain in the lower lane)</figcaption></figure>
 <table>
 <tr><th>Part</th><th>What it shows</th></tr>
 <tr><td>Inspector (left)</td><td>Default values, note length adjustment, velocity adjustment, transpose, octave shift and swing adjustment (see "Quantize and adjustments" below).</td></tr>
-<tr><td>Toolbar</td><td>Arrow, pencil and eraser tools, audition on/off (speaker), <b>Qtz</b> and the quantize modes, snap to grid, follow the track view, zoom.</td></tr>
+<tr><td>Toolbar</td><td>Arrow, pencil and eraser tools, audition on/off (speaker), <b>Qtz</b> and the quantize modes, snap to grid, follow the track view, the chord track (purple notes), notes outside the chord in red (red note), zoom.</td></tr>
+<tr><td>Chord track</td><td>The track view's chord track, over the ruler. Edit it in either place; the other follows at once ("Chord track" in chapter 13).</td></tr>
 <tr><td>Keyboard</td><td>Click a key to hear it (whether audition is on or not). C3 is MIDI note 60.</td></tr>
 <tr><td>Ruler</td><td>Click or drag to move the playhead. The mouse wheel zooms in time.</td></tr>
-<tr><td>Notes</td><td>The colour shows the velocity (green soft, red loud). Rest the pointer on a note to see its name and velocity. Outside the clip is shaded, and where the track has no clip the rows’ stripes are gone. The notes of the track’s other clips are drawn faint and grey where they play (they cannot be edited here; double-click there to open that clip). Notes hidden by a trim or a split are not shown; extend the clip’s edge to bring them back.</td></tr>
+<tr><td>Notes</td><td>The colour shows the velocity (green soft, red loud). With the red note button on, notes of the chord are green, <b>notes outside it red</b>, and notes without a chord blue (brighter when louder). Rest the pointer on a note to see its name and velocity. Outside the clip is shaded, and where the track has no clip the rows’ stripes are gone. The notes of the track’s other clips are drawn faint and grey where they play (they cannot be edited here; double-click there to open that clip). Notes hidden by a trim or a split are not shown; extend the clip’s edge to bring them back.</td></tr>
 <tr><td>Lower lane</td><td>The tabs above it switch between <b>Velocity</b>, <b>Pitch Bend</b>, <b>Modulation</b> (the modulation wheel), <b>Aftertouch</b> (how hard keys are pressed down) and <b>Sustain</b> (the sustain pedal). You can add other controls (see the next row). Velocity is the height of each line; the others are a graph of dots where the value changes, joined by lines. The fainter line from the last dot to the clip's end shows the value carrying on. The graphs of the track's other clips are shown in grey. What lies outside this clip because its edges were trimmed is shown as a faint grey dashed line (it is not played, and comes back when you lengthen the clip). Both are to look at only and cannot be edited. Pitch bend is 0 at the centre. Drag the empty space right of the tabs up or down to change the lane's height (from half to twice the normal height).</td></tr>
 <tr><td>Adding and removing controls</td><td>Click the <b>three lines</b> at the left end of the tabs to open a dialog (figure 12-3). Choose a control such as Expression (CC 011) in the right list and press <b>&lt;&lt; Add</b> to give it a tab that is always shown; choose one in the left list and press <b>Remove &gt;&gt;</b> to take its tab away. Double-clicking moves a control too, and you can search by name or number. Removing a tab does not delete the clip's data, which still plays. </td></tr>
 <tr><td>Tabs with a ＊</td><td>A control found in the MIDI clips of the track in the piano roll has a ＊ before its name, and gets a tab by itself even if you have not chosen it. When you open a clip of another track, the tabs of controls that track does not have go away (those you chose to show always stay).</td></tr>
@@ -1188,7 +1191,7 @@ pre { background: #f3f5f7; padding: 8px 12px; border-radius: 4px; font-size: 9.5
 <tr><td>Selecting in the velocity lane</td><td>With the <b>arrow tool</b>, drag a frame from anywhere but a dot: the notes whose dot (the top of the velocity line) is inside are selected. Useful for picking only the loud or only the soft notes. <span class="key">Shift</span>-drag adds to the selection.</td></tr>
 <tr><td>Setting velocities in the lane</td><td>With the <b>pencil tool</b>, drag up or down to set the velocity of the note there; drag sideways to change the notes you pass. <span class="key">Alt</span>-drag draws a straight line and sets the notes under it along the line. With notes selected, only they change.</td></tr>
 <tr><td>Editing pitch bend, modulation and so on</td><td><b>Pencil tool</b>: click or drag to draw the graph (it replaces the values over the span you draw); <span class="key">Alt</span>-drag draws a straight line. <b>Eraser tool</b>: click or drag over dots to delete them. <b>Arrow tool</b>: drag dots to move them (see the next row). Pitch bend snaps to 0 near the centre. Wheel movements on a MIDI keyboard are recorded here.</td></tr>
-<tr><td>Selecting and moving dots of the graph</td><td>With the <b>arrow tool</b>, drag a frame from anywhere but a dot: the dots inside are selected and turn white. <span class="key">Shift</span>-drag adds more; <span class="key">Shift</span>-click adds or takes out one dot. Drag any selected dot <b>sideways to move them in time</b> or <b>up or down to change their values</b>; all the selected dots change by the same amount (the direction you start in decides). With snap on, the dot you drag goes to the grid. <span class="key">←</span> / <span class="key">→</span> move them too (<span class="key">Shift</span>: a bar, <span class="key">Alt</span>: finely), and <span class="key">Delete</span> deletes them. Dots stay inside the clip. Where a run of selected dots lands on other dots, it replaces them. In the lane of sustain and other pedals, a frame across the middle selects both on and off dots, one in the upper half only the on dots, and one in the lower half only the off dots.</td></tr>
+<tr><td>Selecting and moving dots of the graph</td><td>With the <b>arrow tool</b>, drag a frame from anywhere but a dot: the dots inside are selected and turn white. <span class="key">Shift</span>-drag adds more; <span class="key">Shift</span>-click adds or takes out one dot. Drag any selected dot <b>sideways to move them in time</b> or <b>up or down to change their values</b>; all the selected dots change by the same amount (the direction you start in decides). With snap on, the dot you drag goes to the grid. <span class="key">←</span> / <span class="key">→</span> move them too (<span class="key">Shift</span>: a bar, <span class="key">Alt</span>: finely), and <span class="key">Delete</span> deletes them. Copy them with <span class="key">Ctrl+C</span> (<span class="key">Ctrl+X</span> cuts) and <b>paste them at the playhead</b> with <span class="key">Ctrl+V</span>, into another tab too if you like; dots already in that stretch are replaced. Dots stay inside the clip. Where a run of selected dots lands on other dots, it replaces them. In the lane of sustain and other pedals, a frame across the middle selects both on and off dots, one in the upper half only the on dots, and one in the lower half only the off dots.</td></tr>
 <tr><td>Editing sustain and other pedals</td><td>Sustain, portamento, sostenuto, soft pedal, legato and hold 2 are switched on and off, so they are drawn as steps (64 and above is on). With the <b>pencil tool</b>, click the upper half of the lane to switch on (127) at that place and the lower half to switch off (0). The state lasts until the next dot, so click once where the pedal goes down and once where it comes up. A piano that sends how far the pedal is pressed (half pedal) as values from 0 to 127 has them recorded, shown and played as they are; what the values in between do to the sound depends on the instrument. To enter such values, <span class="key">Alt</span>-drag a straight line with the pencil, or drag a dot up or down with the <b>arrow tool</b>.</td></tr>
 <tr><td>Right-click menu</td><td>Mute Notes, Unmute Notes, Cut, Copy, Paste at Playhead, Duplicate Notes, Delete Notes, Select All Notes.</td></tr>
 <tr><td>Follow the track view</td><td>While on, shows the same time span as the track view and scrolls with it while playing. Scrolling sideways or zooming in the piano roll turns it off. It stays on when you open another MIDI clip, and the view does not zoom to the clip.</td></tr>
@@ -1239,7 +1242,8 @@ pre { background: #f3f5f7; padding: 8px 12px; border-radius: 4px; font-size: 9.5
 <table style="break-inside:auto;page-break-inside:auto">
 <tr><th>Item</th><th>What it does</th></tr>
 <tr><td><b>Qtz</b> (<span class="key">Q</span>)</td><td>Moves the notes to the nearest grid line. The grid is <b>Default Values → Note Length / Quantize</b> in the inspector; the mode buttons next to Qtz say what moves.</td></tr>
-<tr><td>Quantize strength</td><td><b>Quantize Strength</b> in the left panel sets how close to the grid the notes go. 100% puts them exactly on it; 50% halves the distance. Use less to keep the feel of the performance.</td></tr>
+<tr><td>Quantize strength</td><td>The <b>Quantize Strength</b> slider in the left panel sets how close to the grid the notes go. 100% puts them exactly on it; 50% halves the time between each note and the grid. Use less to keep the feel of the performance.</td></tr>
+<tr><td>Quantize swing</td><td>Delays the off-beats for a <b>swung rhythm</b>. On the slider, 0% is straight, 33% a triplet feel and 50% dotted. With a 1/8 grid the off-beats are the middle of each beat (the "and" of "1 and 2 and"); with 1/16 they are the second and fourth quarters of each beat. Not used with a triplet grid.</td></tr>
 <tr><td>[|←]</td><td>Moves note starts to the grid (ends stay).</td></tr>
 <tr><td>[→|]</td><td>Moves note ends to the grid (starts stay). With [|←] also on, both ends move.</td></tr>
 <tr><td>[|←|]</td><td>Moves note starts to the grid, keeping their length. Turning it on turns off [|←] and [→|].</td></tr>
@@ -1315,6 +1319,7 @@ pre { background: #f3f5f7; padding: 8px 12px; border-radius: 4px; font-size: 9.5
 <li><b>Selecting and deleting</b>: click to select, <span class="key">Shift</span>- or <span class="key">Ctrl</span>-click to add to the selection. Delete with <span class="key">Delete</span> or <b>Delete Chord</b> in the right-click menu.</li>
 <li><b>Hiding it</b>: choose <b>Hide Chord Track</b> in the <span class="btn">+</span> menu, or right-click its name or the lane. The chords stay and are there again when you show the track.</li>
 </ul>
+<p><b>You can edit it over the piano roll too.</b> The purple notes button in the piano roll's toolbar shows it above the ruler (and makes one if there is none). The red note button next to it turns the notes outside the chord red. It reads names such as C, Am7, F#m7(b5), G7/B and C7(b9); where it cannot read a name, notes are not judged. It does not work with drum instruments.</p>
 <p>Chord edits can be undone with <span class="key">Ctrl+Z</span>. Chords are stored in beats, so they move with a tempo change. Chord tracks written in the Mac version open as they are. You can also ask the AI chat, for example "Write C, Am, F, G from bar 1" (chapter 18).</p>
 
 <h2 class="chapter" id="ch14">14. Adjusting the view</h2>
@@ -1622,7 +1627,7 @@ gemini mcp list</pre>
 <tr><td><span class="key">Shift</span>-click (in the selected range)</td><td>Deselect only the range (on a dot: add or take out the dot)</td></tr>
 <tr><td><span class="key">Alt</span>-drag (clip)</td><td>Duplicate while moving</td></tr>
 <tr><td><span class="key">Shift</span>-drag (clip)</td><td>Move to a track above or below without changing the time (with <span class="key">Alt</span>: copy)</td></tr>
-<tr><td>Drag (lower half of an audio clip)</td><td>Select a time range (also in a take)</td></tr>
+<tr><td>Drag (lower half of a clip)</td><td>Select a time range (also in a take)</td></tr>
 <tr><td>Double-click (fade diamond)</td><td>Reset the fade to the shape that suits the place</td></tr>
 <tr><td>Click (time display in the transport bar)</td><td>Switch between beats and time</td></tr>
 <tr><td>Mouse wheel over the ruler / <span class="key">Ctrl</span> + mouse wheel / pinch</td><td>Horizontal zoom</td></tr>
@@ -1644,7 +1649,7 @@ gemini mcp list</pre>
 <tr><td><span class="key">Ctrl+D</span></td><td>Duplicate the selected notes right after them</td></tr>
 <tr><td><span class="key">Q</span></td><td>Quantize the selected notes</td></tr>
 <tr><td><span class="key">Ctrl+M</span></td><td>Mute / unmute the selected notes</td></tr>
-<tr><td><span class="key">Ctrl+X</span> / <span class="key">Ctrl+C</span> / <span class="key">Ctrl+V</span></td><td>Cut / copy / paste notes at the playhead</td></tr>
+<tr><td><span class="key">Ctrl+X</span> / <span class="key">Ctrl+C</span> / <span class="key">Ctrl+V</span></td><td>Cut / copy / paste notes (or the selected dots of the lower lane) at the playhead</td></tr>
 <tr><td><span class="key">Ctrl+A</span></td><td>Select all notes inside the clip</td></tr>
 <tr><td><span class="key">Alt</span>+drag (note) / (velocity lane) / (pitch bend and other lanes, pencil)</td><td>Copy and move / set velocities along a straight line / draw a straight line</td></tr>
 <tr><td><span class="key">Ctrl</span>+wheel / <span class="key">Alt</span>+wheel</td><td>Zoom in time / zoom the rows</td></tr>
@@ -1724,6 +1729,6 @@ gemini mcp list</pre>
 <tr><td>Claude / Claude Code</td><td>Anthropic's AI / the tool for using that AI on a computer. MyDAW's chat talks to Claude through Claude Code.</td></tr>
 <tr><td>External control</td><td>A program such as an AI operating MyDAW. Accepted only when turned on in Settings.</td></tr>
 </table>
-<p class="small">MyDAW for Windows Operation Manual v6.2 / for Windows 10 and 11 (64-bit) / <code>https://github.com/ToshiSoftware/MyDAW-Windows</code></p>
+<p class="small">MyDAW for Windows Operation Manual v6.3 / for Windows 10 and 11 (64-bit) / <code>https://github.com/ToshiSoftware/MyDAW-Windows</code></p>
 </body>
 </html>

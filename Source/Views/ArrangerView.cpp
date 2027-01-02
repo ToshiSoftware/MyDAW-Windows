@@ -600,6 +600,7 @@ public:
             return;   // a folder's lane takes no clicks
         hitTrackID = hit.trackID;
         hitClipID = hit.clipID;
+        trimClipID = hit.trimClipID;
         if (hit.takeRange)
         {
             mode = Mode::pendingTakeRange;
@@ -612,6 +613,7 @@ public:
             else
             {
                 mode = Mode::midiPending;
+                pressedInLowerHalf = hit.lowerHalf;
                 midiPressDown (e);
             }
             return;
@@ -718,8 +720,9 @@ public:
                 break;
             case Mode::pendingTrimLeft:
             case Mode::pendingTrimRight:
-                if (distance < 10 || c == nullptr)
+                if (distance < 10 || state.clip (hitTrackID, trimClipID) == nullptr)
                     return;
+                hitClipID = trimClipID;
                 state.beginClipTrim (hitTrackID, hitClipID, mode == Mode::pendingTrimLeft);
                 mode = mode == Mode::pendingTrimLeft ? Mode::trimLeft : Mode::trimRight;
                 break;
@@ -919,13 +922,13 @@ public:
         const auto* t = hit.onTrack ? owner.projectState.track (hit.trackID) : nullptr;
         // An open hand over the upper half of a clip and of a take, where clips
         // are moved; the text pointer over a clip's lower half, which selects ranges.
-        const bool isAudioClip = hit.clipID.isNotEmpty() && ! hit.midi && ! hit.fileMissing;
-        const auto plain = isAudioClip && hit.lowerHalf ? Cursor::IBeamCursor
-                         : isAudioClip || (t != nullptr && Takes::isTake (*t)) ? Cursor::DraggingHandCursor : Cursor::NormalCursor;
+        const bool isClip = hit.clipID.isNotEmpty() && ! hit.fileMissing;
+        const auto plain = isClip && hit.lowerHalf ? Cursor::IBeamCursor
+                         : isClip || (t != nullptr && Takes::isTake (*t)) ? Cursor::DraggingHandCursor : Cursor::NormalCursor;
         switch (hit.target)
         {
-            case Target::trimLeft:  setMouseCursor (Cursor::LeftEdgeResizeCursor); break;
-            case Target::trimRight: setMouseCursor (Cursor::RightEdgeResizeCursor); break;
+            case Target::trimLeft:  setMouseCursor (trimLeftCursor); break;
+            case Target::trimRight: setMouseCursor (trimRightCursor); break;
             case Target::gain:      setMouseCursor (Cursor::UpDownResizeCursor); break;
             case Target::fadeIn:
             case Target::fadeOut:
@@ -986,7 +989,8 @@ private:
         bool fileMissing = false;
         bool midi = false;   // clipID is a MIDI clip's
         bool takeRange = false;   // the lower half of a take, which selects ranges
-        bool lowerHalf = false;   // of an audio clip, which selects ranges too
+        bool lowerHalf = false;   // of a clip, which selects ranges too
+        juce::String trimClipID;  // the clip whose edge is trimmed: clipID, or one below it
     };
 
     struct ClipGeometry
@@ -1012,9 +1016,33 @@ private:
     std::map<juce::String, std::shared_ptr<const WaveformPeaks>> peakCache;
     std::map<juce::String, bool> existsCache;
 
+    /** The pointer over a clip's edge, as on the Mac: a line on the edge and an arrow into the clip. */
+    static juce::MouseCursor edgeCursor (bool isLeftEdge)
+    {
+        constexpr float width = 24.0f, height = 20.0f, line = 6.0f, middle = height / 2.0f;
+        constexpr int detail = 4;   // drawn larger, for high display scales
+        juce::Path shape;
+        shape.addRectangle (line - 1.0f, middle - 7.0f, 2.0f, 14.0f);
+        shape.addArrow ({ line + 3.0f, middle, line + 14.0f, middle }, 2.0f, 9.0f, 6.0f);
+        if (! isLeftEdge)
+            shape.applyTransform (juce::AffineTransform::scale (-1.0f, 1.0f).translated (width, 0.0f));
+        juce::Image image (juce::Image::ARGB, (int) width * detail, (int) height * detail, true);
+        {
+            juce::Graphics g (image);
+            g.addTransform (juce::AffineTransform::scale ((float) detail));
+            g.setColour (juce::Colours::white);
+            g.strokePath (shape, juce::PathStrokeType (2.5f, juce::PathStrokeType::curved));
+            g.setColour (juce::Colours::black);
+            g.fillPath (shape);
+        }
+        return { juce::ScaledImage (image, (double) detail), { juce::roundToInt (isLeftEdge ? line : width - line), juce::roundToInt (middle) } };
+    }
+    const juce::MouseCursor trimLeftCursor = edgeCursor (true), trimRightCursor = edgeCursor (false);
+
     Mode mode = Mode::none;
     juce::Point<double> pressContent;
     juce::String hitTrackID, hitClipID;
+    juce::String trimClipID;   // becomes hitClipID once its edge is dragged: a click is on the upper clip
     bool handledOnPress = false, pressedInLowerHalf = false;
     /** Where the press of a range drag landed: released within rangeClickDistance of it, it was a click there. */
     enum class RangePress { emptyLane, clip, take };
@@ -1154,6 +1182,17 @@ private:
         return g;
     }
 
+    /** The edge of a clip from left to right at x inside it, else its body. */
+    static Target edgeAt (double x, double left, double right, double width)
+    {
+        return x >= right - width ? Target::trimRight : x < left + width ? Target::trimLeft : Target::body;
+    }
+
+    static Target midiEdgeAt (double x, double left, double right)
+    {
+        return x < left + 6.0 ? Target::trimLeft : x >= right - 6.0 ? Target::trimRight : Target::body;
+    }
+
     Hit hitTest (juce::Point<float> p)
     {
         auto& state = owner.projectState;
@@ -1175,6 +1214,23 @@ private:
             return hit;
         }
         const auto spans = laneSpans (*track);
+        // Under the upper clip's own handles: the start or end of a clip below
+        // it, the topmost one first.
+        auto findCoveredEdge = [&] (auto below)
+        {
+            for (; below != track->clips.rend(); ++below)
+            {
+                if (const auto* preview = state.silencePreview(); preview != nullptr && preview->cutsOf (below->id) != nullptr)
+                    continue;
+                const auto g = geometry (*below, laneTop, (float) row->height, spans);
+                const auto target = edgeAt (p.x, g.left, g.right, 10.0);
+                if (target == Target::body || ! g.box.contains (p) || ! fileExists (clipFile (*below)))
+                    continue;
+                hit.target = target;
+                hit.trimClipID = below->id;
+                return;
+            }
+        };
         // The topmost clip under the pointer (later clips lie on top).
         for (auto it = track->clips.rbegin(); it != track->clips.rend(); ++it)
         {
@@ -1189,6 +1245,7 @@ private:
             if (hit.fileMissing)
             {
                 hit.target = Target::body;
+                findCoveredEdge (std::next (it));
                 return hit;
             }
             const double lx = p.x - g.left, w = g.right - g.left;
@@ -1206,15 +1263,17 @@ private:
                 hit.target = Target::fadeIn;
             else if (std::abs (lx - w / 2.0) <= 12.0 && ly <= 13.0f)
                 hit.target = Target::gain;
-            else if (lx >= w - 10.0)
-                hit.target = Target::trimRight;
-            else if (lx < 10.0)
-                hit.target = Target::trimLeft;
             else
-                hit.target = Target::body;
+            {
+                hit.target = edgeAt (p.x, g.left, g.right, 10.0);
+                hit.trimClipID = it->id;
+                if (hit.target == Target::body)
+                    findCoveredEdge (std::next (it));
+            }
             return hit;
         }
-        // MIDI clips: the topmost, at least 4 px wide; 6 px edges trim. Not while recording.
+        // MIDI clips: the topmost, at least 4 px wide; 6 px edges trim, also those
+        // of a clip below it. Not while recording.
         if (state.isEditLocked())
             return hit;
         for (auto it = track->midiClips.rbegin(); it != track->midiClips.rend(); ++it)
@@ -1225,7 +1284,18 @@ private:
                 continue;
             hit.clipID = it->id;
             hit.midi = true;
-            hit.target = p.x < midi.left + 6.0 ? Target::trimLeft : p.x >= right - 6.0 ? Target::trimRight : Target::body;
+            hit.lowerHalf = p.y > midi.box.getCentreY();
+            hit.target = midiEdgeAt (p.x, midi.left, right);
+            hit.trimClipID = it->id;
+            for (auto below = std::next (it); hit.target == Target::body && below != track->midiClips.rend(); ++below)
+            {
+                const auto box = midiBox (*below, laneTop, (float) row->height);
+                const double end = std::max (box.left + 4.0, box.right);
+                if (p.x < box.left || p.x >= end)
+                    continue;
+                hit.target = midiEdgeAt (p.x, box.left, end);
+                hit.trimClipID = below->id;
+            }
             return hit;
         }
         return hit;
@@ -1237,6 +1307,7 @@ private:
         mode = Mode::none;
         hitTrackID.clear();
         hitClipID.clear();
+        trimClipID.clear();
         handledOnPress = pressedInLowerHalf = false;
         rangePress = RangePress::emptyLane;
         dragTrackDelta = 0;
@@ -1332,7 +1403,8 @@ private:
         return result;
     }
 
-    /** Mouse-down: a press on an unselected clip selects it (Shift adds). A
+    /** Mouse-down: a press on an unselected clip selects it (Shift adds); Ctrl
+        waits for mouse-up, as Ctrl-drag selects a time range instead. A
         double-click opens the piano roll only on a clip that was selected before it. */
     void midiPressDown (const juce::MouseEvent& e)
     {
@@ -1349,8 +1421,8 @@ private:
             return;
         }
         midiPressWasSelected = selected;
-        handledOnPress = ! selected;
-        if (selected)
+        handledOnPress = ! selected && ! e.mods.isCtrlDown();
+        if (! handledOnPress)
             return;
         if (e.mods.isShiftDown())
             state.toggleClipSelection (hitTrackID, hitClipID);
@@ -1359,17 +1431,8 @@ private:
     }
 
     /** Mouse-up without a drag on a clip that was already selected: it becomes the
-        only selection (Shift removes it), so a press on a selection can still drag it all. */
-    void midiPressUp (const juce::ModifierKeys& mods, bool isClick)
-    {
-        auto& state = owner.projectState;
-        if (! isClick || handledOnPress)
-            return;
-        if (mods.isShiftDown())
-            state.toggleClipSelection (hitTrackID, hitClipID);
-        else
-            state.selectClip (hitTrackID, hitClipID);
-    }
+        only selection (Shift or Ctrl removes it), so a press on a selection can still drag it all. */
+    void midiPressUp (const juce::ModifierKeys& mods, bool isClick) { pressUp (mods, isClick); }
 
     /** Instrument tracks from the pressed clip's track to destination (0 when it is not one). */
     int midiTrackDelta (const std::optional<juce::String>& destination) const
@@ -1388,8 +1451,10 @@ private:
         return (int) (to - from);
     }
 
-    /** Dragging a MIDI clip: moves the selection on the beat grid (Alt copies; up or
-        down to other instrument tracks), or an edge. False when no MIDI clip is pressed. */
+    /** Dragging a MIDI clip: its upper half moves the selection on the beat grid (Alt
+        copies; up or down to other instrument tracks), its lower half or Ctrl-drag
+        selects a time range as on an audio clip (false from there: mouseDrag goes on),
+        an edge trims. False when no MIDI clip is pressed. */
     bool midiDrag (const juce::MouseEvent& e, juce::Point<double> current)
     {
         auto& state = owner.projectState;
@@ -1399,7 +1464,19 @@ private:
         switch (mode)
         {
             case Mode::midiPending:
-                if (distance < 3 || c == nullptr)
+                if (c == nullptr)
+                    return true;
+                if (e.mods.isCtrlDown() || pressedInLowerHalf)
+                {
+                    // With a key held a click adds to the selection, so it may shake a little.
+                    if (distance < (e.mods.isCtrlDown() || e.mods.isShiftDown() ? rangeClickDistance : 1))
+                        return true;
+                    state.beginTimeSelection (pressContent.x / pps, pressContent.y);
+                    mode = Mode::timeRange;
+                    rangePress = RangePress::clip;
+                    return false;
+                }
+                if (distance < 3)
                     return true;
                 if (! state.isClipSelected (hitTrackID, hitClipID))
                 {
@@ -1414,8 +1491,12 @@ private:
                 break;
             case Mode::midiPendingTrimLeft:
             case Mode::midiPendingTrimRight:
-                if (distance < 1 || c == nullptr)
+                if (distance < 1)
                     return true;
+                c = state.midiClip (hitTrackID, trimClipID);
+                if (c == nullptr)
+                    return true;
+                hitClipID = trimClipID;
                 state.selectClip (hitTrackID, hitClipID);
                 state.beginClipEdit();
                 midiDragStartTick = mode == Mode::midiPendingTrimLeft ? c->startTick : c->startTick + c->lengthTicks;
@@ -3098,7 +3179,24 @@ ArrangerView::ArrangerView (ProjectState& state) : projectState (state)
     masterLaneCollapsed = AppSettings::get().properties().getBoolValue (AppSettings::masterLaneCollapsedKey, false);
     masterLane = std::make_unique<MasterLane> (*this);
     addChildComponent (*masterLane);
-    chordLane = std::make_unique<ChordLane> (*this);
+    struct ChordHost : ChordLane::Host
+    {
+        explicit ChordHost (ArrangerView& o) : owner (o) {}
+        ArrangerView& owner;
+        int headerWidth() const override { return headerColumnWidth; }
+        double xOfBeat (double beat) const override
+        {
+            return owner.projectState.tempoMap().secondsAtBeat (beat) * owner.pixelsPerSecond() - owner.scrollX();
+        }
+        double beatAtX (double x) const override
+        {
+            return owner.projectState.tempoMap().beat ((x + owner.scrollX()) / owner.pixelsPerSecond());
+        }
+        double playheadX() const override { return owner.playheadTime() * owner.pixelsPerSecond() - owner.scrollX(); }
+        juce::Colour playheadColour() const override { return owner.playheadColour(); }
+        void hide() override { owner.projectState.hideChordTrack(); }
+    };
+    chordLane = std::make_unique<ChordLane> (projectState, std::make_unique<ChordHost> (*this));
     addChildComponent (*chordLane);
     chordLaneShown = projectState.document().visibleChordTrack() != nullptr;
     tempoLane = std::make_unique<TempoLane> (*this);

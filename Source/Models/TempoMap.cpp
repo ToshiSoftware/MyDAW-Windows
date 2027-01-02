@@ -195,6 +195,24 @@ juce::int64 TempoMap::nearestGridLine (juce::int64 tick, juce::int64 step) const
     return tick - before < after - tick ? before : after;
 }
 
+juce::int64 TempoMap::nearestGridLine (juce::int64 tick, juce::int64 step, int swing) const
+{
+    step = std::max<juce::int64> (1, step);
+    const auto here = barAtTick (tick);
+    if (swing <= 0 || tick <= 0 || MIDITiming::ticksPerBar (here.meter) % step != 0)
+        return nearestGridLine (tick, step);
+    const auto pair = here.startTick + (tick - here.startTick) / (2 * step) * 2 * step;
+    const auto next = pair + 2 * step;
+    if (next > here.endTick())
+        return nearestGridLine (tick, step);
+    // 33 is a third: exactly on the triplet.
+    const double delay = swing == 33 ? (double) step / 3.0 : (double) (step * std::min (50, swing)) / 100.0;
+    const auto late = pair + step + (juce::int64) std::llround (delay);
+    if (tick < late)
+        return tick - pair < late - tick ? pair : late;
+    return tick - late < next - tick ? late : next;
+}
+
 juce::int64 TempoMap::barEnd (juce::int64 tick) const
 {
     const auto here = barAtTick (tick);

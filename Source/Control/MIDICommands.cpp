@@ -1076,9 +1076,10 @@ void registerMIDICommands (CommandRegistry& registry)
                     } });
 
     registry.add ({ "midi.quantize",
-                    juce::String::fromUTF8 ("Moves note starts (and optionally ends) toward a grid, as the piano roll's Quantize: grid \"1/16\", \"1/8t\"\xe2\x80\xa6, strength 0-100 %, keep_length keeps each note's length."),
+                    juce::String::fromUTF8 ("Moves note starts (and optionally ends) toward a grid, as the piano roll's Quantize: grid \"1/16\", \"1/8t\"\xe2\x80\xa6, strength 0-100 %, keep_length keeps each note's length, swing 0-50 % delays every second grid line (0 straight, 33 triplet feel, 50 dotted)."),
                     clipProperties ({ { "grid", Schema::string ("Grid note value, e.g. \"1/16\", \"1/8\", \"1/8t\".") },
                                       { "strength", Schema::number ("Percent of the way to the grid (default 100).") },
+                                      { "swing", Schema::integer ("How late every second grid line falls, in percent of a grid step: 0 (straight, default) to 50 (dotted); 33 is a triplet feel. Not with a triplet or dotted grid.") },
                                       { "start", Schema::boolean ("Quantize starts (default true).") },
                                       { "end", Schema::boolean ("Quantize ends (default false).") },
                                       { "keep_length", Schema::boolean ("Keep each note's length (default false).") },
@@ -1090,9 +1091,15 @@ void registerMIDICommands (CommandRegistry& registry)
                         const auto& params = c.params;
                         notRecording (state);
                         const auto ref = midiClipRef (params, state);
-                        const auto step = noteValue (params.requiredString ("grid"));
+                        const auto grid = params.requiredString ("grid");
+                        const auto step = noteValue (grid);
                         if (! step)
                             throw ControlError::invalid ("grid", "a note value like \"1/16\" or \"1/8t\"");
+                        const auto swing = params.integer ("swing").value_or (0);
+                        if (swing < 0 || swing > PianoRollController::maximumQuantizeSwing)
+                            throw ControlError::invalid ("swing", "from 0 to 50");
+                        if (swing > 0 && grid.containsAnyOf ("tT."))
+                            throw ControlError::invalid ("swing", "0 with a triplet or dotted grid");
                         const double strength = params.number ("strength").value_or (100.0) / 100.0;
                         if (strength < 0 || strength > 1)
                             throw ControlError::invalid ("strength", "from 0 to 100");
@@ -1103,7 +1110,7 @@ void registerMIDICommands (CommandRegistry& registry)
                         const auto targets = noteIndices (params, clip);
                         auto toward = [&] (juce::int64 tick)
                         {
-                            const auto nearest = std::max<juce::int64> (0, (juce::int64) std::round ((double) tick / (double) *step) * *step);
+                            const auto nearest = state.tempoMap().nearestGridLine (tick, *step, (int) swing);
                             return tick + (juce::int64) std::round ((double) (nearest - tick) * strength);
                         };
                         editNotes (state, ref, [&] (std::vector<MIDINote>& notes)

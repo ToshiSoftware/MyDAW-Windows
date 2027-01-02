@@ -4,7 +4,21 @@
 
 Download: [Releases](https://github.com/ToshiSoftware/MyDAW-Windows/releases) (`MyDAW-<version>-Setup.exe`) · Mac version: [MyDAW](https://github.com/ToshiSoftware/MyDAW)
 
-## Changes in 6.2 (Latest)
+## Changes in 6.3 (Latest)
+
+Released: 2027-01-02
+
+- **Copy and paste the dots** of pitch bend and control changes in the piano roll's lower lane (Ctrl+C, Ctrl+X, Ctrl+V). The first dot lands on the playhead.
+- Added **swing to the quantize**: Quantize Swing sets how late the off-beats fall (0% straight, 33% a triplet feel, 50% dotted).
+- The default velocity and the quantize strength and swing in the piano roll's left panel now have **sliders**.
+- The **chord track can be shown over the piano roll** and edited there. It is always the same as the one in the track view.
+- Added a button to the piano roll that shows **notes outside the chord in red**.
+- The piano roll's Snap to Grid button is now **orange** while on, like the snap button in the transport bar.
+- The piano roll's Qtz button is now orange whenever there are notes to quantize.
+- **MIDI clips now work like audio clips**: drag the upper half to move the clip, the lower half to select a time range. Ctrl+T then splits at both ends of the range, and the range can be deleted, copied and so on.
+- Where clips overlap, the **left and right edges of the lower clip can now be dragged** even where they lie under the upper one. MIDI clips work the same way.
+
+## Changes in 6.2
 
 Released: 2027-01-02
 

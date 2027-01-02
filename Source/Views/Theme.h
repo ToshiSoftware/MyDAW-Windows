@@ -23,12 +23,18 @@ inline juce::Colour black (double opacity) { return juce::Colours::black.withAlp
 
 inline juce::Colour colour (const ColorDocument& c) { return rgb (c.red, c.green, c.blue, c.opacity); }
 
-// SwiftUI's named colours in dark mode.
+// SwiftUI's named colours in dark mode, as macOS 26 shows them (measured on
+// the Mac version's screen).
 inline const juce::Colour green { 0xff30d158 };
-inline const juce::Colour red { 0xffff453a };
-inline const juce::Colour orange { 0xffff9f0a };
-inline const juce::Colour yellow { 0xffffd60a };
-inline const juce::Colour cyan { 0xff64d2ff };
+inline const juce::Colour red { 0xffff4245 };
+inline const juce::Colour orange { 0xffff9230 };
+inline const juce::Colour yellow { 0xffffd600 };
+inline const juce::Colour cyan { 0xff3cd3fe };
+inline const juce::Colour purple { 0xffdb34f2 };
+inline const juce::Colour teal { 0xff00d2e0 };
+inline const juce::Colour accent { 0xff0c7aff };
+/** A system button that is not tinted, over the bars' background. */
+inline const juce::Colour systemButton { 0x30ffffff };
 inline const juce::Colour blueAutomation = rgb (0.25, 0.62, 1.0);
 inline const juce::Colour flagBlue = rgb (0.35, 0.65, 1.00);
 

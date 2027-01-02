@@ -6,6 +6,7 @@
 #include "Theme.h"
 #include "../Audio/AudioEngine.h"
 #include "../Models/AppSettings.h"
+#include "../Models/ChordTones.h"
 #include "../Models/Localization.h"
 #include "../Models/MIDITiming.h"
 #include "../Models/SnapIndicator.h"
@@ -28,7 +29,7 @@ juce::Colour laneColour (Lane lane)
         case Lane::aftertouch: return green;
         default: break;
     }
-    return NoteEditing::laneIsSwitch (lane) ? juce::Colour (0xffbf5af2) : juce::Colour (0xff40c8e0);   // systemPurple, systemTeal
+    return NoteEditing::laneIsSwitch (lane) ? purple : teal;
 }
 
 juce::String noteName (int pitch) { return PianoRollController::noteName (pitch); }
@@ -68,14 +69,28 @@ void styleCombo (juce::ComboBox& box)
 {
     box.setColour (juce::ComboBox::backgroundColourId, white (0.10));
     box.setColour (juce::ComboBox::textColourId, white (0.9));
-    box.setColour (juce::ComboBox::outlineColourId, white (0.18));
+    box.setColour (juce::ComboBox::outlineColourId, juce::Colours::transparentBlack);
     box.setColour (juce::ComboBox::arrowColourId, white (0.7));
     box.setWantsKeyboardFocus (false);
 }
 
+/** A slider with its number in a field beside it. */
+void styleSlider (juce::Slider& s)
+{
+    s.setSliderStyle (juce::Slider::LinearHorizontal);
+    s.setTextBoxStyle (juce::Slider::NoTextBox, true, 0, 0);
+    s.setScrollWheelEnabled (false);   // the wheel scrolls the inspector
+    s.setColour (juce::Slider::backgroundColourId, white (0.18));
+    s.setColour (juce::Slider::trackColourId, accent);
+    s.setColour (juce::Slider::thumbColourId, white (0.9));
+    s.setWantsKeyboardFocus (false);
+    s.setMouseClickGrabsKeyboardFocus (false);
+}
+
 void styleButton (juce::TextButton& b)
 {
-    b.setColour (juce::TextButton::buttonColourId, white (0.12));
+    b.setColour (juce::TextButton::buttonColourId, white (0.14));
+    b.setColour (juce::ComboBox::outlineColourId, juce::Colours::transparentBlack);   // the look and feel's outline
     b.setColour (juce::TextButton::textColourOffId, white (0.9));
     b.setWantsKeyboardFocus (false);
     b.setMouseClickGrabsKeyboardFocus (false);
@@ -161,13 +176,14 @@ public:
 
         auto field = [this] (int lo, int hi, bool isSigned, int& value)
         {
-            auto f = std::make_unique<NumberField> (lo, hi, isSigned, [&value] { return value; }, [&value] (int v) { value = v; });
+            auto f = std::make_unique<NumberField> (lo, hi, isSigned, [&value] { return value; }, [this, &value] (int v) { value = v; showSliders(); });
             addAndMakeVisible (*f);
             fields.push_back (std::move (f));
             return fields.back().get();
         };
         defaultVelocity = field (1, 127, false, controller.defaultVelocity);
         quantizeStrength = field (1, 100, false, controller.quantizeStrength);
+        quantizeSwing = field (0, PianoRollController::maximumQuantizeSwing, false, controller.quantizeSwing);
         fixedVelocity = field (1, 127, false, controller.fixedVelocity);
         velocityScale = field (1, 400, false, controller.velocityScalePercent);
         velocityOffset = field (-127, 127, true, controller.velocityOffset);
@@ -176,6 +192,20 @@ public:
         swingVelocityUp = field (0, 127, false, controller.swingVelocityUp);
         swingStartEarlier = field (0, 128, false, controller.swingStartEarlier);
         swingStartLater = field (0, 128, false, controller.swingStartLater);
+        auto slider = [this] (juce::Slider& s, int lo, int hi, int& value, NumberField* number)
+        {
+            styleSlider (s);
+            s.setRange (lo, hi, 1.0);
+            s.onValueChange = [&s, &value, number] { value = juce::roundToInt (s.getValue()); number->show(); };
+            addAndMakeVisible (s);
+            sliders.push_back ({ &s, &value });
+        };
+        slider (velocitySlider, 1, 127, controller.defaultVelocity, defaultVelocity);
+        slider (strengthSlider, 1, 100, controller.quantizeStrength, quantizeStrength);
+        slider (swingSlider, 0, PianoRollController::maximumQuantizeSwing, controller.quantizeSwing, quantizeSwing);
+        const auto swingHelp = tr ("Delays every second grid line (0: straight, 33: triplet feel, 50: dotted)");
+        quantizeSwing->setTooltip (swingHelp);
+        swingSlider.setTooltip (swingHelp);
         swingStartEarlier->setTooltip (tr ("In 1/128 of a bar"));
         swingStartLater->setTooltip (tr ("In 1/128 of a bar"));
 
@@ -212,12 +242,13 @@ public:
         fixedTriplet.setSelectedId (controller.fixedLengthIsTriplet ? 2 : 1, juce::dontSendNotification);
         for (auto& f : fields)
             f->show();
+        showSliders();
         // Everything below the default velocity changes the selected notes (nothing without a selection).
         const bool enabled = controller.hasSelection();
         for (auto& b : buttons)
             b->setEnabled (enabled);
         const bool drums = controller.drumKit() != nullptr;
-        if (drums != showsDrums)
+        if (drums != showsDrums || swingSlider.isVisible() == controller.isTripletGrid)
         {
             showsDrums = drums;
             resized();
@@ -240,7 +271,7 @@ public:
         {
             g.setColour (white (isSection ? 0.85 : 0.7));
             g.setFont (uiFont (isSection ? 11.0f : 10.0f, isSection));
-            g.drawText (text, r, juce::Justification::centredLeft, true);
+            g.drawFittedText (text, r, juce::Justification::centredLeft, 1, 0.7f);   // long ones a little narrower
         }
         g.setColour (white (0.15));
         for (const int y : dividers)
@@ -294,16 +325,32 @@ public:
             y += 28;
         };
 
+        auto sliderRow = [&] (juce::Slider& s, juce::Component& field, const juce::String& suffix)
+        {
+            // The number lines up whether or not a unit follows it.
+            const int number = left + width - 54;
+            s.setBounds (left - 4, y, number - left + 2, 22);
+            field.setBounds (number, y, 40, 22);
+            if (suffix.isNotEmpty())
+                labels.push_back ({ suffix, { number + 42, y, 12, 22 }, false });
+            y += 28;
+        };
+
         section (tr ("Default Values"));
         caption (tr ("Velocity"));
-        defaultVelocity->setBounds (left, y, 48, 22);
-        y += 28;
+        sliderRow (velocitySlider, *defaultVelocity, {});
         caption (tr ("Note Length / Quantize"));
         pair (division, triplet);
         caption (tr ("Quantize Strength"));
-        quantizeStrength->setBounds (left, y, 48, 22);
-        labels.push_back ({ "%", { left + 50, y, 12, 22 }, false });
-        y += 28;
+        sliderRow (strengthSlider, *quantizeStrength, "%");
+        // The triplet grid has no swing.
+        swingSlider.setVisible (! controller.isTripletGrid);
+        quantizeSwing->setVisible (! controller.isTripletGrid);
+        if (! controller.isTripletGrid)
+        {
+            caption (tr ("Quantize Swing"));
+            sliderRow (swingSlider, *quantizeSwing, "%");
+        }
 
         divider();
         section (tr ("Note Length Adjustment"));
@@ -347,9 +394,11 @@ public:
 private:
     PianoRollController& controller;
     juce::ComboBox division, triplet, fixedDivision, fixedTriplet;
+    juce::Slider velocitySlider, strengthSlider, swingSlider;
+    std::vector<std::pair<juce::Slider*, int*>> sliders;   // with their values
     std::vector<std::unique_ptr<NumberField>> fields;
     std::vector<std::unique_ptr<juce::TextButton>> buttons;
-    NumberField *defaultVelocity = nullptr, *quantizeStrength = nullptr, *fixedVelocity = nullptr, *velocityScale = nullptr, *velocityOffset = nullptr,
+    NumberField *defaultVelocity = nullptr, *quantizeStrength = nullptr, *quantizeSwing = nullptr, *fixedVelocity = nullptr, *velocityScale = nullptr, *velocityOffset = nullptr,
                 *transpose = nullptr, *swingVelocityDown = nullptr, *swingVelocityUp = nullptr,
                 *swingStartEarlier = nullptr, *swingStartLater = nullptr;
     juce::TextButton *fixedLength = nullptr, *removeOverlaps = nullptr, *legatoButton = nullptr, *fixedButton = nullptr, *scaleButton = nullptr,
@@ -365,6 +414,12 @@ private:
     std::vector<int> dividers;
     bool showsDrums = false;
     int contentHeight = 600;
+
+    void showSliders()
+    {
+        for (auto& [s, value] : sliders)
+            s->setValue (*value, juce::dontSendNotification);
+    }
 };
 
 // MARK: - Toolbar
@@ -386,7 +441,7 @@ public:
             b->drawFace = [this, t] (juce::Graphics& g, juce::Rectangle<float> r, bool, bool)
             {
                 const bool on = controller.tool == t;
-                g.setColour (on ? juce::Colour (0xff0a84ff) : white (0.08));
+                g.setColour (on ? accent : white (0.08));
                 g.fillRoundedRectangle (r, 3.0f);
                 const auto c = on ? juce::Colours::white : white (0.6);
                 if (t == PianoRollController::Tool::arrow)
@@ -401,9 +456,10 @@ public:
 
         quantizeButton.drawFace = [this] (juce::Graphics& g, juce::Rectangle<float> r, bool, bool)
         {
-            g.setColour (white (0.12));
+            const bool can = controller.canQuantize();
+            g.setColour (can ? orange : white (0.12));
             g.fillRoundedRectangle (r, 3.0f);
-            centredText (g, "Qtz", r, white (controller.canQuantize() ? 0.9 : 0.35), uiFont (11.0f, true));
+            centredText (g, "Qtz", r, can ? juce::Colours::black : white (0.35), uiFont (11.0f, true));
         };
         quantizeButton.onClick = [this] { controller.quantize(); };
         quantizeButton.setTooltip (tr ("Quantize the selected notes (Q)"));
@@ -440,9 +496,9 @@ public:
         auditionButton.drawFace = [this] (juce::Graphics& g, juce::Rectangle<float> r, bool, bool)
         {
             const bool on = controller.auditionsNotes;
-            g.setColour (on ? orange.withAlpha (0.8f) : white (0.08));
+            g.setColour (on ? orange : white (0.08));
             g.fillRoundedRectangle (r, 3.0f);
-            icon (g, on ? 0xE767 : 0xE74F, r, on ? juce::Colours::white : white (0.6), 12.0f);
+            icon (g, on ? 0xE767 : 0xE74F, r, on ? juce::Colours::black : white (0.6), 12.0f);
         };
         auditionButton.onClick = [this]
         {
@@ -454,9 +510,10 @@ public:
         snapButton.drawFace = [this] (juce::Graphics& g, juce::Rectangle<float> r, bool, bool)
         {
             const bool on = projectState.snapToGrid();
-            g.setColour (on ? white (0.25) : white (0.06));
+            // Orange while on, as the transport bar's snap button.
+            g.setColour (on ? orange : white (0.08));
             g.fillRoundedRectangle (r, 3.0f);
-            icon (g, Icons::gridOn, r, white (on ? 0.95 : 0.6), 12.0f);
+            icon (g, Icons::gridOn, r, on ? juce::Colours::black : white (0.6), 12.0f);
         };
         snapButton.onClick = [this] { projectState.setSnapToGrid (! projectState.snapToGrid()); };
         snapButton.setTooltip (tr ("Snap to Grid"));
@@ -465,12 +522,12 @@ public:
         followButton.drawFace = [this] (juce::Graphics& g, juce::Rectangle<float> r, bool, bool)
         {
             const bool on = controller.followsArranger;
-            g.setColour (on ? white (0.25) : white (0.06));
+            g.setColour (on ? accent : systemButton);
             g.fillRoundedRectangle (r, 3.0f);
             auto box = r.withSizeKeepingCentre (14.0f, 12.0f);
-            g.setColour (white (on ? 0.95 : 0.6));
+            g.setColour (white (on ? 1.0 : 0.85));
             g.drawRoundedRectangle (box, 2.0f, 1.0f);
-            centredText (g, juce::String::fromUTF8 ("\xe2\x86\x94"), box, white (on ? 0.95 : 0.6), uiFont (8.0f, true));
+            centredText (g, juce::String::fromUTF8 ("\xe2\x86\x94"), box, white (on ? 1.0 : 0.85), uiFont (8.0f, true));
         };
         followButton.onClick = [this]
         {
@@ -479,6 +536,40 @@ public:
         };
         followButton.setTooltip (tr ("Follow the Track View (scrolls with the playhead)"));
         addAndMakeVisible (followButton);
+
+        chordButton.drawFace = [this] (juce::Graphics& g, juce::Rectangle<float> r, bool, bool)
+        {
+            const bool on = showsChords();
+            g.setColour (on ? ChordLane::boxColour.withAlpha (0.85f) : white (0.08));
+            g.fillRoundedRectangle (r, 3.0f);
+            paintNotes (g, r, on ? juce::Colours::white : white (0.6), 3);
+        };
+        chordButton.onClick = [this]
+        {
+            // A project without a chord track gets one, in the track view too.
+            const bool on = showsChords();
+            controller.setShowsChordLane (! on);
+            if (! on && ! projectState.chordTrack().has_value())
+                projectState.showChordTrack();
+        };
+        chordButton.setTooltip (tr ("Chord Track over the Piano Roll"));
+        addAndMakeVisible (chordButton);
+
+        markButton.drawFace = [this] (juce::Graphics& g, juce::Rectangle<float> r, bool, bool)
+        {
+            const bool on = controller.coloursByChord();
+            const float alpha = markButton.isEnabled() ? 1.0f : 0.4f;
+            g.setColour (on ? red.withAlpha (0.85f) : white (0.08 * alpha));
+            g.fillRoundedRectangle (r, 3.0f);
+            paintNotes (g, r, on ? juce::Colours::white : white (0.6 * alpha), 1);
+        };
+        markButton.onClick = [this]
+        {
+            controller.marksNotesOutsideChords = ! controller.marksNotesOutsideChords;
+            controller.changed();
+        };
+        markButton.setTooltip (tr ("Show Notes Outside the Chord in Red"));
+        addAndMakeVisible (markButton);
 
         zoomOutButton.drawFace = [] (juce::Graphics& g, juce::Rectangle<float> r, bool, bool) { icon (g, Icons::zoomOut, r, white (0.75), 12.0f); };
         zoomInButton.drawFace = [] (juce::Graphics& g, juce::Rectangle<float> r, bool, bool) { icon (g, Icons::zoomIn, r, white (0.75), 12.0f); };
@@ -494,6 +585,7 @@ public:
     {
         auditionButton.setTooltip (controller.auditionsNotes ? tr ("Audition Notes: On") : tr ("Audition Notes: Off"));
         quantizeButton.setEnabled (controller.canQuantize());
+        markButton.setEnabled (controller.canColourByChord());
         repaint();
     }
 
@@ -531,6 +623,9 @@ public:
         divider();
         place (snapButton, 26);
         place (followButton, 26);
+        divider();
+        place (chordButton, 26);
+        place (markButton, 26);
         zoomInButton.setBounds (r.removeFromRight (22).withSizeKeepingCentre (22, 20));
         r.removeFromRight (4);
         zoomOutButton.setBounds (r.removeFromRight (22).withSizeKeepingCentre (22, 20));
@@ -540,9 +635,34 @@ private:
     ProjectState& projectState;
     PianoRollController& controller;
     std::vector<std::unique_ptr<FlatButton>> toolButtons;
-    FlatButton quantizeButton, modeButtons[3], auditionButton, snapButton, followButton, zoomOutButton, zoomInButton;
+    FlatButton quantizeButton, modeButtons[3], auditionButton, snapButton, followButton, chordButton, markButton, zoomOutButton, zoomInButton;
     SnapBlink snapBlink { snapButton, [this] { return projectState.snapToGrid(); } };
     std::vector<int> dividerXs;
+
+    bool showsChords() const { return controller.showsChordLane() && projectState.chordTrack().has_value(); }
+
+    /** A note, or a chord of several on one stem. */
+    static void paintNotes (juce::Graphics& g, juce::Rectangle<float> r, juce::Colour c, int count)
+    {
+        g.setColour (c);
+        const auto box = r.withSizeKeepingCentre (8.0f, 13.0f);
+        const float stem = box.getX() + 5.0f;
+        for (int i = 0; i < count; ++i)
+        {
+            const float y = box.getBottom() - 2.0f - 4.0f * (float) i;
+            juce::Path head;
+            head.addEllipse (-2.9f, -1.8f, 5.8f, 3.6f);
+            g.fillPath (head, juce::AffineTransform::rotation (-0.35f).translated (stem - 2.3f, y));
+        }
+        g.fillRect (stem - 0.5f, box.getY(), 1.2f, box.getHeight() - 2.5f);
+        if (count == 1)
+        {
+            juce::Path flag;
+            flag.startNewSubPath (stem, box.getY());
+            flag.quadraticTo (stem + 0.5f, box.getY() + 2.5f, stem + 3.6f, box.getY() + 5.8f);
+            g.strokePath (flag, juce::PathStrokeType (1.4f));
+        }
+    }
 
     /** The arrow tool's pointer (cursorarrow). */
     static void paintArrow (juce::Graphics& g, juce::Rectangle<float> r, juce::Colour c)
@@ -585,6 +705,8 @@ public:
 
     /** The scroll bars follow (time in ticks, rows in pixels). */
     std::function<void()> onScrollChanged;
+    /** 30 times a second while shown (the chord row's playhead follows). */
+    std::function<void()> onPlayheadTick;
 
     Canvas (ProjectState& state, PianoRollController& c) : projectState (state), controller (c), outsideClicks (*this)
     {
@@ -608,6 +730,7 @@ public:
 
     float keyWidth() const { return drumLayout != nullptr ? drumKeyWidth : keyboardWidth; }
     double scrollTickValue() const { return scrollTick; }
+    double pixelsPerTick() const { return (double) ppt(); }
     double visibleTicks() const { return (double) gridRect().getWidth() / std::max ((double) ppt(), 1e-9); }
 
     /** Ticks the scroll bar spans: past the clip's end (half a view more), or to the view's right edge. */
@@ -641,6 +764,14 @@ public:
         repaint();
     }
 
+    double playheadGridX() const { return ((double) playheadTickValue() - scrollTick) * (double) ppt(); }
+
+    juce::Colour playheadColour() const
+    {
+        const auto& engine = projectState.engine();
+        return engine.isRecording() ? red : engine.isPlaying() ? green : orange;
+    }
+
     void contentDidChange()
     {
         if (handledScrollRequest != controller.scrollRequest())
@@ -671,6 +802,7 @@ public:
     {
         g.fillAll (rgb (0.09, 0.10, 0.11));
         refreshDrumLayout();
+        refreshChordTones();
         auto* clip = controller.clip();
         if (clip == nullptr)
             return;
@@ -717,7 +849,7 @@ public:
                 if (! r.intersects (grid))
                     continue;
                 const auto& note = clip->notes[(size_t) index];
-                drawNote (g, note, r, velocityColour (note.velocity, note.isMuted), note.isMuted ? 0.25f : 0.9f,
+                drawNote (g, note, r, noteColour (note, *clip), note.isMuted ? 0.25f : 0.9f,
                           controller.selection.count (index) > 0, fontSize);
             }
             if (drag.kind == Drag::rubberBand)
@@ -1311,6 +1443,8 @@ private:
     juce::Point<float> hoverPoint;
     std::unique_ptr<DrumRollLayout> drumLayout;
     std::optional<TempoMap> drawnTempoMap;
+    /** The chord track's notes, while the notes are coloured by them. */
+    std::optional<ChordTones> chordTones;
     /** The track's other clips as last drawn (otherClipsState). */
     std::vector<juce::int64> drawnOtherClips;
     std::optional<int> velocityAuditionPitch;
@@ -1925,6 +2059,28 @@ private:
         }
     }
 
+    void refreshChordTones()
+    {
+        const auto& chords = projectState.chordTrack();
+        if (! controller.coloursByChord() || ! chords.has_value())
+            chordTones.reset();
+        else if (! chordTones.has_value() || chordTones->chords() != chords->chords)
+            chordTones.emplace (chords->chords);
+    }
+
+    /** By velocity; while the chords decide the colour: red outside the chord,
+        green in it, blue without a chord, darker when soft. */
+    juce::Colour noteColour (const MIDINote& note, const MIDIClipDocument& clip) const
+    {
+        if (! chordTones.has_value() || note.isMuted)
+            return velocityColour (note.velocity, note.isMuted);
+        const float brightness = 0.6f + 0.35f * (float) note.velocity / 127.0f;
+        const auto holds = chordTones->holds (note.pitch, NoteEditing::timelineTick (clip, note.startTick), note.lengthTicks);
+        if (! holds.has_value())
+            return juce::Colour::fromHSV (0.58f, 0.35f, brightness, 1.0f);
+        return *holds ? juce::Colour::fromHSV (0.37f, 0.6f, brightness, 1.0f) : juce::Colour::fromHSV (0.0f, 0.8f, brightness, 1.0f);
+    }
+
     void drawLane (juce::Graphics& g, const MIDIClipDocument& clip, const TempoMap& map) const
     {
         const auto lane = velocityRect();
@@ -1958,7 +2114,7 @@ private:
             if (barX < lane.getX() - 4.0f || barX > lane.getRight() + 4.0f)
                 continue;
             const float height = (float) note.velocity / 127.0f * (lane.getHeight() - 4.0f);
-            g.setColour (controller.selection.count (index) > 0 ? juce::Colours::white : velocityColour (note.velocity, note.isMuted));
+            g.setColour (controller.selection.count (index) > 0 ? juce::Colours::white : noteColour (note, clip));
             g.fillRect (barX, lane.getBottom() - 2.0f - height, 2.0f, height);
             g.fillEllipse (barX - 2.0f, lane.getBottom() - 2.0f - height - 2.0f, 6.0f, 4.0f);
         }
@@ -2302,8 +2458,7 @@ private:
         lastPlayheadX = lineX;
         if (lineX < keyWidth() || lineX > (float) getWidth())
             return;
-        auto& engine = projectState.engine();
-        g.setColour (engine.isRecording() ? red : engine.isPlaying() ? green : orange);
+        g.setColour (playheadColour());
         g.fillRect (lineX, 0.0f, 1.0f, (float) getHeight());
         juce::Path marker;
         marker.addTriangle (lineX - 5.0f, 0.0f, lineX + 5.0f, 0.0f, lineX, 7.0f);
@@ -2314,6 +2469,8 @@ private:
     {
         if (! isShowing() || controller.clip() == nullptr)
             return;
+        if (onPlayheadTick)
+            onPlayheadTick();
         const bool mapChanged = drawnTempoMap != projectState.tempoMap();
         if (followArranger() || mapChanged || drawnOtherClips != otherClipsState() || std::abs (xOfTick (playheadTickValue()) - lastPlayheadX) >= 0.5f)
             repaint();
@@ -2576,6 +2733,7 @@ private:
             controller.selection = { hit->first };
         controller.changed();
         repaint();
+        const bool hasPoints = ! controller.selectedLanePoints().empty();
         const bool hasSelection = ! controller.selection.empty();
         juce::WeakReference<PianoRollController> weak (&controller);
         auto run = [weak] (std::function<void (PianoRollController&)> action)
@@ -2594,11 +2752,11 @@ private:
         item (tr ("Mute Notes"), "Ctrl+M", controller.selectionHasUnmutedNotes(), run ([] (auto& c) { c.setSelectionMuted (true); }));
         item (tr ("Unmute Notes"), "Ctrl+M", controller.selectionHasMutedNotes(), run ([] (auto& c) { c.setSelectionMuted (false); }));
         menu.addSeparator();
-        item (tr ("Cut"), "Ctrl+X", hasSelection, run ([] (auto& c) { c.cutSelection(); }));
-        item (tr ("Copy"), "Ctrl+C", hasSelection, run ([] (auto& c) { c.copySelection(); }));
+        item (tr ("Cut"), "Ctrl+X", hasSelection || hasPoints, run ([] (auto& c) { c.cutSelection(); }));
+        item (tr ("Copy"), "Ctrl+C", hasSelection || hasPoints, run ([] (auto& c) { c.copySelection(); }));
         item (tr ("Paste at Playhead"), "Ctrl+V", controller.canPaste(), run ([] (auto& c) { c.paste(); }));
         item (tr ("Duplicate Notes"), "Ctrl+D", hasSelection, run ([] (auto& c) { c.duplicateSelection(); }));
-        item (tr ("Delete Notes"), "Delete", hasSelection, run ([] (auto& c) { c.deleteSelection(); }));
+        item (hasPoints ? tr ("Delete Points") : tr ("Delete Notes"), "Delete", hasSelection || hasPoints, run ([] (auto& c) { c.deleteSelection(); }));
         menu.addSeparator();
         item (tr ("Select All Notes"), "Ctrl+A", true, run ([] (auto& c) { c.selectAll(); }));
         menu.showMenuAsync (juce::PopupMenu::Options().withMousePosition());
@@ -2618,8 +2776,39 @@ PianoRollView::PianoRollView (ProjectState& state) : projectState (state), contr
     toolbar = std::make_unique<Toolbar> (state, controller);
     addChildComponent (*toolbar);
     canvas = std::make_unique<Canvas> (state, controller);
-    canvas->onScrollChanged = [this] { layoutScrollBars(); };
     addChildComponent (*canvas);
+    struct ChordHost : ChordLane::Host
+    {
+        ChordHost (Canvas& c, PianoRollController& p) : canvas (c), controller (p) {}
+        Canvas& canvas;
+        PianoRollController& controller;
+        int headerWidth() const override { return juce::roundToInt (canvas.keyWidth()); }
+        double xOfBeat (double beat) const override { return (beat * (double) MIDITiming::ticksPerBeat - canvas.scrollTickValue()) * canvas.pixelsPerTick(); }
+        double beatAtX (double x) const override { return (x / canvas.pixelsPerTick() + canvas.scrollTickValue()) / (double) MIDITiming::ticksPerBeat; }
+        double playheadX() const override { return canvas.playheadGridX(); }
+        juce::Colour playheadColour() const override { return canvas.playheadColour(); }
+        /** The row over the piano roll only. */
+        void hide() override { controller.setShowsChordLane (false); }
+        bool wheel (const juce::MouseEvent& e, const juce::MouseWheelDetails& w) override
+        {
+            canvas.mouseWheelMove (e.getEventRelativeTo (&canvas), w);
+            return true;
+        }
+        bool isOverPianoRoll() const override { return true; }
+    };
+    chordLane = std::make_unique<ChordLane> (state, std::make_unique<ChordHost> (*canvas, controller));
+    addChildComponent (*chordLane);
+    canvas->onScrollChanged = [this]
+    {
+        layoutScrollBars();
+        chordLane->projectChanged();   // the name field too
+    };
+    canvas->onPlayheadTick = [this]
+    {
+        if (chordLane->isVisible()
+            && std::abs (canvas->keyWidth() + drawable (canvas->playheadGridX()) - chordLane->lastPlayheadX) >= 0.5f)
+            chordLane->repaint();
+    };
     for (auto* bar : { &scrollBar, &rowsScrollBar })
     {
         bar->addListener (this);
@@ -2664,6 +2853,8 @@ void PianoRollView::resized()
     auto bar = r.removeFromBottom (20);   // as the mixer's scroll bar row
     bar.removeFromRight (20);
     r.removeFromRight (20);   // the rows' scroll bar
+    if (showsChordLane())
+        chordLane->setBounds (r.removeFromTop (ChordTrack::laneHeight));
     canvas->setBounds (r);
     scrollBar.setBounds (bar.withTrimmedLeft (juce::roundToInt (canvas->keyWidth())).reduced (0, 3));
     layoutScrollBars();
@@ -2700,14 +2891,21 @@ void PianoRollView::changeListenerCallback (juce::ChangeBroadcaster*)
     refresh();
 }
 
+bool PianoRollView::showsChordLane() const
+{
+    return controller.clip() != nullptr && controller.showsChordLane() && projectState.chordTrack().has_value();
+}
+
 void PianoRollView::refresh()
 {
     const bool hasClip = controller.clip() != nullptr;
     for (auto* c : std::initializer_list<juce::Component*> { inspectorViewport.get(), toolbar.get(), canvas.get(), &scrollBar, &rowsScrollBar })
         c->setVisible (hasClip);
-    if (hasClip != hadClip)
+    const bool showsChords = showsChordLane();
+    if (hasClip != hadClip || showsChords != chordLane->isVisible())
     {
         hadClip = hasClip;
+        chordLane->setVisible (showsChords);
         resized();
     }
     inspector->refresh();
@@ -2715,6 +2913,7 @@ void PianoRollView::refresh()
         resized();
     toolbar->refresh();
     canvas->contentDidChange();
+    chordLane->projectChanged();
     repaint();
 }
 } // namespace mydaw

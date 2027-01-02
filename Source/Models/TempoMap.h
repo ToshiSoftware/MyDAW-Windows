@@ -122,6 +122,11 @@ public:
     juce::int64 gridLineAtOrBefore (juce::int64 tick, juce::int64 step) const;
     juce::int64 gridLineAfter (juce::int64 tick, juce::int64 step) const;
     juce::int64 nearestGridLine (juce::int64 tick, juce::int64 step) const;
+    /** The line nearest to `tick` when every second line of each bar is late,
+        by `swing` percent of a step (0: straight, 33: as triplets, 50:
+        dotted). A bar's last line without a partner, and a grid that does not
+        fit the bar, stay straight. */
+    juce::int64 nearestGridLine (juce::int64 tick, juce::int64 step, int swing) const;
 
     /** The start of the bar that holds `tick`. */
     juce::int64 barStart (juce::int64 tick) const { return barAtTick (tick).startTick; }

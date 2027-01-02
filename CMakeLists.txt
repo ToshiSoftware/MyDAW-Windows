@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.22)
 
-project(MyDAW VERSION 6.2 LANGUAGES C CXX)
+project(MyDAW VERSION 6.3 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -161,6 +161,8 @@ set(MYDAW_MODEL_SOURCES
     Source/Models/RecordingOptimizer.h
     Source/Models/ChordTrack.cpp
     Source/Models/ChordTrack.h
+    Source/Models/ChordTones.cpp
+    Source/Models/ChordTones.h
 )
 
 # The built-in effects' DSP (juce_core only): shared by the app and the tests.

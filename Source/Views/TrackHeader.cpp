@@ -126,7 +126,7 @@ TrackHeader::TrackHeader (ProjectState& state, const juce::String& trackID) : pr
         g.fillRoundedRectangle (r, 3.0f);
         if (t->kind == "instrument")
         {
-            const auto c = t->instrument.has_value() ? white (0.85) : white (0.4);
+            const auto c = ! t->instrument.has_value() ? white (0.4) : t->isRecordArmed ? orange : white (0.7);
             icon (g, Icons::musicNote, r.withWidth (14.0f).translated (2.0f, 0.0f), c, 8.0f);
             g.setColour (c);
             g.setFont (font (9.0f));
