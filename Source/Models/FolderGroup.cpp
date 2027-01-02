@@ -308,18 +308,20 @@ std::map<size_t, juce::String> pasteLanes (const ProjectDocument& doc, const std
 }
 
 //==============================================================================
-HandleEdit::HandleEdit (const ProjectDocument& doc, const std::vector<ClipRef>& clipRefs)
+HandleEdit::HandleEdit (const ProjectDocument& doc, const std::vector<ClipRef>& clipRefs, const std::vector<ClipRef>& neighbourRefs)
 {
-    for (const auto& ref : clipRefs)
-        if (const auto* c = clip (doc, ref))
-            members.push_back ({ ref, c->startTime, c->sourceStartTime, c->duration, c->originalDuration, c->gainDB });
+    for (auto [refs, list] : { std::make_pair (&clipRefs, &members), std::make_pair (&neighbourRefs, &neighbours) })
+        for (const auto& ref : *refs)
+            if (const auto* c = clip (doc, ref))
+                list->push_back ({ ref, c->startTime, c->sourceStartTime, c->duration, c->originalDuration, c->gainDB });
 }
 
 std::set<juce::String> HandleEdit::clipIDs() const
 {
     std::set<juce::String> ids;
-    for (const auto& m : members)
-        ids.insert (m.ref.clipID);
+    for (const auto* list : { &members, &neighbours })
+        for (const auto& m : *list)
+            ids.insert (m.ref.clipID);
     return ids;
 }
 
@@ -358,38 +360,84 @@ void HandleEdit::setGain (ProjectDocument& doc, double gainDB) const
                 ClipEdit::setGainDB (*c, std::max (floor, members[i].gainDB) + delta);
 }
 
+std::pair<double, double> HandleEdit::limits (const std::vector<Member>& clips, bool atStart)
+{
+    double lower = -std::numeric_limits<double>::infinity(), upper = -lower;
+    for (const auto& m : clips)
+        if (atStart)
+        {
+            lower = std::max (lower, -m.sourceStart);
+            upper = std::min (upper, m.duration - ClipEdit::minimumDuration);
+        }
+        else
+        {
+            lower = std::max (lower, ClipEdit::minimumDuration - m.duration);
+            // A missing file's length is not known.
+            if (m.originalDuration > 0.0)
+                upper = std::min (upper, m.originalDuration - m.sourceStart - m.duration);
+        }
+    return { std::min (0.0, lower), std::max (0.0, upper) };
+}
+
+void HandleEdit::moveEdges (ProjectDocument& doc, const std::vector<Member>& clips, bool atStart, double delta)
+{
+    for (const auto& m : clips)
+        if (auto* c = clip (doc, m.ref))
+        {
+            if (atStart)
+                ClipEdit::setTrim (*c, m.start + delta, m.sourceStart + delta, m.duration - delta);
+            else
+                ClipEdit::setTrim (*c, m.start, m.sourceStart, m.duration + delta);
+        }
+}
+
+void HandleEdit::trim (ProjectDocument& doc, bool atStart, double wanted) const
+{
+    const auto own = limits (members, atStart), others = limits (neighbours, ! atStart);
+    const double delta = std::min (std::min (own.second, others.second), std::max (std::max (own.first, others.first), wanted));
+    moveEdges (doc, members, atStart, delta);
+    moveEdges (doc, neighbours, ! atStart, delta);
+}
+
 void HandleEdit::trimStart (ProjectDocument& doc, double time) const
 {
-    if (members.empty())
-        return;
-    double lower = -std::numeric_limits<double>::infinity(), upper = -lower;
-    for (const auto& m : members)
-    {
-        lower = std::max (lower, -m.sourceStart);
-        upper = std::min (upper, m.duration - ClipEdit::minimumDuration);
-    }
-    const double delta = std::min (upper, std::max (lower, time - members.front().start));
-    for (const auto& m : members)
-        if (auto* c = clip (doc, m.ref))
-            ClipEdit::setTrim (*c, m.start + delta, m.sourceStart + delta, m.duration - delta);
+    if (! members.empty())
+        trim (doc, true, time - members.front().start);
 }
 
 void HandleEdit::trimEnd (ProjectDocument& doc, double time) const
 {
-    if (members.empty())
-        return;
-    double lower = -std::numeric_limits<double>::infinity(), upper = -lower;
-    for (const auto& m : members)
+    if (! members.empty())
+        trim (doc, false, time - members.front().start - members.front().duration);
+}
+
+std::vector<ClipRef> joinedClips (const ProjectDocument& doc, const ClipRef& ref, bool atStart)
+{
+    const auto* t = track (doc, ref.trackID);
+    const auto* dragged = clip (doc, ref);
+    if (t == nullptr || dragged == nullptr)
+        return {};
+    const auto edge = [] (const ClipDocument& c, bool start) { return start ? c.startTime : c.startTime + c.duration; };
+    // The uppermost, should there be several.
+    const auto found = std::find_if (t->clips.rbegin(), t->clips.rend(), [&] (const ClipDocument& c)
     {
-        // A missing file's length is not known.
-        if (m.originalDuration > 0.0)
-            upper = std::min (upper, std::max (ClipEdit::minimumDuration, m.originalDuration - m.sourceStart) - m.duration);
-        lower = std::max (lower, ClipEdit::minimumDuration - m.duration);
-    }
-    const double delta = std::max (lower, std::min (upper, time - members.front().start - members.front().duration));
-    for (const auto& m : members)
-        if (auto* c = clip (doc, m.ref))
-            ClipEdit::setTrim (*c, m.start, m.sourceStart, m.duration + delta);
+        return c.id != dragged->id && ClipEdit::playsOn (c, *dragged) && c.gainDB == dragged->gainDB
+            && std::abs (edge (c, ! atStart) - edge (*dragged, atStart)) < 1e-5;
+    });
+    if (found == t->clips.rend())
+        return {};
+    const auto hasFade = [&doc] (const std::vector<ClipRef>& refs, bool start)
+    {
+        return std::any_of (refs.begin(), refs.end(), [&] (const ClipRef& r)
+        {
+            const auto* c = clip (doc, r);
+            return c != nullptr && (start ? c->fadeInDuration : c->fadeOutDuration) > 0.0;
+        });
+    };
+    auto neighbours = clips (doc, { ref.trackID, found->id });
+    if (hasFade (clips (doc, ref), atStart) || hasFade (neighbours, ! atStart))
+        return {};
+    return neighbours;
 }
 } // namespace FolderGroup
 } // namespace mydaw

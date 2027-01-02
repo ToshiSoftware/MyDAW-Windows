@@ -325,7 +325,7 @@ pre { background: #f3f5f7; padding: 8px 12px; border-radius: 4px; font-size: 9.5
 <p>What you can do with a clip depends on where you take hold of it with the mouse.</p>
 <figure><img src="images/clip.svg" alt="Parts of a clip"><figcaption>Figure 6-1 Clip handles</figcaption></figure>
 <table>
-<tr><td class="n">1</td><td><b>Left / right edges (trim)</b>: move the pointer onto the clip&#8217;s left or right edge line and it turns into an arrow (pointing right → at the left edge, left ← at the right edge); drag to shorten or lengthen the audible part.</td></tr>
+<tr><td class="n">1</td><td><b>Left / right edges (trim)</b>: move the pointer onto the clip&#8217;s left or right edge line and it turns into an arrow (pointing right → at the left edge, left ← at the right edge); drag to shorten or lengthen the audible part. Where a clip was split, the neighbouring clip's edge moves along, so only the place of the cut changes. If there is a fade at the cut, or the volumes differ, only the edge you drag moves.</td></tr>
 <tr><td class="n">2</td><td><b>Fade in</b>: drag the white dot at the top left to the right so the sound starts gradually. Over the dot, the pointer turns into a pointing hand.</td></tr>
 <tr><td class="n">3</td><td><b>Fade out</b>: drag the white dot at the top right to the left so the sound ends gradually (the pointer turns into a pointing hand, as for the fade in).</td></tr>
 <tr><td class="n">4</td><td><b>Gain</b>: drag the short bar at the top centre up or down to change the clip volume (−∞ to +36 dB; below −72 dB it becomes −∞, silence). Over the bar, the pointer turns into an up-down arrow.</td></tr>
@@ -364,6 +364,7 @@ pre { background: #f3f5f7; padding: 8px 12px; border-radius: 4px; font-size: 9.5
 <ul>
 <li>When you move a clip onto another one: at both ends of the clip you moved.</li>
 <li>When you pull joined clips apart, or delete a clip or a range between others: at the ends where the sound breaks off, also on the neighbouring clip you did not move.</li>
+<li>When you change the volume or pitch of only one piece of a split clip: the neighbouring clip is extended a little to overlap it, which makes a crossfade. Setting the same value again takes this back.</li>
 </ul>
 <p>Splitting alone adds no fades, and an end that already has a fade is not changed. To remove a fade, drag its white dot back to the edge.</p>
 <p>Set the length (10 ms at first) and the shape with <b>Fade Shape Settings…</b> in the right-click menu. The settings are saved with the project and used for the fades added from then on. With 0 ms, no fades are added.</p>

@@ -15,6 +15,8 @@ Download: [Releases](https://github.com/ToshiSoftware/MyDAW-Windows/releases) (`
 - The **Snap button blinks** while the mouse moves something on the beats, such as a clip or a range selection.
 - Fixed the Delete key in a plug-in or other window sometimes deleting the selected clips.
 - Fixed 44.1 kHz and 88.2 kHz being shown as "44 kHz" and "88 kHz" in Settings and the transport bar.
+- Dragging the start or end of a clip where it was split now **moves the neighbouring clip's edge with it**, without adding a fade. If there is a fade at the cut, or the volumes differ, only the dragged edge moves.
+- When the volume of only one piece of a split clip is changed, the cut now becomes a **crossfade** automatically, so the level no longer jumps.
 
 **Opening in an older MyDAW**: a project with clips whose pitch was changed gives a warning in MyDAW 6.0 (earlier versions may give none). If you edit it there anyway, the pitch may go back or the sound may shift. The same goes for projects with clips edited in Melodyne; saving one in an older MyDAW loses those edits.
 

@@ -22,6 +22,11 @@ void setTrim (ClipDocument& clip, double startTime, double sourceStartTime, doub
     clip.duration = std::max (minimumDuration, duration);
 }
 
+bool playsOn (const ClipDocument& a, const ClipDocument& b)
+{
+    return a.filePath == b.filePath && std::abs ((a.startTime - a.sourceStartTime) - (b.startTime - b.sourceStartTime)) < 1e-5;
+}
+
 void setGainDB (ClipDocument& clip, double gainDB)
 {
     if (std::isnan (gainDB))

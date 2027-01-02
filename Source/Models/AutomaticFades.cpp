@@ -244,7 +244,7 @@ struct Settler
 
     static bool goesOn (const ClipDocument& a, const ClipDocument& b)
     {
-        return a.filePath == b.filePath && std::abs (origin (a) - origin (b)) < 1e-5;
+        return ClipEdit::playsOn (a, b) && a.gainDB == b.gainDB;
     }
 
     /** Whether a clip's sound also goes on into its neighbour on the other
@@ -261,16 +261,17 @@ struct Settler
     void findPitchSeams (const TrackDocument& t, std::vector<PitchSeam>& found) const
     {
         const auto& before = lane (edit.before, t.id);
-        IDs repitched;
+        IDs altered;
         for (const auto& c : t.clips)
-            if (const auto* old = find (before, c.id); old != nullptr && (old->pitch() != c.pitch() || old->araEdit() != c.araEdit()))
-                repitched.insert (c.id);
-        if (repitched.empty())
+            if (const auto* old = find (before, c.id);
+                old != nullptr && (old->pitch() != c.pitch() || old->araEdit() != c.araEdit() || old->gainDB != c.gainDB))
+                altered.insert (c.id);
+        if (altered.empty())
             return;
         for (const auto& second : t.clips)
             for (const auto& first : t.clips)
             {
-                const bool isFirstChanged = repitched.count (first.id) > 0, isSecondChanged = repitched.count (second.id) > 0;
+                const bool isFirstChanged = altered.count (first.id) > 0, isSecondChanged = altered.count (second.id) > 0;
                 if (&first == &second || first.isMuted || second.isMuted || ! (isFirstChanged || isSecondChanged))
                     continue;
                 if (! (first.startTime < second.startTime && first.startTime + first.duration < second.startTime + second.duration))
@@ -344,12 +345,13 @@ struct Settler
             }
     }
 
-    /** Where two pieces of a split meet, the sound goes on. Once the pitch of one
-        is changed it no longer does. The other piece is then drawn out under or
+    /** Where two pieces of a split meet, the sound goes on. Once the pitch or
+        the gain of one is changed it no longer does. The other piece is then drawn out under or
         over the changed one by the length of a fade, and the upper one of the two
         gets that fade: a crossfade. (Fades on both sides of the seam would leave
         a gap.) When the sound goes on again, all that is taken back, or the
-        level would change there for nothing. */
+        level would change there for nothing. Where only the gain differs the two
+        play the same sound: a linear crossfade, as equal power would add a bump. */
     void settlePitchSeams()
     {
         // All are found first: the clips of a group are drawn out together, once.
@@ -383,6 +385,8 @@ struct Settler
                     else
                         ClipEdit::setFadeOut (upper, seam.length);
                     added.insert ({ upper.id, atStart });
+                    if (ClipEdit::playsOn (first, second))
+                        continuous.insert ({ upper.id, atStart });
                     break;
                 case PitchSeam::Kind::butt:
                     if (first.fadeOutDuration == 0.0 && addFade (first, false, doc.fadeSettings))

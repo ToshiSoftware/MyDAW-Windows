@@ -138,6 +138,78 @@ void handles()
     check (near (b.fadeInDuration, 0.5) && b.fadeInCurve.kind == FadeCurve::Kind::bend && near (b.fadeInCurve.midpoint, 0.3), "fades alike");
 }
 
+void joinedEdges()
+{
+    auto doc = project (false);
+    auto piece = [] (const char* id, const char* file, double start, double duration, double source)
+    {
+        auto c = clipAt (id, start, duration, source, 10.0);
+        c.filePath = file;
+        return c;
+    };
+    // Both tracks split at 3 s; 1 s of the recording before the first piece, 2 s after the second.
+    lane (doc, A).clips = { piece ("a1", "a", 1, 2, 1), piece ("a2", "a", 3, 5, 3) };
+    lane (doc, B).clips = { piece ("b2", "b", 3, 5, 3.5), piece ("b1", "b", 1, 2, 1.5) };
+    auto whole = doc;
+    using Refs = std::vector<FolderGroup::ClipRef>;
+    auto joined = [&doc] (const juce::String& id, bool atStart) { return FolderGroup::joinedClips (doc, { A, id }, atStart); };
+    check (joined ("a1", false) == Refs { { A, "a2" }, { B, "b2" } } && joined ("a2", true) == Refs { { A, "a1" }, { B, "b1" } }, "joined: the other pieces");
+    check (joined ("a1", true).empty() && joined ("a2", false).empty(), "joined: nothing at the far edges");
+
+    auto at = [&doc] (double cut)
+    {
+        for (const auto* track : { &A, &B })
+            for (const auto& c : lane (doc, *track).clips)
+            {
+                const double origin = *track == A ? 0.0 : -0.5;
+                const bool isFirst = c.id.endsWithChar ('1');
+                if (! near (c.startTime, isFirst ? 1 : cut) || ! near (c.startTime + c.duration, isFirst ? cut : 8) || ! near (c.startTime - c.sourceStartTime, origin))
+                    return false;
+            }
+        return true;
+    };
+    for (const bool fromFirst : { true, false })
+    {
+        doc = whole;
+        const FolderGroup::ClipRef dragged { A, fromFirst ? "a1" : "a2" };
+        const FolderGroup::HandleEdit edit (doc, FolderGroup::clips (doc, dragged), FolderGroup::joinedClips (doc, dragged, ! fromFirst));
+        auto drag = [&] (double time) { fromFirst ? edit.trimEnd (doc, time) : edit.trimStart (doc, time); };
+        check (edit.hasNeighbours() && edit.clipIDs().size() == 4, "joined: all four are edited");
+        drag (4.5);
+        check (at (4.5), "joined: later");
+        drag (1.7);
+        check (at (1.7), "joined: earlier");
+        std::map<juce::String, std::vector<ClipDocument>> before;
+        for (const auto& t : whole.tracks)
+            before[t.id] = t.clips;
+        AutomaticFades::settle (doc, { before, {}, edit.clipIDs(), false });
+        check (at (1.7) && lane (doc, A).clips[0].fadeOutDuration == 0.0 && lane (doc, A).clips[1].fadeInDuration == 0.0, "joined: no fade at the cut");
+        drag (0);
+        check (at (1 + ClipEdit::minimumDuration), "joined: stops at the shortest first piece");
+        drag (20);
+        check (at (8 - ClipEdit::minimumDuration), "joined: stops at the shortest second piece");
+        drag (3);
+        check (ClipEdit::sameClips (lane (doc, A).clips, lane (whole, A).clips), "joined: back where it was");
+    }
+
+    auto alone = [&] (const std::function<void()>& change, const juce::String& what)
+    {
+        doc = whole;
+        change();
+        check (joined ("a1", false).empty() && joined ("a2", true).empty(), "not joined: " + what);
+    };
+    alone ([&] { lane (doc, A).clips[1].fadeInDuration = 0.01; }, "a fade");
+    alone ([&] { lane (doc, B).clips[1].fadeOutDuration = 0.01; }, "a fade on the other track");
+    alone ([&] { lane (doc, A).clips[1].gainDB = -6; }, "another gain");
+    alone ([&] { lane (doc, A).clips[1].filePath = "c"; }, "another recording");
+    alone ([&] { lane (doc, A).clips[1].sourceStartTime = 3.1; }, "another place of the recording");
+    alone ([&] { lane (doc, A).clips[0].duration = 2.01; }, "overlapping");
+    doc = whole;
+    lane (doc, A).clips[0].fadeInDuration = lane (doc, A).clips[1].fadeOutDuration = 0.5;
+    lane (doc, A).clips[1].isMuted = true;
+    check (joined ("a1", false).size() == 2, "joined: fades at the far edges and muting do not matter");
+}
+
 void gainsAndSilences()
 {
     auto a = clipAt ("a", 0, 1), b = clipAt ("b", 0, 1);
@@ -211,6 +283,7 @@ int runFolderGroupTests()
     rowsAndClips();
     lengths();
     handles();
+    joinedEdges();
     gainsAndSilences();
     seams();
     pasting();

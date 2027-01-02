@@ -164,10 +164,4 @@ void ProjectState::setFadeSettings (const ClipFadeSettings& settings)
     doc.fadeSettings = settings;
     sendChangeMessage();
 }
-
-void ProjectState::markClipsTrimmed()
-{
-    if (clipHandleEdit.has_value())
-        trimmedClips = clipHandleEdit->clipIDs();
-}
 } // namespace mydaw

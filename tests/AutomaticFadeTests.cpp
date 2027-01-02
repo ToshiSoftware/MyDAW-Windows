@@ -281,6 +281,74 @@ void setPitch (ClipDocument& c, double cents)
     c.filePath = cents == 0.0 ? juce::String ("a.wav") : "a" + juce::String (cents) + ".wav";
 }
 
+void gainSeams()
+{
+    auto spot = [] (const ClipDocument& c, double start, double end) { return near (c.startTime, start) && near (c.startTime + c.duration, end) && near (c.sourceStartTime, start + 1.0); };
+    for (const bool isOnTop : { true, false })
+    {
+        const juce::String what = isOnTop ? " (on top)" : " (below)";
+        Song song ({ make ("A", 0, 6) });
+        const auto p = song.cutMiddle();
+        const auto left = p[0].id, middle = p[1].id, right = p[2].id;
+        if (! isOnTop)
+            ClipLayering::raiseClips (song.lane(), { left, right }, {});
+        auto gain = [&] (double db) { song.edit ([&] { song.find (middle).gainDB = db; }); };
+        auto isCrossed = [&]
+        {
+            const auto &l = song.find (left), &m = song.find (middle), &r = song.find (right);
+            return spot (l, 0, 2.01) && spot (m, 2, 3) && spot (r, 2.99, 6)
+                && (isOnTop ? fades (l, 0, 0) && fades (m, 0.01, 0.01) && fades (r, 0, 0) && isLinear (m.fadeInCurve) && isLinear (m.fadeOutCurve)
+                            : fades (l, 0, 0.01) && fades (m, 0, 0) && fades (r, 0.01, 0) && isLinear (l.fadeOutCurve) && isLinear (r.fadeInCurve));
+        };
+        auto isPlain = [&] { return song.noFades() && spot (song.find (left), 0, 2) && spot (song.find (middle), 2, 3) && spot (song.find (right), 3, 6); };
+        gain (-6);
+        check (isCrossed(), "gain: a linear crossfade" + what);
+        // The same sound in both: the level goes from one to the other without a bump or a gap.
+        const auto spans = ClipLayering::spans (song.lane());
+        const double low = std::pow (10.0, -6.0 / 20.0);
+        bool isSmooth = true;
+        double last = 1.0;
+        for (double t = 1.95; t < 2.5; t += 0.0007)
+        {
+            double level = 0.0;
+            for (const auto& c : song.lane())
+                level += ClipLayering::gain (spans, c.id, t) * ClipEdit::linearGain (c.gainDB);
+            isSmooth = isSmooth && level <= last + 1e-9 && last - level < 0.05 && level >= low - 1e-9;
+            last = level;
+        }
+        check (isSmooth && near (last, low), "gain: no bump and no gap" + what);
+        gain (-12);
+        check (isCrossed(), "another gain: drawn out once" + what);
+        gain (0);
+        check (isPlain(), "gain put back: as before" + what);
+        gain (-std::numeric_limits<double>::infinity());
+        check (isCrossed(), "gain: silent" + what);
+        // With the pitch: crossed until both are back.
+        song.edit ([&] { setPitch (song.find (middle), 100); });
+        gain (0);
+        check (spot (song.find (left), 0, 2.01) && ! song.noFades(), "gain back, the pitch is not" + what);
+        song.edit ([&] { setPitch (song.find (middle), 0); });
+        check (isPlain(), "gain and pitch back" + what);
+    }
+
+    Song shaped ({ make ("A", 0, 6) });
+    shaped.doc.fadeSettings.inCurve = shaped.doc.fadeSettings.outCurve = Fade::equalPower();
+    auto p = shaped.cutMiddle();
+    shaped.edit ([&] { shaped.find (p[1].id).gainDB = -6; });
+    check (isEqualPower (shaped.find (p[1].id).fadeInCurve), "gain: the shape in the settings");
+
+    Song off ({ make ("A", 0, 6) });
+    off.doc.fadeSettings.inDuration = off.doc.fadeSettings.outDuration = 0.0;
+    p = off.cutMiddle();
+    off.edit ([&] { off.find (p[1].id).gainDB = -6; });
+    check (off.noFades() && spot (off.find (p[0].id), 0, 2), "gain, 0 ms: nothing");
+
+    Song all ({ make ("A", 0, 6) });
+    all.cutMiddle();
+    all.edit ([&] { for (auto& c : all.lane()) c.gainDB = -6; });
+    check (all.noFades(), "gain: all pieces alike, nothing");
+}
+
 void pitchSeams()
 {
     auto spot = [] (const ClipDocument& c, double start, double end) { return near (c.startTime, start) && near (c.startTime + c.duration, end) && near (c.sourceStartTime, start + 1.0); };
@@ -419,6 +487,7 @@ int runAutomaticFadeTests()
     existingFades();
     settings();
     coveredFades();
+    gainSeams();
     pitchSeams();
     shortCuts();
     std::cout << "  automatic fades: " << (failures == 0 ? "OK" : juce::String (failures) + " failure(s)") << std::endl;

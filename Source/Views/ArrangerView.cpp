@@ -718,8 +718,7 @@ public:
             case Mode::pendingTrimRight:
                 if (distance < 10 || c == nullptr)
                     return;
-                state.beginClipHandleEdit (hitTrackID, hitClipID);
-                state.markClipsTrimmed();
+                state.beginClipTrim (hitTrackID, hitClipID, mode == Mode::pendingTrimLeft);
                 mode = mode == Mode::pendingTrimLeft ? Mode::trimLeft : Mode::trimRight;
                 break;
             default:

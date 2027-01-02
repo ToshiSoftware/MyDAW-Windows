@@ -112,7 +112,9 @@ namespace FolderGroup
     class HandleEdit
     {
     public:
-        HandleEdit (const ProjectDocument& doc, const std::vector<ClipRef>& clips);   // the dragged clip first
+        /** The dragged clip first. The neighbours are the clips joined to the
+            dragged edge (joinedClips): their adjoining edge goes along. */
+        HandleEdit (const ProjectDocument& doc, const std::vector<ClipRef>& clips, const std::vector<ClipRef>& neighbours = {});
 
         void setFade (ProjectDocument& doc, bool atStart, double duration) const;
         void setCurve (ProjectDocument& doc, bool atStart, const FadeCurve& curve) const;
@@ -120,14 +122,15 @@ namespace FolderGroup
             One at -inf stays there unless the dragged clip began at -inf too. */
         void setGain (ProjectDocument& doc, double gainDB) const;
         /** Moves the start edges to time: no further than the first sample any of
-            the files has, nor closer than 20 ms to an end. */
+            the files has, nor closer than the shortest clip to an end. */
         void trimStart (ProjectDocument& doc, double time) const;
         /** Moves the end edges to time: no further than the last sample any of
-            the files has, nor closer than 20 ms to a start. */
+            the files has, nor closer than the shortest clip to a start. */
         void trimEnd (ProjectDocument& doc, double time) const;
 
-        /** The clips edited. */
+        /** The clips edited, the neighbours included. */
         std::set<juce::String> clipIDs() const;
+        bool hasNeighbours() const { return ! neighbours.empty(); }
 
     private:
         struct Member
@@ -135,7 +138,17 @@ namespace FolderGroup
             ClipRef ref;
             double start = 0.0, sourceStart = 0.0, duration = 0.0, originalDuration = 0.0, gainDB = 0.0;
         };
-        std::vector<Member> members;
+        std::vector<Member> members, neighbours;
+
+        /** How far the edges of all the clips can move, always including 0. */
+        static std::pair<double, double> limits (const std::vector<Member>& clips, bool atStart);
+        static void moveEdges (ProjectDocument& doc, const std::vector<Member>& clips, bool atStart, double delta);
+        void trim (ProjectDocument& doc, bool atStart, double delta) const;
     };
+
+    /** The piece of the same recording that goes on where a clip starts or ends
+        (a split), with the clips that go with it in a group. None when its gain
+        is another, or there is a fade at the cut on any of the tracks. */
+    std::vector<ClipRef> joinedClips (const ProjectDocument& doc, const ClipRef& clip, bool atStart);
 }
 } // namespace mydaw

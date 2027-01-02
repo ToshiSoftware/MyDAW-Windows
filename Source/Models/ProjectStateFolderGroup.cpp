@@ -340,6 +340,13 @@ void ProjectState::beginClipHandleEdit (const juce::String& trackID, const juce:
     selectClip (trackID, clipID);
 }
 
+void ProjectState::beginClipTrim (const juce::String& trackID, const juce::String& clipID, bool atStart)
+{
+    beginClipHandleEdit (trackID, clipID);
+    clipHandleEdit.emplace (doc, groupClips (trackID, clipID), FolderGroup::joinedClips (doc, { trackID, clipID }, atStart));
+    trimmedClips = clipHandleEdit->clipIDs();
+}
+
 void ProjectState::editClipHandle (const std::function<void (const FolderGroup::HandleEdit&, ProjectDocument&)>& edit)
 {
     if (! clipHandleEdit.has_value())
@@ -350,8 +357,12 @@ void ProjectState::editClipHandle (const std::function<void (const FolderGroup::
 
 void ProjectState::endClipHandleEdit()
 {
+    // A cut moved with both its pieces stays without a fade.
+    std::set<juce::String> joined;
+    if (clipHandleEdit.has_value() && clipHandleEdit->hasNeighbours())
+        joined = clipHandleEdit->clipIDs();
     clipHandleEdit.reset();
     trimmedClips.clear();
-    endClipEdit();
+    endClipEdit (true, {}, joined);
 }
 } // namespace mydaw

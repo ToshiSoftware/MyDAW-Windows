@@ -12,14 +12,14 @@
 //  - Moving a clip away from one it touched, or deleting it, leaves edges
 //    where the sound breaks off: they get a fade, on the neighbour that stayed
 //    as well.
-//  - Where two pieces of a split meet the sound goes on; once the pitch of one
-//    is changed (also in an ARA plug-in) it no longer does: the other is drawn out
-//    by the length of a fade, and they cross there.
+//  - Where two pieces of a split meet the sound goes on; once the pitch (also in
+//    an ARA plug-in) or the gain of one is changed it no longer does: the other is
+//    drawn out by the length of a fade, and they cross there.
 //
 // Only edges without a fade get one, of the length and shape in the project's
 // fadeSettings (0: none). A fade that was there never changes: its .auto shape
 // is made a fixed one, as .auto follows what the fade crosses. Splitting alone
-// adds nothing. (A pitch put back takes those crossfades away again.)
+// adds nothing. (A pitch or a gain put back takes those crossfades away again.)
 
 #pragma once
 

@@ -45,6 +45,10 @@ namespace ClipEdit
     void setFadeIn (ClipDocument& clip, double seconds);
     void setFadeOut (ClipDocument& clip, double seconds);
 
+    /** Whether two clips play the same file at the same place on the timeline, as
+        the pieces of a split do. */
+    bool playsOn (const ClipDocument& a, const ClipDocument& b);
+
     /** AudioClip.piece: a new clip holding the part between two timeline times,
         or nullopt when shorter than 20 ms. Fades stay only on the edges it
         shares with the clip. */

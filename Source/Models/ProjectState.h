@@ -430,6 +430,10 @@ public:
         remembers it and those that go with it as they are now. One undo step
         until endClipHandleEdit. */
     void beginClipHandleEdit (const juce::String& trackID, const juce::String& clipID);
+    /** The same for the start or end edge. Where the clip was split there and the
+        cut has no fade, the other piece's edge goes along, so that only the place
+        of the cut changes. */
+    void beginClipTrim (const juce::String& trackID, const juce::String& clipID, bool atStart);
     void editClipHandle (const std::function<void (const FolderGroup::HandleEdit&, ProjectDocument&)>& edit);
     void endClipHandleEdit();
 
@@ -576,8 +580,6 @@ public:
     /** Clips whose start or end is being dragged: their lanes show plain waveforms
         meanwhile, as while a clip is moved. */
     const std::set<juce::String>& trimmedClipIDs() const { return trimmedClips; }
-    /** The handle dragged is a start or an end (after beginClipHandleEdit). */
-    void markClipsTrimmed();
 
     void locateClipFile (const juce::String& trackID, const juce::String& clipID);
 
